@@ -8,6 +8,7 @@ import { ModeSwitch } from './ModeSwitch';
 import { AdminCargoSwitch } from './AdminCargoSwitch';
 import { SalesNotificationBell } from './SalesNotificationBell';
 import { ThemeToggle } from '../../ui/ThemeToggle';
+import { SellerLookupButton } from './SellerLookup';
 import { isAdminPanelPath } from '../../../config/cargo';
 import { useShippingMode } from '../../../context/shippingMode';
 import { appPathname, modeUrl } from '../../../utils/shippingMode';
@@ -577,6 +578,8 @@ export function AdminHeader({ onMobileMenuToggle }: AdminHeaderProps) {
             </button>
 
             <div className="flex items-center gap-1 shrink-0">
+              {/* staff only: find a seller by User ID / email / mobile and see their basics (calls) */}
+              <SellerLookupButton compact />
               <ThemeToggle className="!w-8 !h-8" />
               {/* Notifications + Quick Actions — merged into one rolling icon slot on the user
                   side (both non-admin and non-employee) to save space for the profile icon;
@@ -1402,6 +1405,9 @@ export function AdminHeader({ onMobileMenuToggle }: AdminHeaderProps) {
             </AnimatePresence>
           </div>
         )}
+
+        {/* staff only: find a seller by User ID / email / mobile and see their basics (calls) */}
+        <SellerLookupButton />
 
         <ThemeToggle />
 

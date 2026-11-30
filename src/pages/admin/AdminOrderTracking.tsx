@@ -18,6 +18,8 @@ import { orderReferenceOf } from '../../utils/customerOrderId';
 import { OrderRefId } from '../../components/ui/OrderRefId';
 import { b2bBreakupRows, b2bIfApplicable, type B2BWorking } from '../../utils/b2bPriceBreakup';
 import { AddressAccuracyGauge } from '../../components/ui/AddressAccuracy';
+import { RaiseDisputeModal } from '../../components/weightDispute/RaiseDisputeModal';
+import { disputeTimeLeft } from '../../utils/weightDispute';
 
 // Milestone timeline icons are looked up dynamically by name (see getMilestonesFromStatus).
 const MILESTONE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -147,9 +149,17 @@ export interface DiscrepancyData {
   status?: string;
   clientStatus?: string;
   adminStatus?: string;
+  createdAt?: string;
+  disputeDeadline?: string | null;
+  disputeImages?: Record<string, string> | null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
+
+/** When the courier actually picked the shipment up: the first tracking scan that shows it moving. */
+const PICKED_UP_SCAN = /in[\s-]?transit|picked\s*up|pickup\s*(done|completed)|dispatched|out\s*for\s*delivery|delivered|reached/i;
+const actualPickupAt = (order?: OrderData): string =>
+  (order?.tracking || []).find(t => t?.StatusDateTime && PICKED_UP_SCAN.test(String(t.status || '')))?.StatusDateTime || '';
 
 const formatDate = (dateStr?: string, includeTime = false): string => {
   if (!dateStr) return '—';
@@ -210,7 +220,9 @@ const STATUS_BADGE_STYLES: Record<string, string> = {
 const getMilestonesFromStatus = (rawStatus: string, order?: OrderData) => {
   const created = order?.createdAt ? formatDate(order.createdAt) : '';
   const shipmentCreated = order?.shipmentCreatedAt ? formatDate(order.shipmentCreatedAt) : '';
-  const pickedUp = order?.pickupDate ? formatDate(order.pickupDate) : '';
+  // the real pickup (first scan once the shipment moves), not order.pickupDate — that one is the ESTIMATED pickup day
+  const pickedUpAt = actualPickupAt(order);
+  const pickedUp = pickedUpAt ? formatDate(pickedUpAt) : '';
   const estimated = order?.estimatedDeliveryDate ? formatDate(order.estimatedDeliveryDate) : '';
   const s = (rawStatus || 'new').toLowerCase().trim();
 
@@ -366,10 +378,6 @@ export function AdminOrderTracking() {
 
   // Raise dispute state
   const [showRaiseDisputeModal, setShowRaiseDisputeModal] = useState(false);
-  const [disputeText, setDisputeText] = useState('');
-  const [disputeFile, setDisputeFile] = useState<File | null>(null);
-  const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
-  const [disputeError, setDisputeError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -443,29 +451,6 @@ export function AdminOrderTracking() {
   const handleCopyChildAwb = async (awb: string) => {
     const ok = await copyToClipboard(awb);
     showToastMsg(ok ? 'success' : 'error', ok ? `Copied ${awb}` : "Couldn't copy AWB Number");
-  };
-
-  const handleRaiseDispute = async () => {
-    if (!disputeText.trim()) { setDisputeError('Please describe the dispute reason.'); return; }
-    if (!order?.awb_number) { setDisputeError('AWB number not available.'); return; }
-    setIsSubmittingDispute(true);
-    setDisputeError(null);
-    try {
-      const fd = new FormData();
-      fd.append('awb_number', order.awb_number);
-      fd.append('text', disputeText);
-      if (disputeFile) fd.append('file', disputeFile);
-      await apiClient.post('/dispreancy/raiseDiscrepancies', fd);
-      setShowRaiseDisputeModal(false);
-      setDisputeText('');
-      setDisputeFile(null);
-      setDiscrepancy(prev => ({ ...prev, clientStatus: 'Discrepancy Raised' }));
-      setToastMessage('Dispute raised successfully! Resolution takes 5–7 working days.');
-    } catch {
-      setDisputeError('Failed to raise dispute. Please try again.');
-    } finally {
-      setIsSubmittingDispute(false);
-    }
   };
 
   // ── Download / action helpers ────────────────────────────────────────────────
@@ -567,6 +552,8 @@ export function AdminOrderTracking() {
   const displayOrderId = String(order?.orderId || orderId);
   const isDisputeRaised = discrepancy?.status === 'Discrepancy Raised';
   const isDisputeAccepted = discrepancy?.status === 'Accepted';
+  const disputeWindow = discrepancy ? disputeTimeLeft(discrepancy) : null;
+  const canRaiseDispute = discrepancy?.status === 'new' && !!disputeWindow?.open;
 
   // ── Header actions — match AdminOrders renderRowActions per status ────────────
   const rawStatus = order?.status || 'New';
@@ -726,6 +713,8 @@ export function AdminOrderTracking() {
         onNdrRto={() => setToastMessage(`RTO instruction submitted to ${courierName}!`)}
         onNdrUpdateInfo={() => { setNewPhoneNumber(order?.receiverAddress?.phoneNumber || ''); setShowUpdateInfoModal(true); }}
         onRaiseDispute={() => setShowRaiseDisputeModal(true)}
+        canRaiseDispute={canRaiseDispute}
+        disputeTimeLabel={disputeWindow?.label || ''}
       />
 
       <div ref={containerRef} className="hidden md:block bg-[#F8FAFC] text-[#0F172A] min-h-screen pb-10 -m-4 md:-m-6" style={{ fontFamily: 'Roboto, sans-serif' }}>
@@ -1346,9 +1335,11 @@ export function AdminOrderTracking() {
                         ) : (
                           <button
                             onClick={() => setShowRaiseDisputeModal(true)}
-                            className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[12px] font-medium py-1.5 px-3.5 rounded-lg transition-colors shrink-0"
+                            disabled={!canRaiseDispute}
+                            title={canRaiseDispute ? `Upload 4 photos within the time left (${disputeWindow?.label})` : 'The time to raise a dispute is over; the charge is accepted automatically'}
+                            className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[12px] font-medium py-1.5 px-3.5 rounded-lg transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            Raise Dispute
+                            {canRaiseDispute ? `Raise Dispute · ${disputeWindow?.label}` : 'Dispute window closed'}
                           </button>
                         )}
                       </div>
@@ -1447,8 +1438,13 @@ export function AdminOrderTracking() {
                   <span className="font-normal text-[#0F172A]">{order?.shipmentCreatedAt ? formatDate(order.shipmentCreatedAt, true) : '—'}</span>
                 </div>
                 <div className="flex justify-between items-center text-[12px] leading-[18px] border-t border-[#F5F5F5] pt-3">
+                  <span className="font-medium text-[#64748B]">Estimated Pickup Date</span>
+                  {/* the pickup day (IST) given at booking — date only (it is stored as that day's 00:00 UTC) */}
+                  <span className="font-normal text-[#0F172A]">{order?.pickupDate ? formatDate(order.pickupDate) : '—'}</span>
+                </div>
+                <div className="flex justify-between items-center text-[12px] leading-[18px] border-t border-[#F5F5F5] pt-3">
                   <span className="font-medium text-[#64748B]">Picked On</span>
-                  <span className="font-normal text-[#0F172A]">{order?.pickupDate ? formatDate(order.pickupDate, true) : '—'}</span>
+                  <span className="font-normal text-[#0F172A]">{actualPickupAt(order ?? undefined) ? formatDate(actualPickupAt(order ?? undefined), true) : '—'}</span>
                 </div>
                 <div className="flex justify-between items-center text-[12px] leading-[18px] border-t border-[#F5F5F5] pt-3">
                   <span className="font-medium text-[#64748B]">Estimated Delivery Date</span>
@@ -1711,62 +1707,16 @@ export function AdminOrderTracking() {
       )}
 
       {/* ── RAISE DISPUTE MODAL ─────────────────────────────────────────────────── */}
-      {showRaiseDisputeModal && (
-        <div className="fixed inset-0 bg-[#000000]/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] w-full max-w-md shadow-2xl overflow-hidden animate-fade-in">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex justify-between items-center bg-slate-50">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-500" />
-                <h3 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">Raise Weight Dispute</h3>
-              </div>
-              <button onClick={() => { setShowRaiseDisputeModal(false); setDisputeError(null); }} className="text-[#94A3B8] hover:text-[#0F172A] p-1.5 rounded-md hover:bg-slate-200 transition-colors focus:outline-none">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div className="bg-slate-50 rounded-lg p-3 flex justify-between items-center text-[12px] leading-[18px]">
-                <span className="font-medium text-[#64748B]">AWB Number</span>
-                <span onClick={handleCopyAwb} title="Click to copy AWB Number" className="font-mono font-semibold text-[#00A86B] cursor-pointer hover:underline">{awbNumber}</span>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] leading-4 font-semibold text-[#64748B] uppercase tracking-wider">
-                  Dispute Reason <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  value={disputeText}
-                  onChange={(e) => setDisputeText(e.target.value)}
-                  rows={4}
-                  placeholder="Describe the weight discrepancy (e.g. actual weight, courier claimed weight, supporting details...)"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-[13px] bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#00A86B]/20 focus:border-[#00A86B] transition-all resize-none"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] leading-4 font-semibold text-[#64748B] uppercase tracking-wider">
-                  Supporting Document <span className="text-[#94A3B8] font-normal normal-case">(optional)</span>
-                </label>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={(e) => setDisputeFile(e.target.files?.[0] || null)}
-                  className="w-full text-[13px] text-[#64748B] file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[12px] file:font-semibold file:bg-[#F0FDF4] file:text-[#009B63] hover:file:bg-[#BCE8D8] cursor-pointer"
-                />
-              </div>
-              {disputeError && (
-                <div className="bg-red-50 border border-red-200 text-red-700 text-[12px] px-3 py-2 rounded-lg">
-                  {disputeError}
-                </div>
-              )}
-            </div>
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-[#E2E8F0] flex justify-end gap-2">
-              <button onClick={() => { setShowRaiseDisputeModal(false); setDisputeError(null); }} className="border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#64748B] text-[12px] font-bold py-1.5 px-4 rounded-lg transition-colors focus:outline-none">
-                Cancel
-              </button>
-              <button onClick={handleRaiseDispute} disabled={isSubmittingDispute} className="bg-[#00A86B] hover:bg-[#009B63] disabled:opacity-60 text-white text-[12px] font-bold py-1.5 px-5 rounded-lg transition-colors shadow-sm focus:outline-none">
-                {isSubmittingDispute ? 'Submitting...' : 'Submit Dispute'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {showRaiseDisputeModal && order?.awb_number && (
+        <RaiseDisputeModal
+          awb={order.awb_number}
+          discrepancy={discrepancy}
+          onClose={() => setShowRaiseDisputeModal(false)}
+          onDone={() => {
+            setDiscrepancy(prev => ({ ...prev, status: 'Discrepancy Raised', clientStatus: 'Discrepancy Raised', adminStatus: 'Discrepancy Raised' }));
+            setToastMessage('Dispute raised successfully! Resolution takes 5–7 working days.');
+          }}
+        />
       )}
 
       {/* ── SHIP ORDER MODAL ────────────────────────────────────────────────────── */}
