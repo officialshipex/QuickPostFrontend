@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
+import { AnnouncementBanner } from '../../components/announcements/AnnouncementBanner';
 import { apiClient } from '../../services/apiClient';
 import { getToken } from '../../utils/session';
 import { useAdminTab } from '../../context/AdminUserContext';
@@ -94,10 +95,11 @@ type DashTab = typeof DASH_TABS[number]['key'];
 /** Tabs hidden for now (kept in DASH_TABS so they can be switched back on). */
 const HIDDEN_TABS: DashTab[] = ['orders'];
 
-function DashboardTabs({ value, onChange }: { value: DashTab; onChange: (t: DashTab) => void }) {
+function DashboardTabs({ value, onChange, right }: { value: DashTab; onChange: (t: DashTab) => void; right?: React.ReactNode }) {
   return (
+    <div className="mb-2 border-b border-[#E2E8F0] flex items-center gap-2">
     <div role="tablist" aria-label="Dashboard sections"
-      className="relative mb-2 border-b border-[#E2E8F0] flex items-end gap-5 md:gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      className="relative flex-1 min-w-0 flex items-end gap-5 md:gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {DASH_TABS.filter(t => !HIDDEN_TABS.includes(t.key)).map(t => {
         const active = value === t.key;
         return (
@@ -112,6 +114,8 @@ function DashboardTabs({ value, onChange }: { value: DashTab; onChange: (t: Dash
           </button>
         );
       })}
+    </div>
+    {right && <div className="shrink-0 pl-1">{right}</div>}
     </div>
   );
 }
@@ -421,46 +425,8 @@ export function AdminDashboard() {
     );
   }
 
-  return (
-    <AdminLayout>
-      <CardLinksContext.Provider value={!!isAdminView}>
-      <div className="max-w-[1400px] mx-auto text-[#0F172A] pb-10 min-w-0 overflow-x-hidden">
-
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 mb-3 lg:mb-4 lg:pt-1">
-          <div className="flex items-center justify-between gap-3 lg:contents">
-            {/* Mobile — short title with the active range */}
-            <div className="lg:hidden min-w-0">
-              <p className="text-[15px] font-bold text-[#0F172A] leading-5">My Dashboard</p>
-              <p className="text-[11px] font-medium text-[#94A3B8] leading-4 truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
-            </div>
-            {/* Page title — desktop only (the date range lives in the navbar filter) */}
-            <div className="hidden lg:block min-w-0">
-              <h1 className="text-[25.0186px] leading-[1.2] font-semibold tracking-[-0.02em] text-[#0F172A] truncate">
-                {isUserRoute ? 'Dashboard' : userMongoId ? `${userQuery.split(' (')[0]}'s Dashboard` : 'Platform Dashboard'}
-              </h1>
-              <p className="mt-1 text-[13px] text-[#64748B]">Orders, shipments and returns at a glance</p>
-            </div>
-
-            {/* Below lg the navbar has no date filter — show it here with refresh on the right */}
-            {!isAdminView && (
-              <div className="lg:hidden flex items-center h-9 rounded-full border border-[#E2E8F0] bg-white shrink-0">
-                <MobileDateFilter bare />
-                <span className="w-px h-4 bg-[#E2E8F0]" aria-hidden />
-                <button
-                  type="button"
-                  onClick={fetchAll}
-                  title="Refresh"
-                  aria-label="Refresh dashboard"
-                  className="h-9 w-9 rounded-r-full flex items-center justify-center text-[#64748B] active:bg-[#F8FAFC]"
-                >
-                  <RefreshCcw className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {isAdminView && (
+  // Admin: find a seller's dashboard + refresh (right of the tabs on lg, own row below)
+  const adminSearchBar = isAdminView ? (
             <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
               <div className="relative flex-1 min-w-0 sm:flex-none sm:w-[260px]">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8] pointer-events-none" />
@@ -506,18 +472,38 @@ export function AdminDashboard() {
                 <RefreshCcw className="w-4 h-4" />
               </button>
             </div>
-          )}
+  ) : null;
 
-          {!isAdminView && (
-            <button type="button" onClick={fetchAll} title="Refresh data"
-              className="hidden lg:inline-flex items-center gap-2 h-9 px-4 rounded-full border border-[#E2E8F0] bg-white text-[13px] font-medium text-[#475569] hover:text-[#0F172A] hover:border-[#CBD5E1] hover:shadow-sm active:scale-[0.98] transition-all">
-              <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
-          )}
-        </div>
+  return (
+    <AdminLayout>
+      <CardLinksContext.Provider value={!!isAdminView}>
+      <div className="max-w-[1400px] mx-auto text-[#0F172A] pb-10 min-w-0 overflow-x-hidden">
 
-        <DashboardTabs value={dashTab} onChange={setDashTab} />
+        {/* Admin announcements (seller's own dashboard) */}
+        <AnnouncementBanner enabled={!isAdminView} className="mb-3 lg:mb-4" />
+
+        {/* Seller, below lg: the navbar has no date filter there — the active range + its picker */}
+        {!isAdminView && (
+          <div className="lg:hidden flex items-center justify-between gap-3 mb-1">
+            <p className="min-w-0 text-[11.5px] font-medium text-[#64748B] truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
+            <div className="flex items-center h-8 rounded-full border border-[#E2E8F0] bg-white shrink-0 pr-1">
+              <MobileDateFilter bare />
+            </div>
+          </div>
+        )}
+
+        {/* Admin, below lg: user search + refresh on their own row (on lg they sit at the right of the tabs) */}
+        {isAdminView && <div className="lg:hidden mb-3">{adminSearchBar}</div>}
+
+        <DashboardTabs value={dashTab} onChange={setDashTab} right={isAdminView ? (
+          <div className="hidden lg:block">{adminSearchBar}</div>
+        ) : (
+          <button type="button" onClick={fetchAll} title="Refresh data" aria-label="Refresh dashboard"
+            className="inline-flex items-center justify-center gap-1.5 h-8 w-8 md:w-auto md:px-3.5 rounded-full border border-[#E2E8F0] bg-white text-[12.5px] font-medium text-[#475569] hover:text-[#0F172A] hover:border-[#CBD5E1] hover:shadow-sm active:scale-[0.98] transition-all">
+            <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span className="hidden md:inline">Refresh</span>
+          </button>
+        )} />
 
         {/* Cross-fade: content stays mounted (no remount jank, no height jump) under a skeleton overlay that fades out. */}
         <div className="relative">

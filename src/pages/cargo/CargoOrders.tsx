@@ -38,6 +38,8 @@ import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { GlassDateFilter } from '../../components/ui/GlassDateFilter';
 import { StatusRibbon } from '../../components/ui/StatusRibbon';
 import { AnchoredMenu } from '../../components/ui/AnchoredMenu';
+import { BulkOrderSearchModal } from '../../components/admin/orders/BulkOrderSearchModal';
+import { ListFilter } from 'lucide-react';
 import { CargoPickupManifest } from './CargoPickupManifest';
 import { useAdminTab } from '../../context/AdminUserContext';
 import { ShipOrderModal } from '../../components/admin/orders/ShipOrderModal';
@@ -511,6 +513,10 @@ export function CargoOrders() {
   // ── Filter state (applied on Apply click) ──
   const [orderId,                setOrderId]               = useState('');
   const [awbNumber,              setAwbNumber]             = useState('');
+  // Bulk search: up to 50 Order IDs / AWBs / Customer Order IDs (BulkOrderSearchModal → backend `refs`)
+  const [bulkRefs, setBulkRefs] = useState<string[]>([]);
+  const [bulkNotFound, setBulkNotFound] = useState<string[]>([]);
+  const [showBulkSearch, setShowBulkSearch] = useState(false);
   const [selectedPaymentTypes,   setSelectedPaymentTypes]  = useState<string[]>([]);
   const [selectedPickupAddresses,setSelectedPickupAddresses] = useState<string[]>([]);
   const [selectedCouriers,       setSelectedCouriers]      = useState<string[]>([]);
@@ -718,8 +724,9 @@ export function CargoOrders() {
     // The seller list always scopes to the logged-in seller on the backend; only the admin list takes a seller.
     if (isAdminView && userMongoId)    params.userId               = userMongoId;
     if (globalSearchQuery)             params.searchQuery          = globalSearchQuery;
+    if (bulkRefs.length > 0)           params.refs                 = bulkRefs.join(',');
     return params;
-  }, [activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickupAddresses, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdmin, isAdminView, currentUserId]);
+  }, [bulkRefs, activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickupAddresses, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdmin, isAdminView, currentUserId]);
 
   // ── Fetch orders from API ──
   // Every list request is numbered; only the LATEST one may write the table. Switching New → Ready to Ship quickly
@@ -735,6 +742,7 @@ export function CargoOrders() {
       const raw = res.data?.orders || [];
       const mapped = raw.map(mapOrder);
       setOrders(mapped);
+      setBulkNotFound(res.data?.bulkSearch?.notFound || []);
       setTotalPages(res.data?.totalPages || 1);
       setTotalRecords(res.data?.totalCount ?? raw.length);
       // Unbooked orders have no courier yet, so the lists can hold null entries — drop them.
@@ -996,6 +1004,7 @@ export function CargoOrders() {
     setPmMobileSearch('');
     setIsMobileFiltersOpen(false);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickupAddresses([]);
+    setBulkRefs([]); setBulkNotFound([]);
     setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); }
     setUserQuery(''); setUserSuggestions([]); setUserMongoId('');
     setSelectedChannels([]); setSelectedOrderQtys([]);
@@ -1064,10 +1073,11 @@ export function CargoOrders() {
     handleApplyFilters();
   };
 
-  const hasActiveFilters = orderId || awbNumber || selectedPaymentTypes.length > 0 || selectedPickupAddresses.length > 0 || selectedCouriers.length > 0 || (dateStart && dateEnd && !(dateStart === defStart && dateEnd === defEnd)) || (isAdminView && userMongoId) || hasMoreFiltersActive;
+  const hasActiveFilters = bulkRefs.length > 0 || orderId || awbNumber || selectedPaymentTypes.length > 0 || selectedPickupAddresses.length > 0 || selectedCouriers.length > 0 || (dateStart && dateEnd && !(dateStart === defStart && dateEnd === defEnd)) || (isAdminView && userMongoId) || hasMoreFiltersActive;
   const hasActiveFiltersUi = useFilterApplyState(JSON.stringify([orderId, awbNumber, selectedPaymentTypes, selectedPickupAddresses, selectedCouriers, dateStart, dateEnd, userMongoId, selectedChannels, selectedOrderQtys, selectedOrderWeights, skuSearch, autoCancelledOption]), !!hasActiveFilters);
 
   const handleClearAllFilters = () => {
+    setBulkRefs([]); setBulkNotFound([]);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickupAddresses([]);
     setSelectedCouriers([]); setDateStart(defStart); setDateEnd(defEnd);
     if (isAdminView) { setUserQuery(''); setUserSuggestions([]); setUserMongoId(''); }
@@ -1517,6 +1527,13 @@ export function CargoOrders() {
               onChange={(e) => setOrderId(e.target.value)}
               className="glass-search-input w-[170px] shrink-0"
             />
+            {/* Bulk search: up to 50 Order IDs / AWBs / Customer Order IDs */}
+            {!isPMTab && (
+              <button type="button" onClick={() => setShowBulkSearch(true)}
+                className={`py-2 px-3.5 shrink-0 rounded-[32px] border text-xs font-medium leading-[18px] flex items-center gap-1.5 transition-colors ${bulkRefs.length ? 'border-[#00A86B] bg-[#F0FDF4] text-[#047857]' : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'}`}>
+                <ListFilter className="w-3.5 h-3.5" />Bulk search{bulkRefs.length ? ` (${bulkRefs.length})` : ''}
+              </button>
+            )}
 
             {/* AWB — only on tabs that have AWB numbers */}
             {!isNewTab && !isPMTab && (
@@ -1658,6 +1675,25 @@ export function CargoOrders() {
               onBulkActionRequest={(trigger) => { pmBulkActionRef.current = trigger; }}
             />
           </div>
+        )}
+
+        {/* Bulk search results: how many were searched, which were not found in this tab */}
+        {!isPMTab && bulkRefs.length > 0 && (
+          <div className="mx-3 md:mx-0 my-2 md:my-0 md:px-4 md:py-2 px-3 py-2 rounded-xl md:rounded-none bg-[#F0FDF4] border border-[#BBF7D0] md:border-x-0 text-[12px] text-[#065F46] flex flex-wrap items-center gap-x-2 gap-y-1">
+            <ListFilter className="w-3.5 h-3.5 shrink-0" />
+            <span>Bulk search: <b>{bulkRefs.length}</b> ID{bulkRefs.length === 1 ? '' : 's'} · all dates</span>
+            {bulkNotFound.length > 0 && (
+              <span className="text-[#B45309]" title={bulkNotFound.join(', ')}>
+                · Not found in this tab ({bulkNotFound.length}): {bulkNotFound.slice(0, 6).join(', ')}{bulkNotFound.length > 6 ? ', …' : ''}
+              </span>
+            )}
+            <button type="button" onClick={() => setShowBulkSearch(true)} className="ml-auto font-semibold underline underline-offset-2">Edit</button>
+            <button type="button" onClick={() => { setBulkRefs([]); setBulkNotFound([]); setPage(1); setRefreshTrigger(t => t + 1); }} className="font-semibold text-red-600 underline underline-offset-2">Clear</button>
+          </div>
+        )}
+        {showBulkSearch && (
+          <BulkOrderSearchModal initial={bulkRefs} onClose={() => setShowBulkSearch(false)}
+            onApply={(refs) => { setBulkRefs(refs); if (!refs.length) setBulkNotFound([]); setPage(1); setRefreshTrigger(t => t + 1); }} />
         )}
 
         {/* ── Table (all other tabs) — desktop only ── */}
@@ -2296,6 +2332,12 @@ export function CargoOrders() {
                     </div>
                   )}
 
+                  {!isPMTab && (
+                    <button type="button" onClick={() => { setShowBulkSearch(true); setIsMobileFiltersOpen(false); }}
+                      className="w-full h-11 px-4 rounded-full border border-slate-200 text-slate-700 text-sm font-medium flex items-center justify-center gap-2">
+                      <ListFilter className="w-4 h-4 text-[#00A86B]" />Bulk search (Order ID / AWB){bulkRefs.length ? ` · ${bulkRefs.length}` : ''}
+                    </button>
+                  )}
                   {!isAdminView && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Order Id</label>

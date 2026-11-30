@@ -8,6 +8,8 @@ import {
   Gift, Wallet, Zap, Store, ArrowRight, Bell, FileSignature, UploadCloud, BellRing,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
+import { AnnouncementBanner } from '../../components/announcements/AnnouncementBanner';
+import { fetchActiveAnnouncements } from '../../services/announcements';
 import { apiClient } from '../../services/apiClient';
 import { getToken } from '../../utils/session';
 import { useAdminTab } from '../../context/AdminUserContext';
@@ -205,7 +207,7 @@ function SummaryTile({ title, icon: Icon, today, yesterday, loading }: any) {
 /* ─── main component ──────────────────────────────────────────────── */
 export function UserHome() {
   const navigate = useNavigate();
-  const { userName, currentUserId, loadingAdminTab, isEmployee, setShowOnboarding } = useAdminTab();
+  const { userName, loadingAdminTab, isEmployee, setShowOnboarding } = useAdminTab();
   const firstName = (userName || '').trim().split(' ')[0];
 
   // The header's navbar date filter only applies to the dashboard — hide it on Home
@@ -285,22 +287,11 @@ export function UserHome() {
     }
   }, [isEmployee]);
 
-  // Admin announcements targeted at this seller. Raw fetch (not apiClient) so a
-  // restricted endpoint fails silently instead of raising the access-denied modal.
+  // Admin announcements for this seller and this panel (B2C). The seller endpoint filters by audience,
+  // on/off and auto-off time on the server (the admin list it used before is admin-only now).
   const fetchAnnouncements = useCallback(async () => {
-    try {
-      // B2C panel: B2C announcements only
-      const res = await fetch(`${BACKEND_BASE}/announcement/all`, { headers: { ...authHeaders(), 'x-shipping-mode': 'b2c' } });
-      if (!res.ok) return;
-      const data = await res.json();
-      const list: any[] = data?.announcements || [];
-      const mine = list.filter(a => a.enabled && (
-        a.targetAudience === 'all' ||
-        (a.selectedUsers || []).some((u: any) => (u?._id || u) === currentUserId)
-      ));
-      setAnnouncements(mine);
-    } catch { /* announcements are optional */ }
-  }, [currentUserId]);
+    setAnnouncements(await fetchActiveAnnouncements());
+  }, []);
 
   // Recent bulk-job notifications (including dismissed ones) + pending agreement
   const fetchFeed = useCallback(async () => {
@@ -452,6 +443,9 @@ export function UserHome() {
   return (
     <AdminLayout>
       <div className="max-w-[1400px] mx-auto text-[#0F172A] -mb-4 md:-mb-6 min-w-0 overflow-x-hidden">
+
+        {/* Admin announcements */}
+        <AnnouncementBanner className="mb-4 md:mb-5" />
 
         {/* Welcome */}
         <div className="mb-4 md:mb-5">

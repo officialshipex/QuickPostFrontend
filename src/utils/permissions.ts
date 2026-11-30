@@ -169,11 +169,15 @@ export function rightsBeyond(holder: Record<string, any> | undefined | null, wan
 // ─── Route -> module (used by the route guard) ────────────────────────────────────────────────────
 // Longest prefix wins, after stripping the /admin or /user prefix. `null` = owner only: never open
 // to employees. A path not listed is not restricted by employee rights.
+const ORDER_VIEW_MODULES = 'orders|internalCrm|ndr|weightDiscrepancy|cod|wallet';
 const ROUTE_MODULES: [string, string | null][] = [
   ['/orders', 'orders'],
   ['/add-order', 'orders'],
-  ['/order-tracking', 'orders'],
-  ['/tracking', 'orders'],
+  // An order / shipment page opens from every module whose list links to it (Internal CRM, NDR, Weight Discrepancy,
+  // COD, Wallet): an employee given only Internal CRM got "Access denied" clicking an Order ID or AWB there.
+  // Viewing only: changing an order still needs the Orders edit right on the server (employee write guard).
+  ['/order-tracking', ORDER_VIEW_MODULES],
+  ['/tracking', ORDER_VIEW_MODULES],
   ['/pickup-manifest', 'orders'],
   ['/shipments', 'orders'],
   ['/ndr', 'ndr'],
