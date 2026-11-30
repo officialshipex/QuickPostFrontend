@@ -18,3 +18,31 @@ export const WALLET_CASHBACK_OFFER: SellerOffer = {
   ctaHref: '/user/wallet',
   rechargeAmount: 5000,
 };
+
+/** Order-volume cashback campaign. Shown in the dashboard banner (scene 2) only while the campaign is running. */
+export interface OrderCashbackOffer {
+  title: string;
+  periodLabel: string;
+  /** Inclusive, local time. */
+  startsOn: string;
+  endsOn: string;
+  tiers: { orders: number; cashback: number }[];
+  ctaLabel: string;
+  ctaHref: string;
+}
+
+export const DEC_ORDER_CASHBACK_OFFER: OrderCashbackOffer = {
+  title: 'Ship more, earn more',
+  periodLabel: '1 – 31 Dec',
+  startsOn: '2026-12-01',
+  endsOn: '2026-12-31',
+  tiers: [
+    { orders: 1000, cashback: 2000 },
+    { orders: 2000, cashback: 4000 },
+  ],
+  ctaLabel: 'Start shipping',
+  ctaHref: '/user/add-order',
+};
+
+/** True until the end of the campaign's last day (so it can be teased before it starts). */
+export const isOfferVisible = (o: OrderCashbackOffer, now = new Date()) => now <= new Date(`${o.endsOn}T23:59:59`);

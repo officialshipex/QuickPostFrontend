@@ -1,16 +1,18 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, useInView, useReducedMotion } from 'framer-motion';
-import { ArrowRight } from 'lucide-react';
+import { animate as animateMV, motion, useInView, useMotionTemplate, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
+import { ArrowRight, CalendarDays } from 'lucide-react';
 import { LogisticsCharacter } from './LogisticsCharacter';
 import { ShineButton } from '../ui/ShineButton';
-import type { SellerOffer } from '../../config/offers';
+import { DEC_ORDER_CASHBACK_OFFER, isOfferVisible, type SellerOffer } from '../../config/offers';
+import { DeliveryTruck } from './DeliveryTruck';
 import { openRechargePopup } from '../../utils/walletEvents';
 
 /* Seller-dashboard promo. Two associates stand holding flag poles; only the flag moves:
    a rolled-up flag leaves the first associate's pole and unrolls across the banner until the second associate's
    pole catches the far end. The open flag then ripples like fabric (both ends pinned to the poles) and the offer
-   copy staggers in. Plays once when the banner scrolls into view; prefers-reduced-motion shows the final state. */
+   copy staggers in. Then (while the order-cashback campaign runs) scene 2 plays — see LEAVE_AT below.
+   Plays once when the banner scrolls into view; prefers-reduced-motion shows the final state. */
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const UNROLL = [0.45, 0.05, 0.25, 1] as const; // starts with a push, slows as it reaches the far pole
@@ -19,6 +21,13 @@ const FLAG_DELAY = 0.6;
 const FLAG_DURATION = 1.7;
 const SETTLE = FLAG_DELAY + FLAG_DURATION;
 const COPY_DELAY = SETTLE + 0.1;
+/* Scene 2 (order-cashback campaign): 2 s after the flag copy is in, the associates walk off, the flag rolls back,
+   a truck drives in on the road with exhaust puffs and parks, then the campaign offer appears. */
+const HOLD_AFTER_COPY = 2;
+const LEAVE_AT = COPY_DELAY + 0.6 + HOLD_AFTER_COPY; // s
+const ROLLBACK = 0.9;
+const DRIVE = 3.8; // truck crosses the whole banner, left → right
+type Phase = 'flag' | 'leave' | 'drive' | 'offer';
 
 // Flag silhouettes in a 1000×120 box. Every shape keeps both pole edges (x=0, x=1000) fixed so the cloth
 // stays attached; the free middle billows. Identical commands so the outline can morph smoothly.
@@ -58,12 +67,6 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
     transition: { duration: 0.5, delay: COPY_DELAY + i * 0.14, ease: EASE },
   } as const);
 
-  const appear = (delay: number) => ({
-    initial: animate ? { opacity: 0, y: 6 } : false,
-    animate: play ? { opacity: 1, y: 0 } : undefined,
-    transition: { duration: APPEAR, delay, ease: EASE },
-  } as const);
-
   // "Recharge ₹5,000" → lead "Recharge " + amount "₹5,000" (amount highlighted in brand green)
   const amountAt = offer.offer.indexOf('₹');
   const offerParts = amountAt > 0
@@ -73,7 +76,37 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
   // Bold the rupee amounts in the benefit line ("Get up to ₹10,000 cashback").
   const benefitParts = offer.benefit.split(/(₹[\d,]+)/);
 
-  const waving = animate && play;
+  const campaign = DEC_ORDER_CASHBACK_OFFER;
+  const scene2 = isOfferVisible(campaign);
+  const [phase, setPhase] = useState<Phase>('flag');
+  const [paper, setPaper] = useState(false); // the cashback panel: tossed from the truck, then unrolls like paper
+  // Truck position = its LEFT edge in px from the banner's left edge. It starts off-screen left and exits right;
+  // the offer is uncovered behind it (clip edge follows the truck's tail), so the reveal reads as the truck "drawing" it.
+  const TRUCK_W = 220;
+  const [bannerW, setBannerW] = useState(1200);
+  const truckX = useMotionValue(-TRUCK_W - 40);
+  const reveal = useTransform(truckX, x => Math.max(0, Math.min(bannerW, x + 20)));
+  const clip = useMotionTemplate`inset(0 calc(100% - ${reveal}px) 0 0)`;
+  useEffect(() => {
+    if (!play || !scene2) return;
+    const w = ref.current?.offsetWidth || 1200;
+    setBannerW(w);
+    if (reduced) { truckX.set(w + 40); setPaper(true); setPhase('offer'); return; }
+    const timers = [
+      setTimeout(() => setPhase('leave'), LEAVE_AT * 1000),
+      setTimeout(() => {
+        setPhase('drive');
+        // eases in from the left, cruises, accelerates away on the right
+        animateMV(truckX, w + 40, { duration: DRIVE, ease: [0.45, 0.05, 0.55, 0.95] });
+      }, (LEAVE_AT + ROLLBACK) * 1000),
+      setTimeout(() => setPaper(true), (LEAVE_AT + ROLLBACK + DRIVE * 0.42) * 1000),
+      setTimeout(() => setPhase('offer'), (LEAVE_AT + ROLLBACK + DRIVE) * 1000),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [play, scene2, reduced, truckX]);
+  const flagUp = phase === 'flag';
+
+  const waving = animate && play && flagUp;
   const waveTransition = { duration: 6.5, delay: SETTLE, repeat: Infinity, ease: 'easeInOut' } as const;
 
   return (
@@ -86,23 +119,34 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
       <span aria-hidden className="absolute inset-x-6 bottom-[13px] border-t-2 border-dashed border-[#E2E8F0]" />
 
       {/* Associates — standing in place */}
-      <motion.div className="absolute left-6 bottom-2 w-[84px] h-[159px] z-20" {...appear(0)}>
-        <LogisticsCharacter variant="a" className="w-full h-full" />
+      <motion.div className="absolute left-6 bottom-2 w-[84px] h-[159px] z-20"
+        initial={animate ? { opacity: 0, y: 6, x: 0 } : false}
+        animate={!play ? undefined : flagUp ? { opacity: 1, y: 0, x: 0 } : { opacity: 0, y: 0, x: -150 }}
+        transition={flagUp ? { duration: APPEAR, ease: EASE } : { duration: 1.1, ease: [0.4, 0, 0.6, 1] }}>
+        <motion.div className="w-full h-full" animate={!flagUp && animate ? { y: [0, -3, 0, -3, 0] } : undefined} transition={{ duration: 1.1 }}>
+          <LogisticsCharacter variant="a" className="w-full h-full" />
+        </motion.div>
       </motion.div>
-      <motion.div className="absolute right-6 bottom-2 w-[84px] h-[159px] z-20" {...appear(0.12)}>
-        <LogisticsCharacter variant="b" flip className="w-full h-full" />
+      <motion.div className="absolute right-6 bottom-2 w-[84px] h-[159px] z-20"
+        initial={animate ? { opacity: 0, y: 6, x: 0 } : false}
+        animate={!play ? undefined : flagUp ? { opacity: 1, y: 0, x: 0 } : { opacity: 0, y: 0, x: 150 }}
+        transition={flagUp ? { duration: APPEAR, delay: 0.12, ease: EASE } : { duration: 1.1, ease: [0.4, 0, 0.6, 1] }}>
+        <motion.div className="w-full h-full" animate={!flagUp && animate ? { y: [0, -3, 0, -3, 0] } : undefined} transition={{ duration: 1.1 }}>
+          <LogisticsCharacter variant="b" flip className="w-full h-full" />
+        </motion.div>
       </motion.div>
 
       {/* Flag between the two poles */}
       {/* data-keep-light: the flag cloth is SVG (stays white), so its text keeps the light-theme colours too */}
-      <div data-keep-light className="absolute left-[97px] right-[97px] top-[12px] h-[108px] z-10">
+      <motion.div data-keep-light className={`absolute left-[97px] right-[97px] top-[12px] h-[108px] z-10 ${flagUp ? '' : 'pointer-events-none'}`}
+        animate={{ opacity: phase === 'drive' || phase === 'offer' ? 0 : 1 }} transition={{ duration: 0.3 }}>
         <svg viewBox="0 0 1000 120" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible drop-shadow-[0_2px_3px_rgba(15,23,42,0.08)]" aria-hidden>
           <defs>
             {/* Unroll mask: grows from the first pole to the second */}
             <clipPath id="qp-flag-unroll">
               <motion.rect x="0" y="-20" height="160"
-                initial={animate ? { width: 0 } : false} animate={play ? { width: 1000 } : undefined}
-                transition={{ duration: FLAG_DURATION, delay: FLAG_DELAY, ease: UNROLL }} />
+                initial={animate ? { width: 0 } : false} animate={play ? { width: flagUp ? 1000 : 0 } : undefined}
+                transition={flagUp ? { duration: FLAG_DURATION, delay: FLAG_DELAY, ease: UNROLL } : { duration: ROLLBACK, ease: [0.5, 0, 0.75, 0] }} />
             </clipPath>
             <clipPath id="qp-flag-shape">
               <motion.path d={W0} animate={waving ? { d: WAVE } : undefined} transition={waveTransition} />
@@ -157,7 +201,8 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
 
         {/* Offer copy — real text, selectable */}
         {/* Three zones spread across the flag: offer · cashback · action */}
-        <div className="relative h-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center px-8 xl:px-14">
+        <motion.div className="relative h-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center px-8 xl:px-14"
+          animate={{ opacity: flagUp ? 1 : 0 }} transition={{ duration: 0.35 }}>
           {/* 1 — what to do */}
           <div className="flex items-center justify-center gap-4 min-w-0">
             <motion.div {...copy(0)}><Parcel /></motion.div>
@@ -188,8 +233,106 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
               <ArrowRight className="relative w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </ShineButton>
           </motion.div>
+        </motion.div>
+      </motion.div>
+
+      {/* ── Scene 2: road, truck, campaign offer ── */}
+      {scene2 && phase !== 'flag' && (
+        <div className="absolute inset-0 z-30">
+          {/* road */}
+          <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-[26px] bg-[#334155]"
+            initial={{ y: 26 }} animate={{ y: 0 }} transition={{ duration: 0.45, ease: EASE }}>
+            <span className="absolute inset-x-0 top-0 h-[3px] bg-[#94A3B8]" />
+            <span className="absolute inset-x-0 top-[12px] h-[2px] bg-[repeating-linear-gradient(90deg,#F8FAFC_0_22px,transparent_22px_44px)] opacity-90" />
+          </motion.div>
+
+          {/* campaign offer — uncovered behind the truck */}
+          <motion.div className="absolute inset-x-0 top-0 bottom-[26px] px-8 xl:px-12 flex items-center gap-6 xl:gap-10"
+            style={phase === 'offer' ? undefined : { clipPath: clip }}>
+            {/* 1 — campaign name */}
+            <div className="shrink-0 min-w-0">
+              <div className="flex items-center gap-2 text-[14px]">
+                <CalendarDays className="w-4 h-4 text-[#00A86B]" strokeWidth={2.2} />
+                <span className="font-bold text-[#00A86B]">December offer</span>
+                <span className="text-[#CBD5E1]">|</span>
+                <span className="font-medium text-[#64748B]">{campaign.periodLabel}</span>
+              </div>
+              <p className="mt-1.5 text-[28px] xl:text-[32px] font-extrabold tracking-[-0.035em] leading-[1] text-[#0F172A]">
+                Ship more,<br /><span className="text-[#00A86B]">earn more.</span>
+              </p>
+            </div>
+
+            <span aria-hidden className="w-px h-16 bg-[#E2E8F0] shrink-0 hidden lg:block" />
+
+            {/* 2 — the two tiers in one panel; the cashback amount is the hero */}
+            <motion.div className="relative flex-1 min-w-0"
+              initial={animate ? { y: 26, rotate: -4, opacity: 0 } : false}
+              animate={paper ? { y: [26, -10, 0], rotate: [-4, 1.5, 0], opacity: 1 } : undefined}
+              transition={{ duration: 0.55, times: [0, 0.55, 1], ease: 'easeOut' }}
+              style={{ transformOrigin: '0% 100%' }}>
+            {/* unroll: the panel opens left → right behind a paper roll */}
+            <motion.div className="rounded-2xl border border-[#D1FAE5] bg-[#F6FBF8] grid grid-cols-2 divide-x divide-[#D1FAE5]"
+              initial={animate ? { clipPath: 'inset(0 100% 0 0 round 16px)' } : false}
+              animate={paper ? { clipPath: 'inset(0 0% 0 0 round 16px)' } : undefined}
+              transition={{ duration: 0.75, delay: 0.25, ease: [0.45, 0.05, 0.25, 1] }}>
+              {campaign.tiers.map((t, i) => {
+                const best = i === campaign.tiers.length - 1;
+                return (
+                  <div key={t.orders} className="relative min-w-0 px-5 xl:px-6 py-3 flex flex-col justify-center">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15px] text-[#475569] whitespace-nowrap">
+                        Ship <span className="font-bold text-[#0F172A] tabular-nums">{t.orders.toLocaleString('en-IN')}</span> orders
+                      </span>
+                      {best && <span className="h-[18px] px-1.5 rounded bg-[#00A86B] text-white text-[9.5px] font-bold uppercase tracking-wide inline-flex items-center shrink-0">Best value</span>}
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-1 whitespace-nowrap">
+                      <span className="text-[13px] font-semibold text-[#334155] mr-0.5">Get</span>
+                      <span className={`text-[17px] font-bold ${best ? 'text-[#047857]' : 'text-[#0F172A]'}`}>₹</span>
+                      <span className={`text-[30px] xl:text-[32px] font-extrabold tracking-[-0.04em] tabular-nums leading-none ${best ? 'text-[#047857]' : 'text-[#0F172A]'}`}>{t.cashback.toLocaleString('en-IN')}</span>
+                      <span className="ml-1 text-[12.5px] font-semibold text-[#00A86B]">cashback</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </motion.div>
+            {/* the roll travelling at the paper's leading edge, thinning as it unwinds */}
+            {animate && paper && (
+              <motion.span aria-hidden className="absolute top-[3px] bottom-[3px] w-[14px] -ml-[7px] rounded-full shadow-[1px_2px_4px_rgba(15,23,42,0.18)] bg-[linear-gradient(90deg,#E3F5EC_0%,#FFFFFF_45%,#D9F0E4_80%,#C6E7D5_100%)]"
+                initial={{ left: '0%', opacity: 0, scaleX: 1 }}
+                animate={{ left: '100%', opacity: [0, 1, 1, 0], scaleX: 0.4 }}
+                transition={{ left: { duration: 0.75, delay: 0.25, ease: [0.45, 0.05, 0.25, 1] }, scaleX: { duration: 0.75, delay: 0.25 }, opacity: { duration: 0.95, delay: 0.15, times: [0, 0.15, 0.85, 1] } }} />
+            )}
+            </motion.div>
+
+            {/* 3 — action */}
+            <div className="shrink-0 flex flex-col items-center gap-1">
+              <ShineButton type="button" onClick={() => navigate(campaign.ctaHref)}
+                className="h-11 px-6 rounded-full bg-gradient-to-r from-[#00A86B] to-[#0F6B38] text-white text-[13.5px] font-bold inline-flex items-center gap-2 shadow-[0_10px_22px_-10px_rgba(0,168,107,0.8)] hover:-translate-y-px transition-transform">
+                <span className="relative">{campaign.ctaLabel}</span>
+                <ArrowRight className="relative w-4 h-4" />
+              </ShineButton>
+              <span className="text-[10.5px] text-[#94A3B8] whitespace-nowrap">On orders shipped {campaign.periodLabel} · T&amp;C apply</span>
+            </div>
+          </motion.div>
+
+          {/* truck — drives left → right across the banner and out */}
+          {phase !== 'offer' && (
+            <motion.div className="absolute left-0 bottom-[10px] z-10" style={{ x: truckX }}>
+              <motion.div animate={phase === 'drive' && animate ? { y: [0, -1.2, 0, -0.8, 0] } : { y: 0 }}
+                transition={phase === 'drive' ? { duration: 0.32, repeat: Infinity } : { duration: 0.2 }}>
+                <DeliveryTruck x={truckX} />
+              </motion.div>
+              {/* exhaust smoke trailing behind */}
+              {animate && phase === 'drive' && [0, 1, 2, 3, 4, 5].map(i => (
+                <motion.span key={i} aria-hidden className="absolute -left-2 bottom-[18px] w-4 h-4 rounded-full bg-[#94A3B8] blur-[3px]"
+                  initial={{ opacity: 0, scale: 0.4, x: 0, y: 0 }}
+                  animate={{ opacity: [0, 0.5, 0], scale: [0.4, 1.4, 2.2], x: [0, -26, -52], y: [0, -8, -18] }}
+                  transition={{ duration: 0.9, delay: i * 0.22, repeat: Infinity, repeatDelay: 0.4, ease: 'easeOut' }} />
+              ))}
+            </motion.div>
+          )}
         </div>
-      </div>
+      )}
     </section>
   );
 }

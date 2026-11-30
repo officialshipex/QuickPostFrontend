@@ -150,6 +150,13 @@ export function DashboardSkeleton({ tab, isAdminView = false }: { tab: string; i
         </div>
       )}
 
+      {tab === 'ndr' && (
+        <div className="space-y-4">
+          <div><Sk className="h-4 w-32" /><Sk className="mt-2 h-3 w-64" /></div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">{Array.from({ length: 5 }).map((_, i) => <MiniTile key={i} />)}</div>
+        </div>
+      )}
+
       {tab === 'advanced' && (
         <div className="mt-4 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -169,7 +176,7 @@ export function DashboardSkeleton({ tab, isAdminView = false }: { tab: string; i
         </div>
       )}
 
-      {tab !== 'overview' && tab !== 'shipments' && tab !== 'summary' && tab !== 'advanced' && (
+      {tab !== 'overview' && tab !== 'shipments' && tab !== 'summary' && tab !== 'advanced' && tab !== 'ndr' && (
         <div className={`${CARD} py-16 flex flex-col items-center gap-3`}><Sk className="h-4 w-64" /><Sk className="h-3 w-48" /></div>
       )}
     </div>

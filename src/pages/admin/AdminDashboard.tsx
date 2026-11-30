@@ -17,6 +17,10 @@ import { ShipmentsTab } from '../../components/admin/dashboard/ShipmentsTab';
 import { SummaryTab } from '../../components/admin/dashboard/SummaryTab';
 import { DashboardSkeleton, DashboardPageSkeleton } from '../../components/admin/dashboard/DashboardSkeleton';
 import { useSkeletonReveal } from '../../hooks/useSkeletonReveal';
+import { useNdrInsights } from '../../hooks/useNdrInsights';
+import { useNdrOutcome } from '../../hooks/useNdrOutcome';
+import { NdrOutcomeCharts } from '../../components/admin/dashboard/ndr/NdrOutcomeCharts';
+import { NdrInsights } from '../../components/admin/dashboard/ndr/NdrInsights';
 import { ShipmentOverviewTitle } from '../../components/admin/dashboard/ShipmentOverviewTitle';
 import { DashboardToolbar } from '../../components/admin/dashboard/DashboardToolbar';
 import { AdvancedDashboard } from '../../components/admin/dashboard/AdvancedDashboard';
@@ -93,6 +97,7 @@ const DASH_TABS = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
   { key: 'orders', label: 'Orders', icon: ShoppingBag },
   { key: 'shipments', label: 'Shipments', icon: PackageCheck },
+  { key: 'ndr', label: 'NDR', icon: AlertTriangle },
   { key: 'summary', label: 'Summary', icon: ClipboardList },
 ] as const;
 type DashTab = typeof DASH_TABS[number]['key'];
@@ -206,6 +211,14 @@ export function AdminDashboard() {
   const isAdminView = isAdmin && adminTab;
   const [dashTab, setDashTab] = useState<DashTab>('overview');
   const location = useLocation();
+  // NDR tab: selected reason lives in the URL (?ndrReason=CODE) so it survives refresh and can be shared.
+  const [ndrReason, setNdrReasonState] = useState<string | null>(() => new URLSearchParams(window.location.search).get('ndrReason'));
+  const setNdrReason = (code: string | null) => {
+    setNdrReasonState(code);
+    const u = new URL(window.location.href);
+    if (code) u.searchParams.set('ndrReason', code); else u.searchParams.delete('ndrReason');
+    window.history.replaceState(window.history.state, '', u.toString());
+  };
   const navigate = useNavigate();
   const isUserRoute = location.pathname === '/user/dashboard';
   const navBase = isUserRoute ? '/user' : '/admin';
@@ -232,10 +245,10 @@ export function AdminDashboard() {
 
   const { isLoading: loading, setIsLoading: setLoading } = useTableLoader(0);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  // Advanced (month-scoped) dashboard; remembered per browser
-  const [advanced, setAdvanced] = useState(() => { try { return localStorage.getItem('qp_dash_advanced') === '1'; } catch { return false; } });
+  // Advanced (month-scoped) dashboard: the standard dashboard always opens first; Advanced only when switched to.
+  const [advanced, setAdvanced] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const toggleAdvanced = () => setAdvanced(v => { const nv = !v; try { localStorage.setItem('qp_dash_advanced', nv ? '1' : '0'); } catch { /* ignore */ } return nv; });
+  const toggleAdvanced = () => setAdvanced(v => !v);
   // Standard ⇄ Advanced: hold a skeleton of the target view for 2 s, then fade it in.
   const { showSkeleton: switching } = useSkeletonReveal(advanced ? 'advanced' : 'standard', false, 2000, 2000);
   // Shimmer templates on first load and on every tab switch (1–1.8 s) — see hooks/useSkeletonReveal.
@@ -263,6 +276,8 @@ export function AdminDashboard() {
   // Stable ISO strings as primitive deps so useCallback only recreates when dates actually change
   const startISO = filters.dateRange.start.toISOString();
   const endISO   = filters.dateRange.end.toISOString();
+  const ndrOutcome = useNdrOutcome({ start: filters.dateRange.start, end: filters.dateRange.end, userId: isAdminView ? userMongoId : '' }, dashTab === 'ndr');
+  const ndrInsights = useNdrInsights({ start: filters.dateRange.start, end: filters.dateRange.end, userId: isAdminView ? userMongoId : '' }, dashTab === 'ndr');
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -553,12 +568,42 @@ export function AdminDashboard() {
           </>
         )}
 
+        {dashTab === 'ndr' && (() => {
+          const k = { totalNdr: Number(ndr.totalNdr) || 0, actionRequired: Number(ndr.actionRequired) || 0, actionRequested: Number(ndr.actionRequested) || 0, ndrDelivered: Number(ndr.ndrDelivered) || 0, rto: Number(ship.rto) || 0 };
+          return (
+            <section className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-1">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[17px] font-bold text-[#0F172A]">NDR Details</h2>
+                  </div>
+                  <p className="text-[12.5px] text-[#64748B]">Non-delivery reports for shipments in the selected range</p>
+                </div>
+                <span className="text-[12px] text-[#94A3B8]">{filters.dateRange.label}</span>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                <MiniStatCard title="Total NDR"        value={fmtN(k.totalNdr)}        icon={AlertTriangle} to={`${navBase}/ndr/undelivered${rangeQ}`} />
+                <MiniStatCard title="Action Required"  value={fmtN(k.actionRequired)}  icon={FileText}      to={`${navBase}/ndr/action-required${rangeQ}`} />
+                <MiniStatCard title="Action Requested" value={fmtN(k.actionRequested)} icon={Package}       to={`${navBase}/ndr/action-requested${rangeQ}`} />
+                <MiniStatCard title="Delivered"        value={fmtN(k.ndrDelivered)}    icon={CheckCircle2}  to={`${navBase}/ndr/delivered${rangeQ}`} />
+                <MiniStatCard title="RTO Delivered"    value={fmtN(k.rto)}             icon={RotateCcw}     to={`${navBase}/orders/rto-delivered${rangeQ}`} />
+              </div>
+              <NdrOutcomeCharts data={ndrOutcome.data} loading={ndrOutcome.loading} error={ndrOutcome.error} onRetry={ndrOutcome.retry} isSample={ndrOutcome.isSample}
+                onPickOutcome={(branch, outcome) => navigate(`${navBase}/ndr/action-required${rangeQ}${branch ? `${rangeQ ? '&' : '?'}action=${branch}${outcome ? `&outcome=${outcome}` : ''}` : ''}`)}
+                onPickMode={mode => navigate(`${navBase}/ndr/action-required${rangeQ}${rangeQ ? '&' : '?'}payment=${mode}`)} />
+              <NdrInsights data={ndrInsights.data} loading={ndrInsights.loading} error={ndrInsights.error}
+                onRetry={ndrInsights.retry} isSample={ndrInsights.isSample}
+                onReasonClick={(code, payment) => navigate(`${navBase}/ndr/action-required${rangeQ}${rangeQ ? '&' : '?'}reason=${code}${payment !== 'all' ? `&payment=${payment}` : ''}`)} />
+            </section>
+          );
+        })()}
+
         {dashTab === 'summary' && (
           <SummaryTab isAdminView={!!isAdminView} topSellers={topSellers} topSellersErr={topSellersErr} couriers={couriers}
             fmt={fmt} fmtN={fmtN} courierIcon={courierIcon} initials={initials} />
         )}
 
-        {dashTab !== 'overview' && dashTab !== 'shipments' && dashTab !== 'summary' && (
+        {dashTab !== 'overview' && dashTab !== 'shipments' && dashTab !== 'summary' && dashTab !== 'ndr' && (
           <div className="rounded-xl border border-dashed border-[#EEF2F6] bg-white py-16 text-center">
             <p className="text-[14px] font-semibold text-[#0F172A]">{DASH_TABS.find(t => t.key === dashTab)?.label} insights are coming soon</p>
             <p className="mt-1 text-[12.5px] text-[#64748B]">For now, everything is available under Overview.</p>
@@ -699,16 +744,7 @@ export function AdminDashboard() {
           ) : undefined}
         />
 
-        {/* ── Row 4: NDR Details ────────────────────────────────────── */}
-        <SectionHeading title="NDR Details" />
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-          <MiniStatCard title="Total NDR"        value={fmtN(ndr.totalNdr)}        icon={AlertTriangle} iconColor="text-blue-400"    iconBg="bg-blue-50"    to={`${navBase}/ndr/undelivered${rangeQ}`} />
-          <MiniStatCard title="Action Required"  value={fmtN(ndr.actionRequired)}  icon={FileText}      iconColor="text-purple-500"  iconBg="bg-purple-50"  to={`${navBase}/ndr/action-required${rangeQ}`} />
-          <MiniStatCard title="Action Requested" value={fmtN(ndr.actionRequested)} icon={Package}       iconColor="text-amber-500"   iconBg="bg-amber-50"   to={`${navBase}/ndr/action-requested${rangeQ}`} />
-          <MiniStatCard title="Delivered"        value={fmtN(ndr.ndrDelivered)}    icon={CheckCircle2}  iconColor="text-emerald-500" iconBg="bg-emerald-50" to={`${navBase}/ndr/delivered${rangeQ}`} />
-          {/* Shipments booked in the range that are back with the seller — same filter as the RTO Delivered list it opens */}
-          <MiniStatCard title="RTO Delivered"    value={fmtN(ship.rto)}            icon={RotateCcw}     iconColor="text-indigo-500"  iconBg="bg-indigo-50"  to={`${navBase}/orders/rto-delivered${rangeQ}`} />
-        </div>
+        {/* NDR Details → NDR tab */}
 
         {/* ── Row 5: Weight Discrepancy (admin) — sellers get the Weight & Remittance block below ── */}
         {isAdminView && <>
