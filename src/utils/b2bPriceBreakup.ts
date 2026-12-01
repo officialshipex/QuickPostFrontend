@@ -47,7 +47,6 @@ export const b2bBreakupRows = (w: B2BWorking = {}): [string, string][] => {
     ['Pickup (FM) Charges', money(w.pickup_charge), true],
     [w.rov_type ? `ROV (${w.rov_type} Risk)` : 'ROV', money(w.rov), true],
     [`${w.oda_label || 'ODA'}${w.oda_distance_km != null ? ` · ${w.oda_distance_km} km` : ''}`, money(w.oda), true],
-    ['Handling Charges (per shipment)', money(w.handling_charge), false],
     ['Package Handling (per box)', money(w.package_handling), false],
     ['Appointment Charges', money(w.appointment_charge), false],
     ['COD Charges', money(w.cod_charges), false],
@@ -57,7 +56,6 @@ export const b2bBreakupRows = (w: B2BWorking = {}): [string, string][] => {
     ['GST', money(w.gst), true],
   ];
   const amountOf: Record<string, unknown> = {
-    'Handling Charges (per shipment)': w.handling_charge,
     'Package Handling (per box)': w.package_handling,
     'Appointment Charges': w.appointment_charge,
     'COD Charges': w.cod_charges,

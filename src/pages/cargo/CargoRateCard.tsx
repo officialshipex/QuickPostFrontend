@@ -141,7 +141,6 @@ const OVERHEAD_SECTIONS: { title: string; note: string; rows: OverheadRow[]; pkg
     note: '₹ per kg of the chargeable weight, at least the minimum ₹ — the higher is charged. A minimum alone is a fixed charge. 0 = not charged.',
     rows: [
       { key: 'pickupCharge', label: 'FM (Pickup) Charges', desc: 'First-mile pickup', kind: 'perKgMin' },
-      { key: 'handlingCharge', label: 'Handling Charges', desc: 'Cargo handling per shipment', kind: 'perKgMin' },
       { key: 'greenTax', label: 'Green Tax', desc: 'Environmental surcharge', kind: 'perKgMin' },
       { key: 'deliveryCharge', label: 'Delivery Charges (specific places)', desc: 'Only for deliveries to the cities / states / zones listed (e.g. NE states)', kind: 'perKgMin' },
       { key: 'appointmentDelivery', label: 'Appointment Delivery', desc: 'Delivery by appointment', kind: 'perKgMin', ifApplicable: true },
