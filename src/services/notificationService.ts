@@ -57,6 +57,8 @@ export interface BulkUploadRowResult {
 export interface BulkOrderFilesDetail extends BulkOrderFilesSummary {
   rowResults: BulkUploadRowResult[];
   createdAt: string;
+  /** why the whole upload failed (wrong file type, empty sheet, an error while saving); null when rows were read */
+  errorMessage?: string | null;
 }
 
 export interface NotificationDetailResponse {

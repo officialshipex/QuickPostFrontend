@@ -1519,7 +1519,8 @@ export function AdminOrderTracking() {
                 <div className="space-y-6 relative z-10">
                   {(() => {
                     const trackingEntries = [...(order?.tracking || [])]
-                      .filter(t => t.Instructions && t.StatusDateTime)
+                      // a scan with a status but no description (Ekart sends many) is still shown; one with neither is not
+                      .filter(t => t.StatusDateTime && (t.status || (t.Instructions && t.Instructions !== 'N/A')))
                       .reverse();
                     return trackingEntries.length > 0 ? (
                       trackingEntries.map((t, i) => {
@@ -1532,7 +1533,7 @@ export function AdminOrderTracking() {
                                 : <div className="w-2.5 h-2.5 rounded-full bg-[#00A86B] border-2 border-white relative z-10" />}
                             </div>
                             <div>
-                              <div className={`text-[12px] leading-[18px] ${i === 0 ? 'font-bold' : 'font-semibold'} text-[#0F172A]`}>{t.Instructions}</div>
+                              <div className={`text-[12px] leading-[18px] ${i === 0 ? 'font-bold' : 'font-semibold'} text-[#0F172A]`}>{t.Instructions && t.Instructions !== 'N/A' ? t.Instructions : t.status}</div>
                               <div className="text-[12px] leading-[18px] font-normal text-[#64748B] mt-0.5">{date}</div>
                               <div className="text-[12px] leading-[18px] font-normal text-[#64748B]">{time}</div>
                               {t.StatusLocation && <div className="text-[12px] leading-[18px] font-normal text-[#94A3B8] mt-0.5">{t.StatusLocation}</div>}

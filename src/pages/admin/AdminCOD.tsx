@@ -895,6 +895,20 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
           >
             <Filter className="w-4 h-4" />
           </button>
+          {/* Bank Holidays — admin view, every tab: days with no COD remittance (Sundays, 2nd/4th Saturdays and the
+              fixed national days are built in; festivals are added here each year) */}
+          {isAdminView && (
+            <button
+              type="button"
+              onClick={() => setShowBankHolidays(true)}
+              title="Bank Holidays — no COD remittance on these days"
+              aria-label="Bank Holidays"
+              className="h-9 px-2.5 sm:px-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 flex items-center gap-1.5 text-[12.5px] font-semibold shrink-0 transition-colors"
+            >
+              <CalendarOff className="w-4 h-4" />
+              <span className="hidden sm:inline whitespace-nowrap">Bank Holidays</span>
+            </button>
+          )}
           {/* Early COD button — user view only */}
           {!isAdminView && (
             <button
@@ -990,6 +1004,18 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
               {isAdminView && <ChevronRight className="md:hidden w-4 h-4 text-[#94A3B8] shrink-0" />}
             </div>
             <div className="hidden md:flex items-center gap-3 shrink-0 ml-4">
+              {/* Bank Holidays — admin, every tab (the desktop page had no way in before; the mobile toolbar has its own) */}
+              {isAdminView && (
+                <button
+                  type="button"
+                  onClick={() => setShowBankHolidays(true)}
+                  title="Bank Holidays — no COD remittance on these days"
+                  className="px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 text-[12px] font-semibold hover:bg-amber-100 transition-colors whitespace-nowrap flex items-center gap-1.5"
+                >
+                  <CalendarOff className="w-3.5 h-3.5" />
+                  Bank Holidays
+                </button>
+              )}
               {!isAdminView && (
                 <button
                   onClick={() => navigate('/user/seller-remittance/early-cod')}

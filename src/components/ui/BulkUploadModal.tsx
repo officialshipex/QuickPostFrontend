@@ -30,12 +30,17 @@ export function BulkUploadModal({ open, onClose }: Props) {
   const handleUpload = async (file: File): Promise<string> => {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await apiClient.post(`${base}/upload`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      validateStatus: (s: number) => s < 500,
-    });
+    let res;
+    try {
+      res = await apiClient.post(`${base}/upload`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        validateStatus: (s: number) => s < 500,
+      });
+    } finally {
+      // every finished upload — failed ones too, even a server error — has a bell entry now
+      refreshNotifications();
+    }
     const { message, error, successCount = 0, failedCount = 0 } = res.data || {};
-    refreshNotifications();
     if (res.status === 207) {
       throw new Error(`${message} | ✅ ${successCount} success, ❌ ${failedCount} failed`);
     }

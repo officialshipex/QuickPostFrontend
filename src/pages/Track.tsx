@@ -114,7 +114,8 @@ const mapApiToResult = (d: any, query: string): TrackingResult => {
   const courierName = d.courierServiceName || d.courierName || '—';
   const rawTracking: any[] = d.tracking || [];
   const deduped = [...new Map(
-    rawTracking.filter((t: any) => t.StatusDateTime).map((t: any) => [t.StatusDateTime, t])
+    // scans with neither a status nor a description are left out (no blank rows)
+    rawTracking.filter((t: any) => t.StatusDateTime && (t.status || (t.Instructions && t.Instructions !== 'N/A'))).map((t: any) => [t.StatusDateTime, t])
   ).values()].reverse();
 
   const timeline: TimelineEvent[] = deduped.map((t: any) => {

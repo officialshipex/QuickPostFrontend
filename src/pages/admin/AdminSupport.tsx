@@ -127,6 +127,28 @@ const SUBCATEGORIES: Record<string, string[]> = {
   'Others': ['Issues with WhatsApp Communication', 'Issues with Tracking page', 'Issues with COD Remmitance terms', 'My Issue is Not Listed', 'Enable/Disable Click to Call Service'],
 };
 
+// Subcategories that need the AWB — same list as the server's (backend services/ticketRules.js AWB_REQUIRED),
+// which also checks the rest: no second open ticket of the same kind or for the same AWB, pickup / delivery only
+// once late, weight disputes / claims only in their 48-hour windows. Its message is shown as is.
+const AWB_REQUIRED: Record<string, string[]> = {
+  'Shipment Dispute': ['Issue Over Weight Discrepancy', 'Issues with Delivered Shipment', 'Status Mismatch Issues', 'Delivered Not Received', 'Wrong/Damaged/Partial/Empty Package Delivered'],
+  'Pickup & Delivery': ['Delay in Forward Delivery', 'Delay in RTO Delivery', 'Delay in Pickup', 'Shipment Showing as Lost/Damaged in Tracking', 'Shipment picked up but status is incorrect'],
+  'Shipment NDR & RTO': ['Issue Over Undelivered Shipment', 'Request to Mark Shipment as RTO'],
+  'Technical Support': ['Order/Shipment Cancellation'],
+  'Finance': ['Request to Revise shipping charges'],
+  'Claims': ['Issues with Lost/Damaged/Wrong delivery etc claim amount'],
+};
+const isAwbRequired = (category: string, subcategory: string) => (AWB_REQUIRED[category] || []).includes(subcategory);
+// When a ticket of this kind is accepted — shown under the AWB field so the seller knows before writing
+const TICKET_HINT: Record<string, string> = {
+  'Delay in Pickup': 'Can be raised once the estimated pickup date has passed and the shipment is still not picked up.',
+  'Delay in Forward Delivery': 'Can be raised once the expected delivery date (EDD) has passed.',
+  'Issue Over Weight Discrepancy': 'Within 48 hours of the discrepancy, raise the dispute from Weight Discrepancy (with photos) instead.',
+  'Delivered Not Received': 'Must be raised within 48 hours of delivery.',
+  'Wrong/Damaged/Partial/Empty Package Delivered': 'Must be raised within 48 hours of delivery.',
+  'Issues with Lost/Damaged/Wrong delivery etc claim amount': 'Claims must be raised within 48 hours of delivery / the shipment being marked lost or damaged.',
+};
+
 // ─── Create Ticket Modal ──────────────────────────────────────────────────────
 
 export interface TicketPrefill { awb?: string; orderId?: string }
@@ -192,11 +214,16 @@ function CreateTicketModal({ onClose, onCreated, prefill }: CreateTicketModalPro
   };
 
   const subcategoryOptions = category ? (SUBCATEGORIES[category] || []) : [];
+  const awbNeeded = isAwbRequired(category, subcategory);
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!category || !subcategory || !message) {
       setError('Category, subcategory and message are required.');
+      return;
+    }
+    if (awbNeeded && !awbNumbers.trim()) {
+      setError(`Please enter the AWB number for "${subcategory}".`);
       return;
     }
     if (!userInfo) {
@@ -243,7 +270,7 @@ ${message}` : message;
         </div>
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
         <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-6 space-y-5">
-          {error && <p className="text-[12px] text-red-500 font-semibold bg-red-50 rounded-xl px-3 py-2">{error}</p>}
+          {error && <p className="text-[12px] text-red-500 font-semibold bg-red-50 rounded-xl px-3 py-2 whitespace-pre-line">{error}</p>}
 
           {/* Category */}
           <div>
@@ -284,7 +311,9 @@ ${message}` : message;
           {/* AWB */}
           <div>
             <label className="block text-[12px] font-semibold text-[#475569] mb-1.5">
-              AWB Number(s) <span className="font-normal text-slate-400">(optional, comma-separated)</span>
+              AWB Number(s) {awbNeeded
+                ? <span className="text-red-500">*</span>
+                : <span className="font-normal text-slate-400">(optional, comma-separated)</span>}
             </label>
             <input
               value={awbNumbers}
@@ -293,6 +322,9 @@ ${message}` : message;
               placeholder="AWB123, AWB456"
               className={`w-full h-10 px-3.5 rounded-xl border text-[12px] font-medium focus:outline-none focus:ring-2 focus:ring-[#00A86B]/15 focus:border-[#00A86B] transition-colors ${awbWarning ? 'border-amber-400 bg-amber-50' : 'border-[#E2E8F0]'}`}
             />
+            {TICKET_HINT[subcategory] && (
+              <p className="text-[11.5px] text-[#64748B] mt-1">{TICKET_HINT[subcategory]}</p>
+            )}
             {awbValidating && (
               <p className="text-[12px] text-[#64748B] mt-1">Validating AWB(s)…</p>
             )}

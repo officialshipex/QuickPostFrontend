@@ -101,7 +101,8 @@ const fetchTrackingData = async (awbNumber: string): Promise<TrackingData> => {
   // One entry per scan time, newest first
   const rawTracking: any[] = d.tracking || [];
   const deduped = [...new Map(
-    rawTracking.filter((t: any) => t.StatusDateTime).map((t: any) => [t.StatusDateTime, t]),
+    // scans with neither a status nor a description are left out (no blank rows)
+    rawTracking.filter((t: any) => t.StatusDateTime && (t.status || (t.Instructions && t.Instructions !== 'N/A'))).map((t: any) => [t.StatusDateTime, t]),
   ).values()].reverse();
 
   const events: TrackingEvent[] = deduped.map((t: any, idx: number) => {

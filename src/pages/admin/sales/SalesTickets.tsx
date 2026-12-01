@@ -53,6 +53,8 @@ export function RaiseTicketDialog({ sellers, initialSellerId, onClose, onCreated
 }) {
   useEscape(onClose);
   const [categories, setCategories] = useState<Record<string, string[]>>({});
+  // subcategories whose ticket must name the AWB (the server's list; it also refuses duplicates / tickets raised too early)
+  const [awbRequired, setAwbRequired] = useState<Record<string, string[]>>({});
   const [sellerId, setSellerId] = useState(initialSellerId || '');
   const [find, setFind] = useState('');
   const [category, setCategory] = useState('');
@@ -66,16 +68,18 @@ export function RaiseTicketDialog({ sellers, initialSellerId, onClose, onCreated
   const [error, setError] = useState('');
 
   useEffect(() => {
-    salesApiClient.get('/tickets/options').then(r => setCategories(r.data?.categories || {})).catch(e => setError(apiError(e, 'Could not load the ticket categories.')));
+    salesApiClient.get('/tickets/options').then(r => { setCategories(r.data?.categories || {}); setAwbRequired(r.data?.awbRequired || {}); }).catch(e => setError(apiError(e, 'Could not load the ticket categories.')));
   }, []);
 
   const fl = find.trim().toLowerCase();
   const matches = useMemo(() => sellers.filter(s => !fl || [s.name, s.businessName, s.phone, s.email, String(s.userId || '')].some(v => (v || '').toLowerCase().includes(fl))).slice(0, 50), [sellers, fl]);
   const seller = sellers.find(s => s._id === sellerId);
+  const awbNeeded = (awbRequired[category] || []).includes(subcategory);
   const errs = {
     seller: !sellerId ? 'Choose the seller' : '',
     category: !category ? 'Choose a category' : '',
     subcategory: !subcategory ? 'Choose a subcategory' : '',
+    awb: awbNeeded && !awbNumbers.trim() ? 'Enter the AWB number — needed for this subcategory' : '',
     message: message.trim().length < 10 ? 'Describe the issue (at least 10 characters)' : '',
   };
   const valid = !Object.values(errs).some(Boolean);
@@ -115,7 +119,7 @@ export function RaiseTicketDialog({ sellers, initialSellerId, onClose, onCreated
         </div>
 
         <form className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3.5" onSubmit={e => { e.preventDefault(); save(); }} noValidate>
-          {error && <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-50 border border-red-100 text-[12.5px] text-red-600"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{error}</div>}
+          {error && <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-50 border border-red-100 text-[12.5px] text-red-600"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /><span className="whitespace-pre-line">{error}</span></div>}
 
           <div>
             {label('Seller', true, 'ticket-seller-find')}
@@ -179,8 +183,9 @@ export function RaiseTicketDialog({ sellers, initialSellerId, onClose, onCreated
 
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3">
             <div>
-              {label('AWB number(s)', false, 'ticket-awb')}
-              <input id="ticket-awb" value={awbNumbers} onChange={e => setAwbNumbers(e.target.value)} placeholder="Optional — separate several with commas" className={inputCls()} />
+              {label('AWB number(s)', awbNeeded, 'ticket-awb')}
+              <input id="ticket-awb" value={awbNumbers} onChange={e => setAwbNumbers(e.target.value)} placeholder={awbNeeded ? 'Separate several with commas' : 'Optional — separate several with commas'} className={inputCls(touched ? errs.awb : '')} />
+              {fieldError(errs.awb)}
             </div>
             <div>
               {label('Panel')}
