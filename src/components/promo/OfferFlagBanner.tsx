@@ -23,10 +23,10 @@ const SETTLE = FLAG_DELAY + FLAG_DURATION;
 const COPY_DELAY = SETTLE + 0.1;
 /* Scene 2 (order-cashback campaign): 2 s after the flag copy is in, the associates walk off, the flag rolls back,
    a truck drives in on the road with exhaust puffs and parks, then the campaign offer appears. */
-const HOLD_AFTER_COPY = 2;
-const LEAVE_AT = COPY_DELAY + 0.6 + HOLD_AFTER_COPY; // s
+const DRIVE = 3.8;            // truck crosses the whole banner, left → right
+const HOLD_CASHBACK = 6;      // cashback offer stays after the truck has gone
+const HOLD_RECHARGE = COPY_DELAY + 0.6 + 6; // flag unrolls, copy settles, then 6 s on screen
 const ROLLBACK = 0.9;
-const DRIVE = 3.8; // truck crosses the whole banner, left → right
 type Phase = 'flag' | 'leave' | 'drive' | 'offer';
 
 // Flag silhouettes in a 1000×120 box. Every shape keeps both pole edges (x=0, x=1000) fixed so the cloth
@@ -78,7 +78,12 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
 
   const campaign = DEC_ORDER_CASHBACK_OFFER;
   const scene2 = isOfferVisible(campaign);
-  const [phase, setPhase] = useState<Phase>('flag');
+  // Rotation: cashback offer (truck reveal) first, then the recharge flag; repeats. Dots switch manually.
+  type Scene = 'cashback' | 'recharge';
+  const [scene, setScene] = useState<Scene>(scene2 ? 'cashback' : 'recharge');
+  const [cycle, setCycle] = useState(0);
+  const goScene = (next: Scene) => { setScene(next); setCycle(c => c + 1); };
+  const [phase, setPhase] = useState<Phase>(scene2 ? 'drive' : 'flag');
   const [paper, setPaper] = useState(false); // the cashback panel: tossed from the truck, then unrolls like paper
   // Truck position = its LEFT edge in px from the banner's left edge. It starts off-screen left and exits right;
   // the offer is uncovered behind it (clip edge follows the truck's tail), so the reveal reads as the truck "drawing" it.
@@ -88,23 +93,31 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
   const reveal = useTransform(truckX, x => Math.max(0, Math.min(bannerW, x + 20)));
   const clip = useMotionTemplate`inset(0 calc(100% - ${reveal}px) 0 0)`;
   useEffect(() => {
-    if (!play || !scene2) return;
+    if (!play) return;
     const w = ref.current?.offsetWidth || 1200;
     setBannerW(w);
-    if (reduced) { truckX.set(w + 40); setPaper(true); setPhase('offer'); return; }
-    const timers = [
-      setTimeout(() => setPhase('leave'), LEAVE_AT * 1000),
-      setTimeout(() => {
-        setPhase('drive');
-        // eases in from the left, cruises, accelerates away on the right
-        animateMV(truckX, w + 40, { duration: DRIVE, ease: [0.45, 0.05, 0.55, 0.95] });
-      }, (LEAVE_AT + ROLLBACK) * 1000),
-      setTimeout(() => setPaper(true), (LEAVE_AT + ROLLBACK + DRIVE * 0.42) * 1000),
-      setTimeout(() => setPhase('offer'), (LEAVE_AT + ROLLBACK + DRIVE) * 1000),
-    ];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (scene === 'cashback') {
+      if (reduced) {
+        truckX.set(w + 40); setPaper(true); setPhase('offer');
+        timers.push(setTimeout(() => goScene('recharge'), HOLD_CASHBACK * 1000));
+      } else {
+        truckX.set(-TRUCK_W - 40); setPaper(false); setPhase('drive');
+        const ctl = animateMV(truckX, w + 40, { duration: DRIVE, ease: [0.45, 0.05, 0.55, 0.95] });
+        timers.push(
+          setTimeout(() => setPaper(true), DRIVE * 0.42 * 1000),
+          setTimeout(() => setPhase('offer'), DRIVE * 1000),
+          setTimeout(() => goScene('recharge'), (DRIVE + HOLD_CASHBACK) * 1000),
+        );
+        return () => { ctl.stop(); timers.forEach(clearTimeout); };
+      }
+    } else {
+      setPhase('flag');
+      if (scene2) timers.push(setTimeout(() => goScene('cashback'), HOLD_RECHARGE * 1000));
+    }
     return () => timers.forEach(clearTimeout);
-  }, [play, scene2, reduced, truckX]);
-  const flagUp = phase === 'flag';
+  }, [play, scene, cycle, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flagUp = scene === 'recharge'; // the recharge scene always shows the flag up (no hand-off glitch on switch)
 
   const waving = animate && play && flagUp;
   const waveTransition = { duration: 6.5, delay: SETTLE, repeat: Infinity, ease: 'easeInOut' } as const;
@@ -118,6 +131,8 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
       <span aria-hidden className="absolute right-40 top-3 w-24 h-10 opacity-60 [background-image:radial-gradient(#00A86B_1px,transparent_1px)] [background-size:8px_8px] [mask-image:linear-gradient(to_left,black,transparent)]" />
       <span aria-hidden className="absolute inset-x-6 bottom-[13px] border-t-2 border-dashed border-[#E2E8F0]" />
 
+      {scene === 'recharge' && (
+      <motion.div key={`recharge-${cycle}`} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
       {/* Associates — standing in place */}
       <motion.div className="absolute left-6 bottom-2 w-[84px] h-[159px] z-20"
         initial={animate ? { opacity: 0, y: 6, x: 0 } : false}
@@ -236,9 +251,12 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
         </motion.div>
       </motion.div>
 
-      {/* ── Scene 2: road, truck, campaign offer ── */}
-      {scene2 && phase !== 'flag' && (
-        <div className="absolute inset-0 z-30">
+      </motion.div>
+      )}
+
+      {/* ── Cashback scene: road, truck, campaign offer ── */}
+      {scene === 'cashback' && (
+        <motion.div key={`cashback-${cycle}`} className="absolute inset-0 z-30" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
           {/* road */}
           <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-[26px] bg-[#334155]"
             initial={{ y: 26 }} animate={{ y: 0 }} transition={{ duration: 0.45, ease: EASE }}>
@@ -331,6 +349,17 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
               ))}
             </motion.div>
           )}
+        </motion.div>
+      )}
+
+      {/* scene dots */}
+      {scene2 && (
+        <div role="tablist" aria-label="Offers" className="absolute z-40 right-3 top-2.5 flex items-center gap-1.5">
+          {(['cashback', 'recharge'] as const).map(k => (
+            <button key={k} type="button" role="tab" aria-selected={scene === k} aria-label={k === 'cashback' ? 'December cashback offer' : 'Wallet recharge offer'}
+              onClick={() => scene !== k && goScene(k)}
+              className={`h-1.5 rounded-full transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A86B] ${scene === k ? 'w-5 bg-[#00A86B]' : 'w-1.5 bg-[#CBD5E1] hover:bg-[#94A3B8]'}`} />
+          ))}
         </div>
       )}
     </section>
