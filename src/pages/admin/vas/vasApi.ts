@@ -115,4 +115,7 @@ export const fmtDate = (v?: string | null) =>
   v ? new Date(v).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 export const fmtDateTime = (v?: string | null) =>
   v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '—';
+// a courier scan time (StatusDateTime: IST stored as UTC) — read in UTC, not the browser's zone
+export const fmtScanDateTime = (v?: string | null) =>
+  v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' }) : '—';
 export const planLabel = (p: VasPlan) => `${p.months} month${p.months > 1 ? 's' : ''}`;

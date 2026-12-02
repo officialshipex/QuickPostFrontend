@@ -208,8 +208,9 @@ const populateTrackingFromOrders = (rawOrders: any[]): Record<string, TrackingEv
       td[o.awb_number || ''] = [{
         activity: lt.status || lt.Status || 'Updated',       // schema: status (lowercase)
         location: lt.StatusLocation || lt.Location || '—',   // schema: StatusLocation
-        date: new Date(lt.StatusDateTime).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit' }),
-        time: new Date(lt.StatusDateTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+        // scan times are IST stored as UTC: read in UTC (the browser's zone added another 5h30m)
+        date: new Date(lt.StatusDateTime).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' }),
+        time: new Date(lt.StatusDateTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }),
         isLatest: true,
       }];
     }

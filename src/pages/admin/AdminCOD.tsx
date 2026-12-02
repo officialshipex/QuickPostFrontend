@@ -2053,7 +2053,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                               <td className="px-3 py-2 text-[#475569]">{item.paymentDetails?.method || 'N/A'}</td>
                               <td className="px-3 py-2 text-[#64748B]">
                                 {lastTracking
-                                  ? new Date(lastTracking.StatusDateTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                                  ? new Date(lastTracking.StatusDateTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
                                   : 'N/A'}
                               </td>
                             </tr>
