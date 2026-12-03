@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Check, ChevronDown, Clock, PackageOpen } from 'lucide-react';
+import { AlertTriangle, Truck, ArrowDownRight, ArrowUpRight, Check, ChevronDown, Clock, PackageOpen } from 'lucide-react';
 import { Sk } from './DashboardSkeleton';
 import { currentMonth, last7Range, monthOptions, monthRange, todayRange, useOverviewRange, yesterdayRange } from '../../../hooks/useOverviewRange';
 
@@ -114,22 +114,25 @@ function ActionItems({ userId, refreshKey }: { userId: string; refreshKey: numbe
     { label: 'Orders in Ready to Ship', value: n(ship.readyToShip), icon: PackageOpen, bg: '#E6F7F0', fg: '#00A86B' },
     { label: 'NDR needing action', value: n(ndr.actionRequired), icon: AlertTriangle, bg: '#FFF1F2', fg: '#E11D48' },
     { label: 'Pickup delays', value: n(delay.pickupDelays), icon: Clock, bg: '#FFF7ED', fg: '#EA580C' },
+    { label: 'Delayed deliveries', value: n(delay.delayedDeliveries), icon: Truck, bg: '#EFF6FF', fg: '#2563EB' },
   ];
   return (
-    <div>
+    <div className="h-full flex flex-col">
       <h3 className="mb-3 text-[15px] font-semibold text-[#0F172A]">Today’s Action Items</h3>
-      <div className="space-y-3">
+      {/* 2 × 2 grid that fills the column to the Overview card's bottom: icon + label on top, count below */}
+      <div className="flex-1 grid grid-cols-2 auto-rows-fr gap-3">
         {items.map(it => (
-          <div key={it.label} className={`${CARD} px-5 py-4 flex items-center gap-4`}>
-            <span className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: it.bg }}>
-              <it.icon className="w-5 h-5" style={{ color: it.fg }} strokeWidth={1.8} />
-            </span>
+          // Label with the count right under it on the left; icon on the right — all vertically centred in the card
+          <div key={it.label} className={`${CARD} p-4 xl:p-5 flex items-center justify-between gap-3 min-h-[112px]`}>
             <div className="min-w-0">
-              <div className="text-[13px] text-[#64748B]">{it.label}</div>
-              <div className="mt-0.5 text-[22px] font-bold text-[#0F172A] tabular-nums leading-tight">
-                {loading ? <Sk className="h-6 w-10 mt-1" /> : String(it.value).padStart(2, '0')}
+              <div className="text-[16px] font-semibold text-[#1E293B] leading-snug">{it.label}</div>
+              <div className="mt-2 text-[24px] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums leading-none">
+                {loading ? <Sk className="h-6 w-12" /> : String(it.value).padStart(2, '0')}
               </div>
             </div>
+            <span className="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0" style={{ background: it.bg }}>
+              <it.icon className="w-7 h-7" style={{ color: it.fg }} strokeWidth={1.8} />
+            </span>
           </div>
         ))}
       </div>
@@ -185,7 +188,7 @@ export function AdvancedDashboard({ userId = '', refreshKey = 0, fmt, fmtN }: { 
         <KpiCard title="Revenue" pick={d => n(d?.todaysRevenue)} format={fmt} userId={userId} refreshKey={refreshKey} />
         <KpiCard title="Avg. Shipping Cost" pick={d => n(d?.avgShippingCost)} format={fmt} userId={userId} refreshKey={refreshKey} />
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         <ActionItems userId={userId} refreshKey={refreshKey} />
         <OverviewGrid userId={userId} refreshKey={refreshKey} />
       </div>

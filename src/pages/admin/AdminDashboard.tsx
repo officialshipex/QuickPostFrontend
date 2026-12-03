@@ -32,6 +32,7 @@ import {
   ShieldAlert, Truck, FileText, ArrowRight, Percent,
   LayoutDashboard, ShoppingBag, PackageCheck, ClipboardList,
   Scale, Wallet, Landmark,
+  PackageX,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -124,6 +125,23 @@ function DashboardTabs({ value, onChange }: { value: DashTab; onChange: (t: Dash
       })}
     </div>
   );
+}
+
+/** Action Needed: compact card — tinted icon tile, then label, count and a one-word status, all in one group. */
+function ActionCard({ title, value, icon: Icon, iconColor = 'text-[#00A86B]', iconBg = 'bg-[#F0FDF4]', to: toProp }: any) {
+  const to = useCardLinks() ? toProp : undefined;
+  const inner = (
+    <div className={`h-full min-h-[76px] bg-white rounded-xl border border-[#EEF2F6] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] flex items-center gap-3.5 transition-all duration-200 hover:-translate-y-px hover:shadow-[0_8px_22px_-12px_rgba(15,23,42,0.25)] ${to ? 'group cursor-pointer hover:border-[#00A86B]/50' : ''}`}>
+      <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+        {Icon && <Icon className={`w-5 h-5 ${iconColor}`} strokeWidth={2} />}
+      </span>
+      <div className="min-w-0">
+        <div className={`text-[12.5px] font-medium text-[#64748B] leading-tight truncate ${to ? 'group-hover:text-[#00A86B]' : ''}`}>{title}</div>
+        <div className="mt-1 text-[22px] font-bold text-[#0F172A] tabular-nums leading-none">{value}</div>
+      </div>
+    </div>
+  );
+  return to ? <Link to={to} className="block h-full">{inner}</Link> : inner;
 }
 
 function MiniStatCard({ title, value, icon: Icon, to: toProp, className = '' }: any) {
@@ -685,37 +703,43 @@ export function AdminDashboard() {
 
         {/* ── Row 2: Action Needed ───────────────────────────────────── */}
         <SectionHeading title="Action Needed" />
-        <div className={`grid gap-3 ${isAdminView ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-6' : 'grid-cols-2 md:grid-cols-4'}`}>
-          <MiniStatCard title="Pickup Delays"
+        <div className={`grid gap-3 grid-cols-2 sm:grid-cols-3 ${isAdminView ? 'lg:grid-cols-4 2xl:grid-cols-7' : 'lg:grid-cols-5'}`}>
+          <ActionCard title="Pickup Delays"
             value={fmtN(overview?.delayStats?.pickupDelays || 0)}
             icon={Clock} iconColor="text-amber-500" iconBg="bg-amber-50"
             to={`${navBase}/orders/ready-to-ship${rangeQ}`}
           />
-          <MiniStatCard title="Delayed Deliveries"
+          <ActionCard title="Delayed Deliveries"
             value={fmtN(overview?.delayStats?.delayedDeliveries || 0)}
             icon={AlertTriangle} iconColor="text-rose-500" iconBg="bg-rose-50"
             to={`${navBase}/orders/in-transit${rangeQ}`}
           />
-          <MiniStatCard title="Weight Disputes"
+          <ActionCard title="Weight Disputes"
             value={fmtN(weightData?.counts?.New || 0)}
             icon={ShieldAlert} iconColor="text-purple-500" iconBg="bg-purple-50"
             to={`${navBase}/weight-discrepancy/pending${allTimeQ}`}
           />
           {isAdminView && (
-            <MiniStatCard title="Pending KYC/Docs"
+            <ActionCard title="Pending KYC/Docs"
               value={fmtN(actionCards?.pendingKYC)}
               icon={FileText} iconColor="text-blue-500" iconBg="bg-blue-50"
               to="/admin/users?kycStatus=pending"
             />
           )}
           {isAdminView && (
-            <MiniStatCard title="Negative Balance Sellers"
+            <ActionCard title="Negative Balance Sellers"
               value={fmtN(actionCards?.lowBalanceSellers)}
               icon={CreditCard} iconColor="text-red-500" iconBg="bg-red-50"
               to="/admin/users?balanceType=negative"
             />
           )}
-          <MiniStatCard title="Pending NDR"
+          {/* TODO(backend): count of shipments with no tracking movement beyond the courier's threshold — not wired yet */}
+          <ActionCard title="Stuck Shipments"
+            value={fmtN(overview?.delayStats?.stuckShipments || 0)}
+            icon={PackageX} iconColor="text-orange-500" iconBg="bg-orange-50"
+            to={`${navBase}/orders/in-transit${rangeQ}`}
+          />
+          <ActionCard title="Pending NDR"
             value={fmtN(ndr?.actionRequired || 0)}
             icon={RotateCcw} iconColor="text-indigo-500" iconBg="bg-indigo-50"
             to={`${navBase}/ndr/action-required${rangeQ}`}

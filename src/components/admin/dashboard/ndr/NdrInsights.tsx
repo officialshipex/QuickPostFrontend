@@ -26,18 +26,18 @@ function DailyTable({ days, loading, error, onRetry, isSample }: { days: NdrDay[
     return (typeof x === 'string' ? x.localeCompare(String(y)) : x - (y as number)) * sort.dir;
   }), [days, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const pages = Math.max(1, Math.ceil(sorted.length / PAGE));
-  const rows = sorted.slice(page * PAGE, page * PAGE + PAGE);
+  const rows = sorted; // scrolls inside the card
   const toggle = (k: SortKey) => setSort(s => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : -1 }));
 
   return (
-    <section className={`${CARD} p-5 flex flex-col min-h-[332px]`} aria-labelledby="ndr-daily-title">
+    <section className={`${CARD} p-5 flex flex-col h-[420px] lg:h-[400px]`} aria-labelledby="ndr-daily-title">
       <div className="flex items-center gap-2">
         <h3 id="ndr-daily-title" className="text-[15px] font-semibold text-[#0F172A]">Daily NDR Insights</h3>
         {isSample && <Badge />}
       </div>
-      <div className="mt-4 overflow-x-auto -mx-5 px-5 flex-1">
+      <div className="mt-4 -mx-5 px-5 flex-1 min-h-0 overflow-auto [scrollbar-width:thin]">
         <table className="w-full min-w-[560px] text-[13px]">
-          <thead>
+          <thead className="sticky top-0 z-10 bg-white">
             <tr className="border-b border-[#E2E8F0] text-[12.5px] text-[#64748B]">
               {COLS.map((c, i) => {
                 const on = sort.key === c.key;
@@ -76,16 +76,6 @@ function DailyTable({ days, loading, error, onRetry, isSample }: { days: NdrDay[
         )}
         {!loading && !error && days.length === 0 && <p className="py-12 text-center text-[13px] text-[#94A3B8]">No NDRs in this period</p>}
       </div>
-      {!loading && !error && pages > 1 && (
-        <div className="mt-3 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-[12px] text-[#64748B]">
-          <span className="tabular-nums">{page * PAGE + 1}–{Math.min(sorted.length, page * PAGE + PAGE)} of {sorted.length} days</span>
-          <div className="flex items-center gap-1">
-            <button type="button" disabled={page === 0} onClick={() => setPage(p => p - 1)} aria-label="Previous page" className="w-8 h-8 rounded-full border border-[#E2E8F0] flex items-center justify-center disabled:opacity-40 hover:border-[#00A86B]"><ChevronLeft className="w-4 h-4" /></button>
-            <span className="px-2 tabular-nums">{page + 1} / {pages}</span>
-            <button type="button" disabled={page >= pages - 1} onClick={() => setPage(p => p + 1)} aria-label="Next page" className="w-8 h-8 rounded-full border border-[#E2E8F0] flex items-center justify-center disabled:opacity-40 hover:border-[#00A86B]"><ChevronRight className="w-4 h-4" /></button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
@@ -115,7 +105,7 @@ function ReasonsDonut({ data, loading, error, onRetry, isSample, onReasonClick }
   const click = (code: ReasonCode) => onReasonClick?.(code, payment);
 
   return (
-    <section className={`${CARD} p-5 min-h-[332px] flex flex-col`} aria-labelledby="ndr-reasons-title">
+    <section className={`${CARD} p-5 flex flex-col lg:h-[400px]`} aria-labelledby="ndr-reasons-title">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h3 id="ndr-reasons-title" className="text-[15px] font-semibold text-[#0F172A]">Top NDR Reasons</h3>

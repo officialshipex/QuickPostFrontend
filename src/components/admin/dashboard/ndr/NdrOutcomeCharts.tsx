@@ -49,30 +49,30 @@ function OutcomeFlow({ data, loading, error, onRetry, isSample, onPick }: {
         {isSample && <Badge />}
       </div>
       <State loading={loading} error={error} onRetry={onRetry} empty={!loading && !error && total === 0}>
-        {summary && <p className="mt-0.5 text-[12.5px] text-[#475569]">{summary}</p>}
+        {summary && <p className="mt-2 inline-flex self-start items-center gap-1.5 rounded-lg bg-[#F0FDF4] border border-[#DCFCE7] px-2.5 py-1 text-[12.5px] font-medium text-[#065F46]">{summary}</p>}
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-[132px_minmax(0,1fr)] gap-3 items-stretch">
           {/* Total */}
           <button type="button" onClick={() => onPick(null, null)} aria-label={`Total NDR ${f(total)}: show all NDRs`}
-            className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-left sm:flex sm:flex-col sm:justify-center hover:border-[#00A86B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A86B] transition-colors">
-            <span className="text-[12px] text-[#64748B]">Total NDR</span>
-            <span className="block text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">{f(total)}</span>
+            className="rounded-xl border border-[#D1FAE5] bg-[#F6FBF8] px-4 py-3 text-left sm:flex sm:flex-col sm:justify-center hover:border-[#00A86B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A86B] transition-colors">
+            <span className="text-[12px] font-medium text-[#047857]">Total NDR</span>
+            <span className="block text-[28px] font-bold text-[#0F172A] tabular-nums leading-tight tracking-[-0.02em]">{f(total)}</span>
             <span className="text-[11px] text-[#94A3B8]">shipments, once each</span>
           </button>
           {/* Branches */}
           <div className="space-y-3">
             {branches.map(b => (
-              <div key={b.key} className="rounded-xl border border-[#E2E8F0] p-3">
+              <div key={b.key} className="rounded-xl border border-[#EEF2F6] bg-white p-3 hover:border-[#E2E8F0] transition-colors">
                 <button type="button" onClick={() => onPick(b.key, null)} aria-label={`${b.label}: ${f(b.count)}, ${pct(b.pctOfTotal, 0)} of total NDR`}
                   className="w-full flex items-center justify-between gap-2 rounded-lg -m-1 p-1 hover:bg-[#F8FAFC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A86B]">
                   <span className="flex items-center gap-2 min-w-0">
                     <ArrowRight className="w-3.5 h-3.5 text-[#94A3B8] hidden sm:block" />
-                    <span className={`w-2.5 h-2.5 rounded-full ${b.key === 'noAction' ? 'bg-[#94A3B8]' : 'bg-[#0F172A]'}`} />
+                    <span className={`w-2.5 h-2.5 rounded-full ${b.key === 'noAction' ? 'bg-[#94A3B8]' : 'bg-[#00A86B]'}`} />
                     <span className="text-[13px] font-semibold text-[#0F172A]">{b.label}</span>
                   </span>
                   <span className="text-[13px] tabular-nums"><b className="text-[#0F172A]">{f(b.count)}</b> <span className="text-[#64748B]">· {pct(b.pctOfTotal, 0)} of total</span></span>
                 </button>
                 {/* stacked split */}
-                <div className="mt-2.5 flex h-2.5 rounded-full overflow-hidden bg-[#F1F5F9] gap-[2px]" aria-hidden>
+                <div className="mt-2.5 flex h-3 rounded-full overflow-hidden bg-[#F1F5F9] gap-[2px]" aria-hidden>
                   {b.outcomes.filter(o => o.count > 0).map(o => (
                     <motion.span key={o.key} className={`h-full ${OUT[o.key].bar}`} initial={{ width: 0 }} animate={{ width: `${o.pctOfBranch ?? 0}%` }} transition={tr} />
                   ))}
@@ -81,9 +81,9 @@ function OutcomeFlow({ data, loading, error, onRetry, isSample, onPick }: {
                   {b.outcomes.map(o => (
                     <button key={o.key} type="button" onClick={() => onPick(b.key, o.key)}
                       aria-label={`${b.label}, ${OUT[o.key].label}: ${f(o.count)}, ${pct(o.pctOfBranch, 0)} of ${b.label}`}
-                      className="text-left rounded-lg px-2 py-1.5 hover:bg-[#F8FAFC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A86B] transition-colors">
+                      className="text-left rounded-lg px-2.5 py-2 bg-[#F8FAFC] hover:bg-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A86B] transition-colors">
                       <span className="flex items-center gap-1.5 text-[11.5px] text-[#64748B]"><span className={`w-2 h-2 rounded-full ${OUT[o.key].dot}`} />{OUT[o.key].label}</span>
-                      <span className="block text-[15px] font-bold text-[#0F172A] tabular-nums leading-tight">{f(o.count)}</span>
+                      <span className="block mt-0.5 text-[17px] font-bold text-[#0F172A] tabular-nums leading-tight">{f(o.count)}</span>
                       <span className={`text-[11px] tabular-nums ${OUT[o.key].text}`}>{pct(o.pctOfBranch, 0)}</span>
                     </button>
                   ))}
@@ -122,7 +122,7 @@ function PaymentBars({ data, loading, error, onRetry, isSample, onPick }: {
         </div>
         <div className="flex items-center gap-3 text-[11.5px] text-[#64748B]">
           <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#CBD5E1]" />Previous</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#0F172A]" />Current</span>
+          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#00A86B]" />Current</span>
         </div>
       </div>
       <State loading={loading} error={error} onRetry={onRetry} empty={!loading && !error && empty}>
@@ -131,12 +131,12 @@ function PaymentBars({ data, loading, error, onRetry, isSample, onPick }: {
           {rates.map(r => (
             <div key={r.mode} className="flex flex-col h-full">
               <div className="flex-1 flex items-end justify-center gap-3 border-b border-[#E2E8F0] pb-0">
-                {([['previous', r.previous, r.prev, 'bg-[#CBD5E1]'], ['current', r.current, r.cur, 'bg-[#0F172A]']] as const).map(([k, v, c, cls]) => (
+                {([['previous', r.previous, r.prev, 'bg-[#CBD5E1]'], ['current', r.current, r.cur, 'bg-gradient-to-t from-[#00A86B] to-[#34D399]']] as const).map(([k, v, c, cls]) => (
                   <button key={k} type="button" onClick={() => onPick(r.mode)}
                     title={`${r.label} ${k}: ${pct(v)} — ${f(c.ndr)} NDR of ${f(c.attempted)} attempted`}
                     aria-label={`${r.label} ${k} period: ${pct(v)}, ${f(c.ndr)} NDR of ${f(c.attempted)} attempted. Filter NDR list by ${r.label}.`}
                     className="group relative w-10 sm:w-14 h-full flex flex-col justify-end focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A86B] rounded-t-md">
-                    <span className={`mb-1 text-center text-[11.5px] font-semibold tabular-nums ${k === 'current' ? 'text-[#0F172A]' : 'text-[#64748B]'}`}>{pct(v)}</span>
+                    <span className={`mb-1 text-center text-[12px] font-bold tabular-nums ${k === 'current' ? 'text-[#047857]' : 'text-[#64748B]'}`}>{pct(v)}</span>
                     {v != null && (
                       <motion.span className={`block w-full rounded-t-md ${cls} group-hover:opacity-80`} initial={{ height: 0 }} animate={{ height: `${(v / scale) * 100}%` }} transition={tr} />
                     )}

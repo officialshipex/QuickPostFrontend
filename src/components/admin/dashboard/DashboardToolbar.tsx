@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, Check, ChevronDown, LayoutGrid, RefreshCcw } from 'lucide-react';
+import { Calendar, Check, ChevronDown, LayoutGrid, LayoutList, RefreshCcw } from 'lucide-react';
 import { useDashboardFilters } from '../../../context/DashboardFilterContext';
 
 /* Dashboard filter bar: quick range pills (Today / 7 / 30 / 90 days), the exact range as a date pill with a
@@ -102,15 +102,13 @@ export function DashboardToolbar({ onRefresh, refreshing = false, right, advance
         {right}
         {onToggleAdvanced && (
           <button type="button" onClick={onToggleAdvanced} aria-pressed={!!advanced}
-            title={advanced ? 'Switch to standard dashboard' : 'Switch to advanced dashboard'}
-            className={`group relative h-10 shrink-0 rounded-full border inline-flex items-center gap-2 px-3.5 text-[12.5px] font-semibold transition-all active:scale-[0.97] ${
-              advanced ? 'bg-[#0F172A] border-[#0F172A] text-white shadow-[0_8px_18px_-10px_rgba(15,23,42,0.8)]' : 'bg-white border-[#E2E8F0] text-[#475569] hover:border-[#00A86B]/50 hover:text-[#00A86B]'}`}>
-            <LayoutGrid className="w-4 h-4" />
-            <span className="hidden sm:inline">{advanced ? 'Advanced' : 'Advanced view'}</span>
-            <span className={`relative w-7 h-4 rounded-full transition-colors ${advanced ? 'bg-[#00A86B]' : 'bg-[#E2E8F0]'}`}>
-              <motion.span layout transition={{ type: 'spring', stiffness: 600, damping: 34 }}
-                className="absolute top-0.5 w-3 h-3 rounded-full bg-white shadow" style={{ left: advanced ? 14 : 2 }} />
-            </span>
+            aria-label={advanced ? 'Switch to standard dashboard' : 'Switch to advanced dashboard'}
+            title={advanced ? 'Standard dashboard' : 'Advanced dashboard'}
+            className={`w-10 h-10 shrink-0 rounded-full border flex items-center justify-center transition-all active:scale-95 ${
+              advanced ? 'bg-[#00A86B] border-[#00A86B] text-white shadow-[0_6px_16px_-8px_rgba(0,168,107,0.8)]' : 'bg-white border-[#E2E8F0] text-[#475569] hover:text-[#00A86B] hover:border-[#00A86B]/50'}`}>
+            <motion.span key={advanced ? 'grid' : 'list'} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} transition={{ duration: 0.2 }} className="flex">
+              {advanced ? <LayoutList className="w-4 h-4" /> : <LayoutGrid className="w-4 h-4" />}
+            </motion.span>
           </button>
         )}
         <button type="button" onClick={onRefresh} title="Refresh data" aria-label="Refresh dashboard"
