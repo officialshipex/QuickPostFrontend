@@ -110,14 +110,6 @@ const MENU_GROUPS: MenuGroup[] = [
     salesEmployeeOnly: true,
   },
   {
-    label: 'Tickets',
-    icon: LifeBuoy,
-    path: '/admin/sales-tickets',
-    adminOnly: true,
-    permission: 'sales',
-    salesEmployeeOnly: true,
-  },
-  {
     label: 'Rate Comparison',
     icon: Scale,
     path: '/admin/rate-comparison',
