@@ -1324,6 +1324,42 @@ export function AdminProfile() {
       setB2bDownload('');
     }
   };
+  // B2C API documentation page in this company's own name and API address (backend API/b2cApiDocs.js) — it used to
+  // open ShipexIndia's docs site. The tab opens on the click (not blocked as a pop-up) and shows the page once it arrives.
+  const openB2CDocs = async () => {
+    const tab = window.open('', '_blank');
+    try {
+      const res = await apiClient.get('/b2c-api/docs');
+      const url = URL.createObjectURL(new Blob([res.data?.data?.html || ''], { type: 'text/html' }));
+      if (tab) tab.location.href = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      if (tab) tab.close();
+      showToast('error', 'Could not open the API documentation.');
+    }
+  };
+  // B2C API Postman collection in this company's own name and API address (backend API/b2cApiDocs.js) —
+  // it used to open ShipexIndia's public Postman page
+  const [b2cPostmanBusy, setB2cPostmanBusy] = useState(false);
+  const downloadB2CPostman = async () => {
+    setB2cPostmanBusy(true);
+    try {
+      const res = await apiClient.get('/b2c-api/postman');
+      const { collection, fileName } = res.data?.data || {};
+      const url = URL.createObjectURL(new Blob([JSON.stringify(collection, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || 'B2C-API.postman_collection.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      showToast('error', 'Could not download the Postman collection.');
+    } finally {
+      setB2cPostmanBusy(false);
+    }
+  };
 
   const fetchRates = async (uid: string) => {
     if (!uid) return;
@@ -2212,13 +2248,13 @@ export function AdminProfile() {
                   <div className="flex flex-col md:gap-3.5">
                     <div className="flex justify-between items-center gap-3 py-2.5 md:py-0 border-b border-[#F1F5F9] md:border-0">
                       <span className={`${TXT.value} text-[#1E293B]`}>Check latest API documentation</span>
-                      <button onClick={() => window.open('https://api-docs.shipexindia.com/', '_blank')} className="text-[#00A86B] hover:opacity-80 transition-opacity shrink-0">
+                      <button onClick={openB2CDocs} className="text-[#00A86B] hover:opacity-80 transition-opacity shrink-0">
                         <ExternalLink className="w-4 h-4" />
                       </button>
                     </div>
                     <div className="flex justify-between items-center gap-3 py-2.5 md:py-0 border-b border-[#F1F5F9] md:border-0">
                       <span className={`${TXT.value} text-[#1E293B]`}>Download Postman Collection <span className={`${TXT.meta} text-[#10B981]`}>(Recommended)</span></span>
-                      <button onClick={() => window.open('https://documenter.getpostman.com/view/32361120/2sB3HetiH6', '_blank')} className="text-[#00A86B] hover:opacity-80 transition-opacity shrink-0">
+                      <button onClick={downloadB2CPostman} disabled={b2cPostmanBusy} title="Download" className="text-[#00A86B] hover:opacity-80 transition-opacity shrink-0 disabled:opacity-50">
                         <Download className="w-4 h-4" />
                       </button>
                     </div>
