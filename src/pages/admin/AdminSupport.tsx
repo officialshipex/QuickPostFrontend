@@ -1,4 +1,4 @@
-import { TicketChat, fillTicketAck } from '../../components/support/TicketChat';
+import { TicketChat } from '../../components/support/TicketChat';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -1243,7 +1243,6 @@ export function AdminSupport() {
                     category: selectedTicket.category, subcategory: selectedTicket.subcategory,
                     reference: (selectedTicket.awbNumbers || []).join(', ') || undefined,
                   }}
-                  ack={fillTicketAck(selectedTicket.fullname, selectedTicket.ticketNumber)}
                   messages={selectedTicket.messages} />
               </div>
 

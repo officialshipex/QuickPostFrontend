@@ -526,30 +526,76 @@ export function AdminDashboard() {
       <div className="max-w-[1400px] mx-auto text-[#0F172A] pb-10 min-w-0 overflow-x-hidden">
 
         {/* Admin announcements (seller's own dashboard) */}
-        <AnnouncementBanner enabled={!isAdminView} className="mb-3 lg:mb-4" />
+        <AnnouncementBanner enabled={!isAdminView} className="mt-3 lg:mt-4" />
 
-        {/* Seller, below lg: the navbar has no date filter there — the active range + its picker */}
-        {!isAdminView && (
-          <div className="lg:hidden flex items-center justify-between gap-3 mb-1">
-            <p className="min-w-0 text-[11.5px] font-medium text-[#64748B] truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
-            <div className="flex items-center h-8 rounded-full border border-[#E2E8F0] bg-white shrink-0 pr-1">
-              <MobileDateFilter bare />
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 py-4 md:py-5 lg:border-y lg:border-[#E2E8F0]">
+          <div className="flex items-center justify-between gap-3 lg:contents">
+            {/* Mobile — short title with the active range */}
+            <div className="lg:hidden min-w-0">
+              <p className="text-[15px] font-bold text-[#0F172A] leading-5">My Dashboard</p>
+              <p className="text-[11px] font-medium text-[#94A3B8] leading-4 truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
+            </div>
+            {/* Page title — desktop only (the date range lives in the toolbar below) */}
+            <div className="hidden lg:flex flex-1 min-w-0">
+              {isUserRoute
+                ? <ShipmentOverviewTitle updatedAt={updatedAt} pulses={[
+                    { label: 'Pickups pending', value: Number(ship.readyToShip) || 0, color: '#F59E0B' },
+                    { label: 'Out for delivery', value: Number(ship.outForDelivery) || 0, color: '#2F80ED' },
+                    { label: 'NDR action', value: Number(ndr.actionRequired) || 0, color: '#E8365D' },
+                  ]} />
+                : <h1 className="text-[25.0186px] leading-[1.15] font-bold tracking-[-0.03em] text-[#0F172A] truncate">{userMongoId ? `${userQuery.split(' (')[0]}'s Dashboard` : 'Platform Dashboard'}</h1>}
             </div>
           </div>
-        )}
+        </div>
 
-        {/* Admin, below lg: user search + refresh on their own row (on lg they sit at the right of the tabs) */}
-        {isAdminView && <div className="lg:hidden mb-3">{adminSearchBar}</div>}
+        {/* Filter bar: range pills + exact range, admin user search, Advanced switch, refresh */}
+        <DashboardToolbar onRefresh={() => { clearOverviewCache(); setRefreshKey(k => k + 1); fetchAll(); }} refreshing={loading}
+          advanced={advanced} onToggleAdvanced={toggleAdvanced}
+          right={isAdminView ? (
+            <div className="relative flex-1 min-w-0 lg:flex-none lg:w-[280px]">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8] pointer-events-none" />
+              <input type="text" placeholder="Search user..." value={userQuery} onChange={(e) => onUserQueryChange(e.target.value)}
+                className="w-full h-10 pl-10 pr-8 rounded-full border border-[#E2E8F0] bg-white text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-2 focus:ring-[#00A86B]/10 transition-all" />
+              {userMongoId && (
+                <button onClick={clearUserFilter} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-red-500"><X className="w-3.5 h-3.5" /></button>
+              )}
+              {userSuggestions.length > 0 && !userMongoId && (
+                <>
+                  <div className="fixed inset-0 z-40 bg-slate-900/10" onClick={() => setUserSuggestions([])} />
+                  <div className="absolute left-0 top-full mt-1.5 bg-white border border-[#EEF2F6] rounded-2xl shadow-xl z-50 w-full max-h-60 overflow-y-auto py-1.5">
+                    {userSuggestions.map((u) => (
+                      <button key={u._id} type="button" onClick={() => selectUserSuggestion(u)}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-[#F0FDF4] flex items-start gap-2 transition-colors">
+                        <div className="w-6 h-6 rounded-full bg-[#F0FDF4] text-[#00A86B] flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">{(u.fullname || u.email || '?').charAt(0).toUpperCase()}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A] truncate">{u.fullname || '—'}</div>
+                          <div className="text-[10px] text-[#94A3B8] truncate">{u.email}</div>
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">{u.userId}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : undefined} />
 
-        <DashboardTabs value={dashTab} onChange={setDashTab} right={isAdminView ? (
-          <div className="hidden lg:block">{adminSearchBar}</div>
-        ) : (
-          <button type="button" onClick={fetchAll} title="Refresh data" aria-label="Refresh dashboard"
-            className="inline-flex items-center justify-center gap-1.5 h-8 w-8 md:w-auto md:px-3.5 rounded-full border border-[#E2E8F0] bg-white text-[12.5px] font-medium text-[#475569] hover:text-[#0F172A] hover:border-[#CBD5E1] hover:shadow-sm active:scale-[0.98] transition-all">
-            <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden md:inline">Refresh</span>
-          </button>
-        )} />
+        <AnimatePresence mode="wait" initial={false}>
+          {switching ? (
+            <motion.div key={`switch-${advanced ? 'adv' : dashTab}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+              <DashboardSkeleton tab={advanced ? 'advanced' : dashTab} isAdminView={!!isAdminView} />
+            </motion.div>
+          ) : advanced ? (
+            <motion.div key="advanced" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+              <AdvancedDashboard userId={isAdminView ? userMongoId : ''} refreshKey={refreshKey} fmt={fmt} fmtN={fmtN} />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+        <motion.div className={advanced || switching ? 'hidden' : ''}
+          initial={false} animate={advanced || switching ? { opacity: 0, y: 8 } : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+        <DashboardTabs value={dashTab} onChange={setDashTab} />
 
         {/* Cross-fade: content stays mounted (no remount jank, no height jump) under a skeleton overlay that fades out. */}
         <div className="relative">
@@ -840,6 +886,7 @@ export function AdminDashboard() {
         </div>
         </motion.div>
         </div>
+        </motion.div>
       </div>
       </CardLinksContext.Provider>
 
