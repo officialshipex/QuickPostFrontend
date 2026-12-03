@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ExternalLink, Loader2, Search, X } from 'lucide-react';
-import { apiMessage, fmtDate, fmtDateTime, fmtMoney } from '../vasApi';
+import { apiMessage, fmtDate, fmtDateTime, fmtMoney, fmtScanDateTime } from '../vasApi';
 import { CLAIM_STATUS_LABEL, CLAIM_STATUS_STYLE, secureAdminApi, type Claim, type ClaimDetail } from '../secure/secureApi';
 import type { AdminService } from './adminVasApi';
 import { inputCls } from './adminShared';
@@ -179,7 +179,7 @@ function ClaimDrawer({ claimId, onClose, onChanged, notify }: { claimId: string 
                       <p>{d.order.pickupAddress?.city || '—'} → {[d.order.receiverAddress?.city, d.order.receiverAddress?.state].filter(Boolean).join(', ') || '—'}</p>
                       {d.order.tracking.length > 0 && (
                         <ul className="mt-2 space-y-1 border-t border-[#F1F5F9] pt-2">
-                          {d.order.tracking.map((t, i) => <li key={i} className="text-[11.5px]"><span className="text-[#94A3B8]">{fmtDateTime(t.StatusDateTime)}</span> · {t.status || t.Instructions}{t.StatusLocation ? ` — ${t.StatusLocation}` : ''}</li>)}
+                          {d.order.tracking.map((t, i) => <li key={i} className="text-[11.5px]"><span className="text-[#94A3B8]">{fmtScanDateTime(t.StatusDateTime)}</span> · {t.status || t.Instructions}{t.StatusLocation ? ` — ${t.StatusLocation}` : ''}</li>)}
                         </ul>
                       )}
                     </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
+import { AnnouncementBanner } from '../../components/announcements/AnnouncementBanner';
 import { apiClient } from '../../services/apiClient';
 import { getToken } from '../../utils/session';
 import { useAdminTab } from '../../context/AdminUserContext';
@@ -105,10 +106,11 @@ type DashTab = typeof DASH_TABS[number]['key'];
 /** Tabs hidden for now (kept in DASH_TABS so they can be switched back on). */
 const HIDDEN_TABS: DashTab[] = ['orders'];
 
-function DashboardTabs({ value, onChange }: { value: DashTab; onChange: (t: DashTab) => void }) {
+function DashboardTabs({ value, onChange, right }: { value: DashTab; onChange: (t: DashTab) => void; right?: React.ReactNode }) {
   return (
+    <div className="mb-2 border-b border-[#E2E8F0] flex items-center gap-2">
     <div role="tablist" aria-label="Dashboard sections"
-      className="relative mb-2 border-b border-[#E2E8F0] flex items-end gap-5 md:gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      className="relative flex-1 min-w-0 flex items-end gap-5 md:gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {DASH_TABS.filter(t => !HIDDEN_TABS.includes(t.key)).map(t => {
         const active = value === t.key;
         return (
@@ -123,6 +125,8 @@ function DashboardTabs({ value, onChange }: { value: DashTab; onChange: (t: Dash
           </button>
         );
       })}
+    </div>
+    {right && <div className="shrink-0 pl-1">{right}</div>}
     </div>
   );
 }
@@ -467,39 +471,10 @@ export function AdminDashboard() {
     );
   }
 
-  return (
-    <AdminLayout>
-      <CardLinksContext.Provider value={!!isAdminView}>
-      <div className="max-w-[1400px] mx-auto text-[#0F172A] pb-10 min-w-0 overflow-x-hidden">
-
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 py-4 md:py-5 lg:border-y lg:border-[#E2E8F0]">
-          <div className="flex items-center justify-between gap-3 lg:contents">
-            {/* Mobile — short title with the active range */}
-            <div className="lg:hidden min-w-0">
-              <p className="text-[15px] font-bold text-[#0F172A] leading-5">My Dashboard</p>
-              <p className="text-[11px] font-medium text-[#94A3B8] leading-4 truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
-            </div>
-            {/* Page title — desktop only (the date range lives in the toolbar below) */}
-            <div className="hidden lg:flex flex-1 min-w-0">
-              {isUserRoute
-                ? <ShipmentOverviewTitle updatedAt={updatedAt} pulses={[
-                    { label: 'Pickups pending', value: Number(ship.readyToShip) || 0, color: '#F59E0B' },
-                    { label: 'Out for delivery', value: Number(ship.outForDelivery) || 0, color: '#2F80ED' },
-                    { label: 'NDR action', value: Number(ndr.actionRequired) || 0, color: '#E8365D' },
-                  ]} />
-                : <h1 className="text-[25.0186px] leading-[1.15] font-bold tracking-[-0.03em] text-[#0F172A] truncate">{userMongoId ? `${userQuery.split(' (')[0]}'s Dashboard` : 'Platform Dashboard'}</h1>}
-            </div>
-
-          </div>
-
-        </div>
-
-        {/* Filter bar: range pills + exact range, admin user search, refresh */}
-        <DashboardToolbar onRefresh={() => { clearOverviewCache(); setRefreshKey(k => k + 1); fetchAll(); }} refreshing={loading}
-          advanced={advanced} onToggleAdvanced={toggleAdvanced}
-          right={isAdminView ? (
-              <div className="relative flex-1 min-w-0 lg:flex-none lg:w-[280px]">
+  // Admin: find a seller's dashboard + refresh (right of the tabs on lg, own row below)
+  const adminSearchBar = isAdminView ? (
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
+              <div className="relative flex-1 min-w-0 sm:flex-none sm:w-[260px]">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8] pointer-events-none" />
                 <input
                   type="text"
@@ -535,23 +510,46 @@ export function AdminDashboard() {
                   </>
                 )}
               </div>
-          ) : undefined} />
+              <button
+                onClick={fetchAll}
+                title="Refresh"
+                className="w-10 h-10 rounded-full bg-[#00A86B] hover:bg-[#009960] text-white flex items-center justify-center shrink-0 shadow-sm transition-colors"
+              >
+                <RefreshCcw className="w-4 h-4" />
+              </button>
+            </div>
+  ) : null;
 
-        <AnimatePresence mode="wait" initial={false}>
-          {switching ? (
-            <motion.div key={`switch-${advanced ? 'adv' : dashTab}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-              <DashboardSkeleton tab={advanced ? 'advanced' : dashTab} isAdminView={!!isAdminView} />
-            </motion.div>
-          ) : advanced ? (
-            <motion.div key="advanced" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
-              <AdvancedDashboard userId={isAdminView ? userMongoId : ''} refreshKey={refreshKey} fmt={fmt} fmtN={fmtN} />
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-        <motion.div className={advanced || switching ? 'hidden' : ''}
-          initial={false} animate={advanced || switching ? { opacity: 0, y: 8 } : { opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
-        <DashboardTabs value={dashTab} onChange={setDashTab} />
+  return (
+    <AdminLayout>
+      <CardLinksContext.Provider value={!!isAdminView}>
+      <div className="max-w-[1400px] mx-auto text-[#0F172A] pb-10 min-w-0 overflow-x-hidden">
+
+        {/* Admin announcements (seller's own dashboard) */}
+        <AnnouncementBanner enabled={!isAdminView} className="mb-3 lg:mb-4" />
+
+        {/* Seller, below lg: the navbar has no date filter there — the active range + its picker */}
+        {!isAdminView && (
+          <div className="lg:hidden flex items-center justify-between gap-3 mb-1">
+            <p className="min-w-0 text-[11.5px] font-medium text-[#64748B] truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
+            <div className="flex items-center h-8 rounded-full border border-[#E2E8F0] bg-white shrink-0 pr-1">
+              <MobileDateFilter bare />
+            </div>
+          </div>
+        )}
+
+        {/* Admin, below lg: user search + refresh on their own row (on lg they sit at the right of the tabs) */}
+        {isAdminView && <div className="lg:hidden mb-3">{adminSearchBar}</div>}
+
+        <DashboardTabs value={dashTab} onChange={setDashTab} right={isAdminView ? (
+          <div className="hidden lg:block">{adminSearchBar}</div>
+        ) : (
+          <button type="button" onClick={fetchAll} title="Refresh data" aria-label="Refresh dashboard"
+            className="inline-flex items-center justify-center gap-1.5 h-8 w-8 md:w-auto md:px-3.5 rounded-full border border-[#E2E8F0] bg-white text-[12.5px] font-medium text-[#475569] hover:text-[#0F172A] hover:border-[#CBD5E1] hover:shadow-sm active:scale-[0.98] transition-all">
+            <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span className="hidden md:inline">Refresh</span>
+          </button>
+        )} />
 
         {/* Cross-fade: content stays mounted (no remount jank, no height jump) under a skeleton overlay that fades out. */}
         <div className="relative">
@@ -842,7 +840,6 @@ export function AdminDashboard() {
         </div>
         </motion.div>
         </div>
-        </motion.div>
       </div>
       </CardLinksContext.Provider>
 

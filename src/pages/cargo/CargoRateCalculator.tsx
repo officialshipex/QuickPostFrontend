@@ -26,8 +26,13 @@ interface CargoQuote {
   provider?: string;
   mode_name?: string;
   tat?: number;
+  /** extra delivery days the courier adds for an out-of-delivery-area pickup / delivery (Gati) */
+  odaExtraDays?: number;
   working?: B2BWorking;
 }
+const extraDaysOf = (q: CargoQuote) => (typeof q.odaExtraDays === 'number' && q.odaExtraDays > 0 ? q.odaExtraDays : 0);
+/** whole transit time: normal days + the out-of-area days */
+const daysOf = (q: CargoQuote) => (typeof q.tat === 'number' && q.tat > 0 ? q.tat + extraDaysOf(q) : Infinity);
 
 const newBox = (): BoxRow => ({ id: Math.random().toString(36).slice(2), count: '', weight: '', length: '', width: '', height: '' });
 const num = (v: string) => Number(v) || 0;
@@ -138,7 +143,12 @@ function CarrierRow({ q, cheapest, fastest, delta, index }: { q: CargoQuote; che
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#64748B]">
             <span className="inline-flex items-center gap-1">{air ? <Plane className="w-3.5 h-3.5" /> : <Truck className="w-3.5 h-3.5" />}{air ? 'Air' : 'Surface'}</span>
-            {q.tat != null && q.tat > 0 && <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{q.tat} day{q.tat > 1 ? 's' : ''}</span>}
+            {q.tat != null && q.tat > 0 && (extraDaysOf(q) > 0 ? (
+              <span className="inline-flex items-center gap-1" title={`${q.tat} days + ${extraDaysOf(q)} extra days: the pickup or delivery pincode is outside the courier's regular delivery area (ODA)`}>
+                <Clock className="w-3.5 h-3.5" />{q.tat} + {extraDaysOf(q)} days
+                <span className="inline-flex items-center h-[18px] px-1.5 rounded-full bg-amber-50 text-[10.5px] font-semibold text-amber-700 ring-1 ring-amber-200">ODA +{extraDaysOf(q)} day{extraDaysOf(q) > 1 ? 's' : ''}</span>
+              </span>
+            ) : <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{q.tat} day{q.tat > 1 ? 's' : ''}</span>)}
             {q.working?.billable_weight != null && <span className="inline-flex items-center gap-1"><Scale className="w-3.5 h-3.5" />{q.working.billable_weight} kg chargeable</span>}
           </div>
         </div>
@@ -445,7 +455,7 @@ export function CargoRateCalculator() {
               ) : (() => {
                 const list = quotes!;
                 const minPrice = Math.min(...list.map(total));
-                const tatOf = (q: CargoQuote) => (typeof q.tat === 'number' && q.tat > 0 ? q.tat : Infinity);
+                const tatOf = daysOf;
                 // Exactly one Cheapest (lowest price; on a tie, the faster one) and one Fastest (shortest TAT; on a tie, the cheaper one)
                 const cheapestQ = [...list].sort((a, b) => total(a) - total(b) || tatOf(a) - tatOf(b))[0];
                 const timed = list.filter(q => tatOf(q) !== Infinity);
@@ -454,7 +464,7 @@ export function CargoRateCalculator() {
                   : null;
                 const sorted = [...list].sort((a, b) => sortBy === 'price'
                   ? total(a) - total(b)
-                  : ((a.tat ?? 999) - (b.tat ?? 999)) || total(a) - total(b));
+                  : (Math.min(daysOf(a), 999) - Math.min(daysOf(b), 999)) || total(a) - total(b));
                 return (
                   <ul className="space-y-3">
                     {sorted.map((q, i) => (

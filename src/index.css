@@ -224,6 +224,13 @@ thead.sticky tr.border-\[\#B9EFDB\] > th:last-child {
   100% { transform: scale(1); opacity: 1; }
 }
 
+/* Announcement bar ticker (components/announcements/AnnouncementBanner.tsx): from the bar's right edge until the
+   text has left on the left. Runs regardless of reduced-motion: the admin asked for moving text; hover pauses it. */
+@keyframes qpAnnTicker {
+  from { transform: translateX(var(--qp-ann-from, 100%)); }
+  to { transform: translateX(var(--qp-ann-to, -100%)); }
+}
+
 /* ---- TRIGGER BUTTON (Figma "filter pill" spec) ---- */
 /* ---- EVEN FILTER GRID — used by CRM pages to force every filter pill
    (search inputs, GlassDropdown, GlassDateFilter) to share the exact same

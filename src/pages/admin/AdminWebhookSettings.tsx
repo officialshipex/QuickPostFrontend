@@ -25,6 +25,9 @@ interface WebhookRow {
   topics: string[];
   isActive: boolean;
   updatedAt: string;
+  /** set by the backend when the webhook kept failing and was switched off; turning it on again clears it */
+  pausedAt?: string;
+  pausedReason?: string;
 }
 
 interface WebhookLogRow {
@@ -257,7 +260,12 @@ export function AdminWebhookSettings() {
                             <span className="text-[#00A86B]">{wh.webhookId || wh._id.slice(-8)}</span>
                             {wh.isActive
                               ? <span className="ml-2 px-1.5 py-0.5 rounded-full bg-[#F0FDF4] text-[#00A86B] text-[10px] font-semibold">Active</span>
-                              : <span className="ml-2 px-1.5 py-0.5 rounded-full bg-[#F8FAFC] text-[#94A3B8] text-[10px] font-semibold">Inactive</span>}
+                              : wh.pausedAt
+                                ? <span className="ml-2 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold cursor-help"
+                                    title={`Paused on ${new Date(wh.pausedAt).toLocaleString('en-IN')}: ${wh.pausedReason || 'deliveries kept failing'}. Make your endpoint answer HTTP 200 within a few seconds, then edit the webhook and switch it on again.`}>
+                                    Paused
+                                  </span>
+                                : <span className="ml-2 px-1.5 py-0.5 rounded-full bg-[#F8FAFC] text-[#94A3B8] text-[10px] font-semibold">Inactive</span>}
                           </td>
                           <td className={`px-4 py-3 ${TXT.value} text-[#64748B]`}>
                             {wh.updatedAt ? new Date(wh.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}

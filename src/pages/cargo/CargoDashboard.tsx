@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
+import { AnnouncementBanner } from '../../components/announcements/AnnouncementBanner';
 import { apiClient as accountApi } from '../../services/apiClient';
 // Same /dashboard endpoints as B2C; apiClient's x-shipping-mode: cargo makes them count B2B orders only
 const apiClient = accountApi;
@@ -391,6 +392,9 @@ export function CargoDashboard() {
   return (
     <AdminLayout>
       <div className="max-w-[1400px] mx-auto text-[#0F172A] pb-10 min-w-0 overflow-x-hidden">
+
+        {/* Admin announcements (seller's own Cargo dashboard) */}
+        <AnnouncementBanner enabled={!isAdminView} className="mb-4" />
 
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 mb-4">

@@ -30,6 +30,8 @@ import { StatusRibbon } from '../../components/ui/StatusRibbon';
 import { MobilePaginationBar } from '../../hooks/useMobilePaginationBar';
 import { CourierLogo } from '../../components/ui/CourierLogo';
 import { SharedUploadModal } from '../../components/ui/SharedUploadModal';
+import { RaiseDisputeModal, DisputeEvidence } from '../../components/weightDispute/RaiseDisputeModal';
+import { disputeTimeLeft } from '../../utils/weightDispute';
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -154,56 +156,6 @@ function UserAcceptModal({ awb, onClose, onDone }: { awb: string; onClose: () =>
   );
 }
 
-// ── Inline: Raise Dispute Modal (user raises a dispute on a pending discrepancy)
-function RaiseDisputeModal({ awb, onClose, onDone }: { awb: string; onClose: () => void; onDone: () => void }) {
-  const [text, setText] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState('');
-  const [loading, setLoading] = useState(false);
-  const submit = async () => {
-    if (loading) return;
-    setLoading(true);
-    try {
-      const fd = new FormData();
-      fd.append('awbNumber', awb);
-      fd.append('text', text);
-      if (file) fd.append('image', file);
-      await apiClient.post('/dispreancy/raiseDiscrepancies', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      onDone();
-      onClose();
-    } catch (e: any) {
-      alert(e?.response?.data?.message || 'Failed to raise dispute');
-    } finally { setLoading(false); }
-  };
-  return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50">
-      <div className="bg-white p-6 rounded-lg shadow-lg w-[500px] relative">
-        <button onClick={onClose} className="absolute top-2 right-2 text-gray-400 hover:text-gray-700"><X size={18} /></button>
-        <h2 className="text-sm font-bold mb-1 flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-orange-500" />Raise Dispute</h2>
-        <p className="text-xs text-gray-500 mb-3">AWB: <strong>{awb}</strong> — Submit evidence for this weight discrepancy</p>
-        <label className="text-xs font-semibold text-gray-700">Remarks</label>
-        <textarea rows={4} className="w-full mt-1 mb-3 border rounded p-2 text-sm focus:outline-none focus:ring focus:ring-[#00A86B]"
-          placeholder="Describe the discrepancy details..." value={text} onChange={e => setText(e.target.value)} />
-        <label className="text-xs font-semibold text-gray-700">Evidence Image (optional)</label>
-        <label className="mt-1 flex items-center justify-between gap-2 border border-[#00A86B] text-[#00A86B] rounded-lg px-4 py-2 text-sm cursor-pointer hover:bg-green-50">
-          <span>{file ? file.name : 'Select Image'}</span>
-          <Upload className="w-4 h-4" />
-          <input type="file" accept="image/*" className="hidden"
-            onChange={e => { const f = e.target.files?.[0] || null; setFile(f); setPreview(f ? URL.createObjectURL(f) : ''); }} />
-        </label>
-        {preview && <img src={preview} alt="preview" className="mt-2 h-32 w-full object-cover rounded border" />}
-        <div className="flex justify-end gap-2 mt-4">
-          <button onClick={onClose} disabled={loading} className="px-4 py-2 bg-gray-400 text-white rounded-md text-sm">Cancel</button>
-          <button onClick={submit} disabled={loading || !text.trim()}
-            className="px-4 py-2 bg-[#00A86B] text-white rounded-md text-sm disabled:opacity-50">
-            {loading ? 'Submitting...' : 'Submit Request'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Inline: Bulk Accept Modal ─────────────────────────────────────────────────
 function BulkAcceptModal({ orderIds, label, onClose, onDone }: { orderIds: string[]; label: string; onClose: () => void; onDone: () => void }) {
   const [loading, setLoading] = useState(false);
@@ -281,15 +233,13 @@ function DeclineModal({ awbNumbers, onClose, onDone }: { awbNumbers: string[]; o
 }
 
 // ── Inline: Details Modal ─────────────────────────────────────────────────────
-function DetailsModal({ text, imageUrl, onClose }: { text: string; imageUrl: string; onClose: () => void }) {
+function DetailsModal({ text, imageUrl, images, onClose }: { text: string; imageUrl: string; images?: Record<string, string> | null; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50">
       <div className="bg-white p-6 rounded-lg shadow-lg w-[500px] relative max-h-[80vh] overflow-y-auto">
         <button onClick={onClose} className="absolute top-2 right-2 text-gray-400 hover:text-gray-700"><X size={18} /></button>
         <h2 className="text-sm font-bold mb-3">Dispute Details</h2>
-        {text && <p className="text-sm text-gray-700 mb-3">{text}</p>}
-        {imageUrl && <img src={imageUrl} alt="Dispute" className="w-full rounded" />}
-        {!text && !imageUrl && <p className="text-sm text-gray-500">No details available.</p>}
+        <DisputeEvidence text={text} imageUrl={imageUrl} images={images} />
       </div>
     </div>
   );
@@ -398,10 +348,10 @@ export function CargoWeightDiscrepancy() {
   const [showMobileActionMenu, setShowMobileActionMenu] = useState(false);
   const [acceptModal, setAcceptModal] = useState<{ open: boolean; awb: string }>({ open: false, awb: '' });
   const [userAcceptModal, setUserAcceptModal] = useState<{ open: boolean; awb: string }>({ open: false, awb: '' });
-  const [raiseDisputeModal, setRaiseDisputeModal] = useState<{ open: boolean; awb: string }>({ open: false, awb: '' });
+  const [raiseDisputeModal, setRaiseDisputeModal] = useState<{ open: boolean; awb: string; order?: any }>({ open: false, awb: '' }); // eslint-disable-line @typescript-eslint/no-explicit-any
   const [declineModal, setDeclineModal] = useState<{ open: boolean; awbs: string[] }>({ open: false, awbs: [] });
   const [bulkAcceptModal, setBulkAcceptModal] = useState<{ open: boolean; orderIds: string[]; label: string }>({ open: false, orderIds: [], label: '' });
-  const [detailsModal, setDetailsModal] = useState<{ open: boolean; text: string; imageUrl: string }>({ open: false, text: '', imageUrl: '' });
+  const [detailsModal, setDetailsModal] = useState<{ open: boolean; text: string; imageUrl: string; images?: Record<string, string> | null }>({ open: false, text: '', imageUrl: '' });
 
   const handleWdDownloadSample = async () => {
     const res = await apiClient.get('/dispreancy/download-excel', { responseType: 'arraybuffer' });
@@ -646,11 +596,7 @@ export function CargoWeightDiscrepancy() {
   // ── Courier options for GlassDropdown
   const courierDropOptions = courierOptions.map(c => ({ label: c, value: c }));
 
-  // ── Days left badge (for pending orders)
-  const daysLeft = (createdAt: string) => {
-    const days = Math.floor((Date.now() - new Date(createdAt).getTime()) / 86400000);
-    return Math.max(7 - days, 0);
-  };
+  // ── Time left to raise a dispute (48 h from upload; utils/weightDispute.ts)
 
   // ── Pagination range
   const startIdx = total === 0 ? 0 : (page - 1) * rowsPerPage + 1;
@@ -1065,7 +1011,7 @@ export function CargoWeightDiscrepancy() {
                 ) : (
                   filteredOrders.map((order, idx) => {
                     const products: any[] = Array.isArray(order.productDetails) ? order.productDetails : [];
-                    const rem = daysLeft(order.createdAt);
+                    const rem = disputeTimeLeft(order);
                     // Use adminStatus if present — it reflects the real dispute state
                     const orderStatus = safeText(order.adminStatus || order.status).toLowerCase();
                     const isPending = orderStatus === 'pending' || orderStatus === 'new';
@@ -1080,7 +1026,7 @@ export function CargoWeightDiscrepancy() {
                               onChange={() => toggleOne(order._id)} />
                             {isPending && (
                               <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded whitespace-nowrap">
-                                {rem > 0 ? `${rem}d left` : 'Auto soon'}
+                                {rem.open ? rem.label : 'Auto soon'}
                               </span>
                             )}
                           </div>
@@ -1184,7 +1130,7 @@ export function CargoWeightDiscrepancy() {
                         {/* Details — always shown for dispute-raised rows */}
                         <td className="p-3 text-center">
                           {isDisputeRaised && (
-                            <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '' })}
+                            <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null })}
                               className="text-[#00A86B] font-semibold text-xs hover:underline">
                               Details
                             </button>
@@ -1213,8 +1159,8 @@ export function CargoWeightDiscrepancy() {
                                 className="w-20 px-2 py-1 rounded-lg bg-[#00A86B] text-white text-[10px] font-semibold hover:bg-[#009B63]">
                                 Accept
                               </button>
-                              <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber })}
-                                className="w-20 px-2 py-1 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">
+                              <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
+                                className="w-20 px-2 py-1 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 disabled:opacity-40 disabled:cursor-not-allowed">
                                 Raise Dispute
                               </button>
                             </div>
@@ -1254,7 +1200,7 @@ export function CargoWeightDiscrepancy() {
               <div className="p-2 space-y-2">
                 {filteredOrders.map((order, idx) => {
                   const products: any[] = Array.isArray(order.productDetails) ? order.productDetails : [];
-                  const rem = daysLeft(order.createdAt);
+                  const rem = disputeTimeLeft(order);
                   const statusText = safeText(order.adminStatus || order.status);
                   const orderStatus = statusText.toLowerCase();
                   const isPending = orderStatus === 'pending' || orderStatus === 'new';
@@ -1297,7 +1243,7 @@ export function CargoWeightDiscrepancy() {
                             )}
                             {isPending && (
                               <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded whitespace-nowrap">
-                                {rem > 0 ? `${rem}d left` : 'Auto soon'}
+                                {rem.open ? rem.label : 'Auto soon'}
                               </span>
                             )}
                           </div>
@@ -1354,7 +1300,7 @@ export function CargoWeightDiscrepancy() {
                         {(isDisputeRaised || (!isAdminView && isPending)) && (
                           <div className="flex items-center gap-2 mt-2">
                             {isDisputeRaised && (
-                              <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '' })}
+                              <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null })}
                                 className="flex-1 h-8 rounded-full border border-[#E2E8F0] text-[#475569] text-[11px] font-bold hover:bg-[#F8FAFC] transition-colors">
                                 Details
                               </button>
@@ -1377,8 +1323,8 @@ export function CargoWeightDiscrepancy() {
                                   className="flex-1 h-8 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[11px] font-bold transition-colors">
                                   Accept
                                 </button>
-                                <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber })}
-                                  className="flex-1 h-8 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-bold transition-colors">
+                                <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
+                                  className="flex-1 h-8 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                                   Raise Dispute
                                 </button>
                               </>
@@ -1651,7 +1597,7 @@ export function CargoWeightDiscrepancy() {
           onDone={() => { fetchDiscrepancy(); fetchCounts(); }} />
       )}
       {raiseDisputeModal.open && (
-        <RaiseDisputeModal awb={raiseDisputeModal.awb}
+        <RaiseDisputeModal awb={raiseDisputeModal.awb} discrepancy={raiseDisputeModal.order}
           onClose={() => setRaiseDisputeModal({ open: false, awb: '' })}
           onDone={() => { fetchDiscrepancy(); fetchCounts(); }} />
       )}
@@ -1671,7 +1617,7 @@ export function CargoWeightDiscrepancy() {
         onUpload={handleWdUpload}
       />
       {detailsModal.open && (
-        <DetailsModal text={detailsModal.text} imageUrl={detailsModal.imageUrl}
+        <DetailsModal text={detailsModal.text} imageUrl={detailsModal.imageUrl} images={detailsModal.images}
           onClose={() => setDetailsModal({ open: false, text: '', imageUrl: '' })} />
       )}
     </AdminLayout>

@@ -147,6 +147,16 @@ export function buildMilestoneEvents(events: TrackingEvent[]) {
   return result;
 }
 
+// Courier scan times (StatusDateTime) are stored as the IST wall-clock time saved as UTC. The page draws every date /
+// time in the viewer's own time zone (rows, latest update, the delivered-on card), so a live scan becomes the real
+// moment first (minus 5h30m) — as-is it showed 5h30m late (a 12:47 PM delivery as 6:17 PM). The preview's sample
+// events are already real moments (+05:30), so they are not shifted.
+export const scanInstant = (v?: string | null): string | undefined => {
+  if (!v) return undefined;
+  const ms = new Date(v).getTime();
+  return Number.isFinite(ms) ? new Date(ms - 5.5 * 3600 * 1000).toISOString() : undefined;
+};
+
 export const formatDateTime = (value?: string): { date: string; time: string } => {
   if (!value) return { date: '', time: '' };
   const d = new Date(value);
@@ -163,14 +173,15 @@ function mapTrackingResponse(d: any, query: string): BrandedTrackingData {
   const raw: any[] = Array.isArray(d?.tracking) ? d.tracking : [];
   const unique = [...new Map(raw.filter((t) => t?.StatusDateTime).map((t) => [t.StatusDateTime, t])).values()].reverse();
   const events: TrackingEvent[] = unique.map((t) => {
-    const { date, time } = formatDateTime(t.StatusDateTime);
+    const at = scanInstant(t.StatusDateTime);
+    const { date, time } = formatDateTime(at);
     return {
       status: t.status || t.Instructions || 'Update',
       description: t.Instructions || t.status || '',
       location: t.StatusLocation || '',
       date,
       time,
-      timestamp: t.StatusDateTime,
+      timestamp: at || t.StatusDateTime,
     };
   });
   const status: string = d?.status || events[0]?.status || 'Booked';

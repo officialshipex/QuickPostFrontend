@@ -169,14 +169,19 @@ export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: Labe
 
   return (
     <div className="bg-white border border-[#0F172A]/80 rounded-lg p-5 text-[11px] text-[#1E293B] leading-relaxed font-sans">
-      {settings.showLogo && logoUrl && (
-        <img src={logoUrl} alt="Company logo" className="h-10 max-w-[140px] object-contain mb-3" />
-      )}
-      <p className={TXT.label}>To:</p>
-      <p className="mt-1 break-words">{v(to?.name, 'narinder kaur', 'w-28')}</p>
-      <p className="break-words">{v(to?.address, 'block c 14/2 new govind pura street no-8 near gandhi park', 'w-48')}</p>
-      <p>{v(to?.cityLine, 'East Delhi, DELHI, 110051', 'w-36')}</p>
-      {!settings.hideCustomerMobile && <p>MOBILE NO: {v(to?.mobile, '9718794406', 'w-20')}</p>}
+      {/* same place as the downloaded label: the address on the left, the logo at the top-right */}
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className={TXT.label}>To:</p>
+          <p className="mt-1 break-words">{v(to?.name, 'narinder kaur', 'w-28')}</p>
+          <p className="break-words">{v(to?.address, 'block c 14/2 new govind pura street no-8 near gandhi park', 'w-48')}</p>
+          <p>{v(to?.cityLine, 'East Delhi, DELHI, 110051', 'w-36')}</p>
+          {!settings.hideCustomerMobile && <p>MOBILE NO: {v(to?.mobile, '9718794406', 'w-20')}</p>}
+        </div>
+        {settings.showLogo && logoUrl && (
+          <img src={logoUrl} alt="Company logo" className="h-10 max-w-[110px] object-contain object-right shrink-0" />
+        )}
+      </div>
 
       <div className="h-px bg-[#CBD5E1] my-3" />
 
@@ -203,7 +208,7 @@ export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: Labe
           <p><span className={TXT.label}>Dimensions (cm):</span> {live ? <Pending /> : '10*10*10'}</p>
         </div>
         <div className={`text-center shrink-0 ${live ? 'opacity-25' : ''}`}>
-          <p className={`${TXT.label} mb-1`}>{live ? 'COURIER' : 'SHIPEX INDIA'}</p>
+          <p className={`${TXT.label} mb-1`}>{/* the downloaded label prints the order's courier service here */}{live ? 'COURIER' : 'DELHIVERY SURFACE'}</p>
           <Barcode value="35973710008735" />
           <p className="text-[10px] mt-1 tracking-wider">{live ? 'AWB NUMBER' : '35973710008735'}</p>
         </div>
@@ -283,6 +288,18 @@ export function AdminLabelSettings() {
 
   const handleLogoChange = (file: File | null) => {
     if (!file) return;
+    // the server takes PNG / JPG / WebP / SVG up to 5 MB and stores it as a right-sized PNG for the label
+    if (!/^image\/(png|jpe?g|webp|svg\+xml)$/i.test(file.type)) {
+      setError('Please choose a PNG, JPG, WebP or SVG image for the logo.');
+      if (logoInputRef.current) logoInputRef.current.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('The logo can be at most 5 MB.');
+      if (logoInputRef.current) logoInputRef.current.value = '';
+      return;
+    }
+    setError('');
     if (logoPreview && logoPreview.startsWith('blob:')) URL.revokeObjectURL(logoPreview);
     const preview = URL.createObjectURL(file);
     setLogoFile(file);
@@ -375,7 +392,7 @@ export function AdminLabelSettings() {
                       <input
                         ref={logoInputRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
                         className="hidden"
                         onChange={(e) => handleLogoChange(e.target.files?.[0] || null)}
                       />
@@ -403,6 +420,11 @@ export function AdminLabelSettings() {
                         </button>
                       )}
                     </div>
+                  )}
+                  {settings.showLogo && (
+                    <p className="ml-[26px] -mt-1 mb-2 text-[11px] text-[#94A3B8]">
+                      PNG, JPG, WebP or SVG · up to 5 MB · printed at the top-right of the label (resized to fit automatically)
+                    </p>
                   )}
 
                   <CheckboxRow label="Hide Customer Mobile Number" checked={settings.hideCustomerMobile} onChange={() => toggle('hideCustomerMobile')} />

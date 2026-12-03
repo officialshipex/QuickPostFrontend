@@ -28,6 +28,8 @@ import { MobilePaginationBar } from '../../hooks/useMobilePaginationBar';
 import { copyToClipboard } from '../../utils/clipboard';
 import { customerOrderIdOf, csvCell } from '../../utils/customerOrderId';
 import { CodAdjustmentBadge, CodAdjustmentNotes, CodRecoveryBanner, CodReversalsModal } from '../../components/ui/CodAdjustments';
+import { BankHolidaysModal } from '../../components/cod/BankHolidaysModal';
+import { CalendarOff } from 'lucide-react';
 
 const ADMIN_TABS = [
   { name: 'All COD Orders' },
@@ -252,6 +254,7 @@ export function AdminCOD() {
   const [selectedCouriers, setSelectedCouriers] = useState<string[]>([]);
   const [codCourierOptions, setCodCourierOptions] = useState<{ label: string; value: string }[]>([]);
   const [showAllCodActionMenu, setShowAllCodActionMenu] = useState(false);
+  const [showBankHolidays, setShowBankHolidays] = useState(false); // admin: days with no COD remittance
   const [showActionMenu, setShowActionMenu] = useState(false);
 
   const [remittanceSearchTerm, setRemittanceSearchTerm] = useState('');
@@ -892,6 +895,20 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
           >
             <Filter className="w-4 h-4" />
           </button>
+          {/* Bank Holidays — admin view, every tab: days with no COD remittance (Sundays, 2nd/4th Saturdays and the
+              fixed national days are built in; festivals are added here each year) */}
+          {isAdminView && (
+            <button
+              type="button"
+              onClick={() => setShowBankHolidays(true)}
+              title="Bank Holidays — no COD remittance on these days"
+              aria-label="Bank Holidays"
+              className="h-9 px-2.5 sm:px-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 flex items-center gap-1.5 text-[12.5px] font-semibold shrink-0 transition-colors"
+            >
+              <CalendarOff className="w-4 h-4" />
+              <span className="hidden sm:inline whitespace-nowrap">Bank Holidays</span>
+            </button>
+          )}
           {/* Early COD button — user view only */}
           {!isAdminView && (
             <button
@@ -953,6 +970,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                 {isAdminView && <button onClick={() => { handleOpenBankResponseUpload(); setShowMobileSellerActionMenu(false); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2"><Upload className="w-4 h-4 text-orange-500" />Upload Bank Response</button>}
                 {isAdminView && <button onClick={() => { handleCancelBankExport(); setShowMobileSellerActionMenu(false); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2"><XCircle className="w-4 h-4 text-red-500" />Cancel Bank Export</button>}
                 <div className="border-t border-[#E2E8F0] my-1" />
+                {isAdminView && <button onClick={() => { setShowMobileSellerActionMenu(false); setShowBankHolidays(true); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2"><CalendarOff className="w-4 h-4 text-amber-500" />Bank Holidays</button>}
                 {isAdminView && <button onClick={() => { setShowMobileSellerActionMenu(false); handleTransferCOD('seller'); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#00A86B] hover:bg-[#F0FDF4] flex items-center gap-2"><Send className="w-4 h-4" />Transfer COD</button>}              </div>
             )}
             {/* Courier action menu */}
@@ -986,6 +1004,18 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
               {isAdminView && <ChevronRight className="md:hidden w-4 h-4 text-[#94A3B8] shrink-0" />}
             </div>
             <div className="hidden md:flex items-center gap-3 shrink-0 ml-4">
+              {/* Bank Holidays — admin, every tab (the desktop page had no way in before; the mobile toolbar has its own) */}
+              {isAdminView && (
+                <button
+                  type="button"
+                  onClick={() => setShowBankHolidays(true)}
+                  title="Bank Holidays — no COD remittance on these days"
+                  className="px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 text-[12px] font-semibold hover:bg-amber-100 transition-colors whitespace-nowrap flex items-center gap-1.5"
+                >
+                  <CalendarOff className="w-3.5 h-3.5" />
+                  Bank Holidays
+                </button>
+              )}
               {!isAdminView && (
                 <button
                   onClick={() => navigate('/user/seller-remittance/early-cod')}
@@ -2023,7 +2053,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                               <td className="px-3 py-2 text-[#475569]">{item.paymentDetails?.method || 'N/A'}</td>
                               <td className="px-3 py-2 text-[#64748B]">
                                 {lastTracking
-                                  ? new Date(lastTracking.StatusDateTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                                  ? new Date(lastTracking.StatusDateTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
                                   : 'N/A'}
                               </td>
                             </tr>
@@ -2448,6 +2478,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
         isAdmin={isAdminView}
       />
 
+      {showBankHolidays && isAdminView && <BankHolidaysModal onClose={() => setShowBankHolidays(false)} />}
       <Toast toast={toast} onClose={closeToast} />
     </AdminLayout>
   );

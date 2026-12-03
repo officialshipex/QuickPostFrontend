@@ -22,6 +22,16 @@ const formatDate = (date: string | null, source: string) => {
   return `${day}-${month}-${year}, ${String(hours).padStart(2, '0')}:${minutes} ${amPm}`;
 };
 
+// Who acted, as the seller should read it. Our own NDR actions (auto re-attempt, the seller's action, the NDR job) are
+// stored with the internal marker "ShipexIndia" — the backend's NDR job tells them from the courier's by it, so the
+// stored value stays; shown here as QuickPost. Smartship's NDR updates are Bluedart's.
+const sourceLabel = (source?: string) => {
+  if (!source) return '—';
+  if (source === 'ShipexIndia') return 'QuickPost';
+  if (source === 'Smartship') return 'Bluedart';
+  return source;
+};
+
 const TAB_LABELS: Record<string, string> = { ndr1: 'NDR Attempt 1', ndr2: 'NDR Attempt 2', ndr3: 'NDR Attempt 3', all: 'Full History' };
 
 export function NdrStatusModal({ isOpen, setIsOpen, ndrHistory }: Props) {
@@ -112,10 +122,10 @@ export function NdrStatusModal({ isOpen, setIsOpen, ndrHistory }: Props) {
                         <div className="grid grid-cols-5 gap-3 text-[11px] text-[#475569]">
                           <div className="text-[#0F172A] font-medium">{formatDate(item.date, item.source)}</div>
                           <div><span className="px-2 py-0.5 bg-[#F8FAFC] rounded border border-[#E2E8F0] text-[11px] font-semibold">{item.action}</span></div>
-                          <div className="font-medium">{item.source === 'Smartship' ? 'Bluedart' : item.source || '—'}</div>
+                          <div className="font-medium">{sourceLabel(item.source)}</div>
                           <div className="text-[#64748B]">{item.remark || '—'}</div>
                           <div className="flex items-center justify-center">
-                            <span className="text-[10px] font-bold text-[#64748B] bg-[#F8FAFC] px-2 py-0.5 rounded border border-[#E2E8F0]">{item.source || '—'}</span>
+                            <span className="text-[10px] font-bold text-[#64748B] bg-[#F8FAFC] px-2 py-0.5 rounded border border-[#E2E8F0]">{sourceLabel(item.source)}</span>
                           </div>
                         </div>
                       </div>
@@ -166,7 +176,7 @@ export function NdrStatusModal({ isOpen, setIsOpen, ndrHistory }: Props) {
                             <div className="flex-1 min-w-0 pb-0.5">
                               <div className="flex items-center justify-between gap-2 mb-1">
                                 <span className="px-2 py-0.5 bg-[#F0FDF4] text-[#00A86B] rounded-full text-[11px] font-bold whitespace-nowrap">{item.action}</span>
-                                <span className="text-[10px] font-semibold text-[#94A3B8] shrink-0">{item.source === 'Smartship' ? 'Bluedart' : item.source || '—'}</span>
+                                <span className="text-[10px] font-semibold text-[#94A3B8] shrink-0">{sourceLabel(item.source)}</span>
                               </div>
                               <div className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
                                 <Clock className="w-3 h-3 text-[#94A3B8] shrink-0" />

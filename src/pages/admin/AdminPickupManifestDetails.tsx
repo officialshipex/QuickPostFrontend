@@ -17,6 +17,8 @@ import { TableLoader } from '../../components/ui/TableLoader';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { TruncatedText } from '../../components/ui/TruncatedText';
 import { StatusRibbon } from '../../components/ui/StatusRibbon';
+import { AnchoredMenu } from '../../components/ui/AnchoredMenu';
+import { calcAgeingDays, isOrderPicked, manifestPickupState } from '../../utils/manifestPickup';
 import { useAdminTab } from '../../context/AdminUserContext';
 import { useProductTooltip, ProductTooltipCard } from '../../hooks/useProductTooltip';
 import { CourierLogo } from '../../components/ui/CourierLogo';
@@ -51,14 +53,6 @@ const fmtUtc = (d: string) => {
   const amPm = h >= 12 ? 'PM' : 'AM';
   h = h % 12 || 12;
   return `${day} ${month} ${dt.getUTCFullYear()}, ${h}:${min} ${amPm}`;
-};
-
-const calcAgeingDays = (dateStr: string) => {
-  const start = new Date(dateStr); start.setHours(0, 0, 0, 0);
-  const end   = new Date();        end.setHours(0, 0, 0, 0);
-  let count = 0; const cur = new Date(start);
-  while (cur < end) { if (cur.getDay() !== 0) count++; cur.setDate(cur.getDate() + 1); }
-  return count;
 };
 
 const asEmail = (v: any): string =>
@@ -144,7 +138,7 @@ export function AdminPickupManifestDetails() {
   const [copiedText,  setCopiedText]  = useState<string | null>(null);
 
   // Row three-dots dropdown
-  const [dropdownPos, setDropdownPos] = useState<{ id: string; top: number; left: number } | null>(null);
+  const [dropdownPos, setDropdownPos] = useState<{ id: string; top: number; anchorTop?: number; left: number } | null>(null);
 
   // Address hover popups
   const [hoveredCustomer, setHoveredCustomer] = useState<{ rect: DOMRect; name: string; address: string; city: string; state: string; pinCode: string; email: string } | null>(null);
@@ -289,9 +283,10 @@ export function AdminPickupManifestDetails() {
 
   const selectedOrderIds = selected.map(sid => orders.find(o => o._id === sid)?._id).filter(Boolean) as string[];
 
-  const NOT_PICKED  = ['new', 'Ready To Ship', 'Cancelled'];
-  const pickedCount = orders.filter(o => !NOT_PICKED.includes(o.status)).length;
+  const pickedCount = orders.filter(o => isOrderPicked(o.status)).length;
   const ageingDays  = manifest?.createdAt ? calcAgeingDays(manifest.createdAt) : 0;
+  // Ageing stops once every live order is picked (or all were cancelled).
+  const pickupState = orders.length ? manifestPickupState(orders) : 'waiting';
 
   // suppress unused-var warning for isAdminView (used for future admin-only columns)
   void isAdminView;
@@ -402,7 +397,11 @@ export function AdminPickupManifestDetails() {
                 <Clock className="w-4 h-4 text-[#00A86B] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-[10px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-0.5">Ageing</div>
-                  {ageingDays <= 1
+                  {pickupState === 'picked'
+                    ? <div className="text-[12px] font-semibold text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" />Picked</div>
+                  : pickupState === 'cancelled'
+                    ? <div className="text-[12px] font-semibold text-[#94A3B8] flex items-center gap-1"><X className="w-3.5 h-3.5" />Cancelled</div>
+                  : ageingDays <= 1
                     ? <div className="text-[12px] font-semibold text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" />On schedule</div>
                     : ageingDays <= 3
                       ? <div className="text-[12px] font-semibold text-amber-600">{ageingDays}d pending</div>
@@ -590,7 +589,7 @@ export function AdminPickupManifestDetails() {
                             e.stopPropagation();
                             if (dropdownPos?.id === o._id) { setDropdownPos(null); return; }
                             const rect = e.currentTarget.getBoundingClientRect();
-                            setDropdownPos({ id: o._id, top: rect.bottom + 4, left: rect.right - 176 });
+                            setDropdownPos({ id: o._id, top: rect.bottom + 4, anchorTop: rect.top, left: rect.right - 176 });
                           }}
                           className={`w-7 h-7 rounded-full border flex items-center justify-center z-10 transition-colors cursor-pointer ${dropdownPos?.id === o._id ? 'bg-green-100 border-[#00A86B] text-[#00A86B]' : 'border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9]'}`}
                         >
@@ -767,7 +766,7 @@ export function AdminPickupManifestDetails() {
                               e.stopPropagation();
                               if (dropdownPos?.id === o._id) { setDropdownPos(null); return; }
                               const rect = e.currentTarget.getBoundingClientRect();
-                              setDropdownPos({ id: o._id, top: rect.bottom + 4, left: rect.right - 176 });
+                              setDropdownPos({ id: o._id, top: rect.bottom + 4, anchorTop: rect.top, left: rect.right - 176 });
                             }}
                             className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition-colors ${dropdownPos?.id === o._id ? 'bg-green-100 border-[#00A86B] text-[#00A86B]' : 'border-[#E2E8F0] text-[#64748B] bg-white'}`}
                           >
@@ -788,9 +787,12 @@ export function AdminPickupManifestDetails() {
       {dropdownPos && createPortal(
         <>
           <div className="fixed inset-0 z-[998]" onClick={() => setDropdownPos(null)} />
-          <div
-            className="fixed z-[999] w-44 bg-white rounded-xl shadow-[0_4px_24px_-4px_rgba(0,0,0,0.15)] border border-[#E2E8F0] py-2"
-            style={{ top: dropdownPos.top, left: Math.max(4, Math.min(dropdownPos.left, window.innerWidth - 180)) }}
+          <AnchoredMenu
+            key={dropdownPos.id}
+            anchorTop={dropdownPos.anchorTop ?? dropdownPos.top - 4}
+            anchorBottom={dropdownPos.top - 4}
+            left={dropdownPos.left}
+            className="z-[999] w-44 bg-white rounded-xl shadow-[0_4px_24px_-4px_rgba(0,0,0,0.15)] border border-[#E2E8F0] py-2"
             onMouseDown={(e) => e.stopPropagation()}
           >
             {(() => {
@@ -812,7 +814,7 @@ export function AdminPickupManifestDetails() {
                 </>
               );
             })()}
-          </div>
+          </AnchoredMenu>
         </>,
         document.body
       )}

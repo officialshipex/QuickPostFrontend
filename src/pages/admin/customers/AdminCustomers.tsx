@@ -13,6 +13,7 @@ import { useTableLoader } from '../../../hooks/useTableLoader';
 import { TableLoader } from '../../../components/ui/TableLoader';
 import { TruncatedText } from '../../../components/ui/TruncatedText';
 import { StatusRibbon } from '../../../components/ui/StatusRibbon';
+import { AnchoredMenu } from '../../../components/ui/AnchoredMenu';
 import { usePagination, DesktopPagination } from '../../../hooks/usePagination';
 import { MobilePaginationBar } from '../../../hooks/useMobilePaginationBar';
 import { deleteCustomer, prefillOrderWith, readCustomers, type Customer } from './customersStore';
@@ -124,7 +125,7 @@ export function AdminCustomers() {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [viewing, setViewing] = useState<CustomerRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<CustomerRow | null>(null);
-  const [menu, setMenu] = useState<{ key: string; top: number; left: number } | null>(null);
+  const [menu, setMenu] = useState<{ key: string; top: number; anchorTop?: number; left: number } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [repeatPopover, setRepeatPopover] = useState<{ rect: DOMRect; key: string } | null>(null);
   const toggleSelect = (key: string) => setSelected(s => (s.includes(key) ? s.filter(k => k !== key) : [...s, key]));
@@ -358,7 +359,7 @@ export function AdminCustomers() {
                                 onClick={e => {
                                   if (menu?.key === r.key) { setMenu(null); return; }
                                   const rect = e.currentTarget.getBoundingClientRect();
-                                  setMenu({ key: r.key, top: rect.bottom + 4, left: rect.right - 176 });
+                                  setMenu({ key: r.key, top: rect.bottom + 4, anchorTop: rect.top, left: rect.right - 176 });
                                 }}
                                 aria-label="Customer actions"
                                 className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${menu?.key === r.key ? 'bg-green-100 border-[#00A86B] text-[#00A86B]' : 'border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9]'}`}
@@ -571,8 +572,8 @@ export function AdminCustomers() {
       {menu && createPortal(
         <>
           <div className="fixed inset-0 z-[998]" onClick={() => setMenu(null)} />
-          <div className="fixed z-[999] w-44 bg-white rounded-xl shadow-[0_4px_24px_-4px_rgba(0,0,0,0.15)] border border-[#E2E8F0] py-2"
-            style={{ top: menu.top, left: Math.max(4, Math.min(menu.left, window.innerWidth - 180)) }}>
+          <AnchoredMenu key={menu.key} anchorTop={menu.anchorTop ?? menu.top - 4} anchorBottom={menu.top - 4} left={menu.left}
+            className="z-[999] w-44 bg-white rounded-xl shadow-[0_4px_24px_-4px_rgba(0,0,0,0.15)] border border-[#E2E8F0] py-2">
             {(() => {
               const r = rows.find(x => x.key === menu.key);
               if (!r) return null;
@@ -587,7 +588,7 @@ export function AdminCustomers() {
                 </>
               );
             })()}
-          </div>
+          </AnchoredMenu>
         </>,
         document.body,
       )}

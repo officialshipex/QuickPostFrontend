@@ -27,7 +27,12 @@ interface Announcement {
   automatedDuration: string | null;
   automatedDisableUntil: string | null;
   createdAt: string;
+  /** QuickPost panel(s) it shows in (older ones: the panel they were created in) */
+  mode?: ShowIn;
 }
+
+type ShowIn = 'b2c' | 'cargo' | 'both';
+const SHOW_IN_LABEL: Record<ShowIn, string> = { both: 'Both Panels', b2c: 'B2C Only', cargo: 'Cargo Only' };
 
 interface FormState {
   message: string;
@@ -37,6 +42,7 @@ interface FormState {
   disableType: 'manual' | 'automated';
   automatedDuration: string;
   customDate: string;
+  showIn: ShowIn;
 }
 
 const DEFAULT_FORM: FormState = {
@@ -47,6 +53,7 @@ const DEFAULT_FORM: FormState = {
   disableType: 'manual',
   automatedDuration: '1h',
   customDate: '',
+  showIn: 'both',
 };
 
 const fmtDate = (iso: string) => {
@@ -135,6 +142,7 @@ export function AdminAnnouncements() {
         email: u.email || '',
       })),
       disableType: ann.disableType,
+      showIn: ann.mode === 'cargo' || ann.mode === 'both' ? ann.mode : (ann.mode ? 'b2c' : 'b2c'),
       automatedDuration: ann.automatedDuration || '1h',
       customDate: ann.automatedDisableUntil
         ? (() => {
@@ -184,6 +192,7 @@ export function AdminAnnouncements() {
       targetAudience: form.targetAudience,
       selectedUsers: form.selectedUsers.map(u => u._id),
       disableType: form.disableType,
+      showIn: form.showIn,
       automatedDuration: form.disableType === 'automated' ? form.automatedDuration : null,
       automatedDisableUntil:
         form.disableType === 'automated' && form.automatedDuration === 'custom'
@@ -361,6 +370,7 @@ export function AdminAnnouncements() {
                             ? 'All Users'
                             : `Selected (${ann.selectedUsers?.length || 0})`}
                         </span>
+                        <span className="block mt-0.5 text-[11px] font-medium text-[#64748B]">{SHOW_IN_LABEL[ann.mode === 'cargo' || ann.mode === 'both' ? ann.mode : 'b2c']}</span>
                       </td>
                       <td className="p-3 align-top">
                         <label className="relative inline-flex items-center cursor-pointer">
@@ -450,6 +460,9 @@ export function AdminAnnouncements() {
                           </span>
                           <span className="px-2 py-0.5 rounded-full border border-[#DCFCE7] text-[10px] font-semibold bg-[#F0FDF4] text-[#00A86B]">
                             {ann.targetAudience === 'all' ? 'All Users' : `${ann.selectedUsers?.length || 0} Users`}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full border border-[#E2E8F0] text-[10px] font-semibold bg-[#F8FAFC] text-[#475569]">
+                            {SHOW_IN_LABEL[ann.mode === 'cargo' || ann.mode === 'both' ? ann.mode : 'b2c']}
                           </span>
                           {ann.disableType === 'automated' && ann.automatedDisableUntil && (
                             <span className="text-[10px] font-normal text-[#94A3B8]">
@@ -546,6 +559,34 @@ export function AdminAnnouncements() {
                     <div className="w-11 h-6 bg-[#E2E8F0] rounded-full peer peer-checked:bg-[#00A86B] transition-all" />
                     <div className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform peer-checked:translate-x-5 shadow-sm" />
                   </label>
+                </div>
+
+                {/* Show in (QuickPost panels) */}
+                <div>
+                  <label className="block text-xs font-bold text-[#475569] mb-2 uppercase tracking-wide">
+                    Show In
+                  </label>
+                  <div className="flex items-center gap-6 flex-wrap">
+                    {(['both', 'b2c', 'cargo'] as const).map(opt => (
+                      <label key={opt} className="flex items-center gap-2 cursor-pointer select-none">
+                        <div className="relative flex items-center justify-center w-4 h-4 shrink-0">
+                          <div className={`w-4 h-4 rounded-full border-2 transition-all ${form.showIn === opt ? 'border-[#00A86B]' : 'border-[#CBD5E1]'}`}>
+                            <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#00A86B] transition-transform ${form.showIn === opt ? 'scale-100' : 'scale-0'}`} />
+                          </div>
+                          <input
+                            type="radio"
+                            className="sr-only"
+                            checked={form.showIn === opt}
+                            onChange={() => setForm(f => ({ ...f, showIn: opt }))}
+                          />
+                        </div>
+                        <span className={`text-sm font-semibold ${form.showIn === opt ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                          {SHOW_IN_LABEL[opt]}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-[#94A3B8]">Shown as a banner on the seller&apos;s Home and Dashboard in the chosen panel(s).</p>
                 </div>
 
                 {/* Target Audience */}

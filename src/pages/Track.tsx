@@ -81,6 +81,16 @@ interface TrackingResult {
 const RECENT_KEY = 'qp_track_recent';
 const STATUS_STEP_ICONS = [Package, Truck, ScanLine, Warehouse, Zap, PackageCheck];
 
+// Courier scan times (StatusDateTime) are stored as the IST wall-clock time saved as UTC. Every date / time on this
+// page is drawn in the viewer's own time zone, so a scan is first turned into the real moment (minus 5h30m) —
+// reading it as-is added another 5h30m (a 12:47 PM delivery showed as 6:17 PM).
+const scanInstant = (v?: string | null): string | null => {
+  if (!v) return null;
+  const t = new Date(v).getTime();
+  return Number.isFinite(t) ? new Date(t - 5.5 * 3600 * 1000).toISOString() : null;
+};
+
+// real instants (order placed, estimated delivery): the browser's own time zone
 const fmtEvt = (dateStr?: string): { date: string; time: string } => {
   if (!dateStr) return { date: '—', time: '—' };
   const d = new Date(dateStr);
@@ -114,11 +124,13 @@ const mapApiToResult = (d: any, query: string): TrackingResult => {
   const courierName = d.courierServiceName || d.courierName || '—';
   const rawTracking: any[] = d.tracking || [];
   const deduped = [...new Map(
-    rawTracking.filter((t: any) => t.StatusDateTime).map((t: any) => [t.StatusDateTime, t])
+    // scans with neither a status nor a description are left out (no blank rows)
+    rawTracking.filter((t: any) => t.StatusDateTime && (t.status || (t.Instructions && t.Instructions !== 'N/A'))).map((t: any) => [t.StatusDateTime, t])
   ).values()].reverse();
 
   const timeline: TimelineEvent[] = deduped.map((t: any) => {
-    const { date, time } = fmtEvt(t.StatusDateTime);
+    const at = scanInstant(t.StatusDateTime);
+    const { date, time } = fmtEvt(at || undefined);
     return {
       status: t.status || t.Instructions || '—',
       date,
@@ -126,14 +138,14 @@ const mapApiToResult = (d: any, query: string): TrackingResult => {
       location: t.StatusLocation || '',
       description: t.Instructions || t.status || '',
       done: true,
-      iso: t.StatusDateTime,
+      iso: at || t.StatusDateTime,
     };
   });
 
   const pickup = [d.pickupAddress?.city, d.pickupAddress?.state].filter(Boolean).join(', ') || '—';
   const destination = [d.receiverAddress?.city, d.receiverAddress?.state].filter(Boolean).join(', ') || '—';
   const deliveredOn = (d.status === 'Delivered' || d.status === 'RTO Delivered') && deduped[0]
-    ? fmtEvt(deduped[0].StatusDateTime).date
+    ? fmtEvt(scanInstant(deduped[0].StatusDateTime) || undefined).date
     : undefined;
 
   return {
@@ -159,7 +171,7 @@ const mapApiToResult = (d: any, query: string): TrackingResult => {
     destPin: String(d.receiverAddress?.pinCode || d.receiverAddress?.pincode || ''),
     placedOn: fmtEvt(d.createdAt || d.shipmentCreatedAt).date,
     eddIso: d.estimatedDeliveryDate || null,
-    deliveredIso: (d.status === 'Delivered' || d.status === 'RTO Delivered') && deduped[0] ? deduped[0].StatusDateTime : null,
+    deliveredIso: (d.status === 'Delivered' || d.status === 'RTO Delivered') && deduped[0] ? scanInstant(deduped[0].StatusDateTime) : null,
   };
 };
 

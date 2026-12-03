@@ -42,6 +42,9 @@ export interface OrderDetailsMobileProps {
   onNdrRto: () => void;
   onNdrUpdateInfo: () => void;
   onRaiseDispute: () => void;
+  /** the discrepancy is open and its 48 h to raise a dispute are not over */
+  canRaiseDispute?: boolean;
+  disputeTimeLabel?: string;
 }
 
 const card = 'bg-white rounded-2xl shadow-[0_1px_2px_rgba(16,24,40,0.04),0_2px_8px_rgba(16,24,40,0.05)]';
@@ -234,6 +237,13 @@ export function OrderDetailsMobile(p: OrderDetailsMobileProps) {
                 </p>
               </div>
             </div>
+            {/* while it waits for the courier: the pickup day given at booking (date only) */}
+            {order?.pickupDate && String(order?.status || '').toLowerCase() === 'ready to ship' && (
+              <div className="mt-3 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 flex items-center justify-between text-[13px]">
+                <span className="text-[#64748B]">Estimated Pickup</span>
+                <span className="font-semibold">{p.formatDate(order.pickupDate)}</span>
+              </div>
+            )}
             {order?.estimatedDeliveryDate && (
               <div className="mt-3 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 flex items-center justify-between text-[13px]">
                 <span className="text-[#64748B]">Estimated Delivery</span>
@@ -384,7 +394,7 @@ export function OrderDetailsMobile(p: OrderDetailsMobileProps) {
                   {isDisputeAccepted ? 'Discrepancy accepted' : isDisputeRaised ? 'Dispute raised' : 'Weight discrepancy detected'}
                 </span>
                 {!isDisputeAccepted && !isDisputeRaised && (
-                  <button type="button" onClick={p.onRaiseDispute} className="h-8 px-3 rounded-full bg-white border border-amber-300 text-amber-800 text-[12px] font-semibold shrink-0">Raise Dispute</button>
+                  <button type="button" onClick={p.onRaiseDispute} disabled={!p.canRaiseDispute} className="h-8 px-3 rounded-full bg-white border border-amber-300 text-amber-800 text-[12px] font-semibold shrink-0 disabled:opacity-50">{p.canRaiseDispute ? `Raise Dispute${p.disputeTimeLabel ? ` · ${p.disputeTimeLabel}` : ''}` : 'Window closed'}</button>
                 )}
               </div>
             )}

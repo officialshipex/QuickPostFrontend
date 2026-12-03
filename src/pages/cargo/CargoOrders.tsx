@@ -37,6 +37,9 @@ import { TruncatedText } from '../../components/ui/TruncatedText';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { GlassDateFilter } from '../../components/ui/GlassDateFilter';
 import { StatusRibbon } from '../../components/ui/StatusRibbon';
+import { AnchoredMenu } from '../../components/ui/AnchoredMenu';
+import { BulkOrderSearchModal } from '../../components/admin/orders/BulkOrderSearchModal';
+import { ListFilter } from 'lucide-react';
 import { CargoPickupManifest } from './CargoPickupManifest';
 import { useAdminTab } from '../../context/AdminUserContext';
 import { ShipOrderModal } from '../../components/admin/orders/ShipOrderModal';
@@ -239,6 +242,8 @@ const mapOrder = (o: any) => {
     pickupPhone:    o.pickupAddress?.phoneNumber || '',
     courier:        o.courierServiceName || '—',
     bookedDate:     o.shipmentCreatedAt ? new Date(o.shipmentCreatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—',
+    // estimated pickup day given at booking (stored as that IST day at 00:00 UTC, so shown in UTC = the right day)
+    pickupDateLabel: o.pickupDate ? new Date(o.pickupDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '',
     status:         o.status || 'New',
     lastUpdateEvent:  o.lastUpdateEvent || lastTracking?.status || '',
     lastUpdateLocation: lastTracking?.StatusLocation || '',
@@ -508,6 +513,10 @@ export function CargoOrders() {
   // ── Filter state (applied on Apply click) ──
   const [orderId,                setOrderId]               = useState('');
   const [awbNumber,              setAwbNumber]             = useState('');
+  // Bulk search: up to 50 Order IDs / AWBs / Customer Order IDs (BulkOrderSearchModal → backend `refs`)
+  const [bulkRefs, setBulkRefs] = useState<string[]>([]);
+  const [bulkNotFound, setBulkNotFound] = useState<string[]>([]);
+  const [showBulkSearch, setShowBulkSearch] = useState(false);
   const [selectedPaymentTypes,   setSelectedPaymentTypes]  = useState<string[]>([]);
   const [selectedPickupAddresses,setSelectedPickupAddresses] = useState<string[]>([]);
   const [selectedCouriers,       setSelectedCouriers]      = useState<string[]>([]);
@@ -530,7 +539,7 @@ export function CargoOrders() {
   const [shipOrder,        setShipOrder]         = useState<any | null>(null);
   // dropdownPos renders the row-action dropdown via portal (fixed position) so overflow-auto doesn't clip it
   // `fromMobileCard` marks menus opened from the mobile order cards (enables Call Buyer).
-  const [dropdownPos,      setDropdownPos]       = useState<{ id: string; top: number; left: number; fromMobileCard?: boolean } | null>(null);
+  const [dropdownPos,      setDropdownPos]       = useState<{ id: string; top: number; anchorTop?: number; left: number; fromMobileCard?: boolean } | null>(null);
   // productHoverPos renders the Product-column line-item breakdown via portal, same reason as dropdownPos
   const { productHoverPos, openProductTooltip, hoverOpenProductTooltip, closeProductTooltip } = useProductTooltip();
   const [showAgeingLegend, setShowAgeingLegend] = useState(false);
@@ -715,18 +724,25 @@ export function CargoOrders() {
     // The seller list always scopes to the logged-in seller on the backend; only the admin list takes a seller.
     if (isAdminView && userMongoId)    params.userId               = userMongoId;
     if (globalSearchQuery)             params.searchQuery          = globalSearchQuery;
+    if (bulkRefs.length > 0)           params.refs                 = bulkRefs.join(',');
     return params;
-  }, [activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickupAddresses, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdmin, isAdminView, currentUserId]);
+  }, [bulkRefs, activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickupAddresses, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdmin, isAdminView, currentUserId]);
 
   // ── Fetch orders from API ──
+  // Every list request is numbered; only the LATEST one may write the table. Switching New → Ready to Ship quickly
+  // used to let the New tab's slower answer arrive last and fill the Ready to Ship table with New orders.
+  const fetchSeqRef = useRef(0);
   const fetchOrders = useCallback(async (pg = page) => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const params = buildOrderParams(pg, rowsPerPage);
       const res = await apiClient.get(ordersEndpoint, { params });
+      if (seq !== fetchSeqRef.current) return; // a newer request (another tab / filter / page) is on its way
       const raw = res.data?.orders || [];
       const mapped = raw.map(mapOrder);
       setOrders(mapped);
+      setBulkNotFound(res.data?.bulkSearch?.notFound || []);
       setTotalPages(res.data?.totalPages || 1);
       setTotalRecords(res.data?.totalCount ?? raw.length);
       // Unbooked orders have no courier yet, so the lists can hold null entries — drop them.
@@ -746,7 +762,7 @@ export function CargoOrders() {
     } catch (err) {
       console.error('Failed to fetch orders:', err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }, [buildOrderParams, page, rowsPerPage]);
 
@@ -983,10 +999,12 @@ export function CargoOrders() {
     setPage(1);
     setSelectedOrders([]);
     setShowMore(false);
+    setOrders([]); // the previous tab's rows must not stay visible under the new tab
     setMobileSearchQuery('');
     setPmMobileSearch('');
     setIsMobileFiltersOpen(false);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickupAddresses([]);
+    setBulkRefs([]); setBulkNotFound([]);
     setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); }
     setUserQuery(''); setUserSuggestions([]); setUserMongoId('');
     setSelectedChannels([]); setSelectedOrderQtys([]);
@@ -1055,10 +1073,11 @@ export function CargoOrders() {
     handleApplyFilters();
   };
 
-  const hasActiveFilters = orderId || awbNumber || selectedPaymentTypes.length > 0 || selectedPickupAddresses.length > 0 || selectedCouriers.length > 0 || (dateStart && dateEnd && !(dateStart === defStart && dateEnd === defEnd)) || (isAdminView && userMongoId) || hasMoreFiltersActive;
+  const hasActiveFilters = bulkRefs.length > 0 || orderId || awbNumber || selectedPaymentTypes.length > 0 || selectedPickupAddresses.length > 0 || selectedCouriers.length > 0 || (dateStart && dateEnd && !(dateStart === defStart && dateEnd === defEnd)) || (isAdminView && userMongoId) || hasMoreFiltersActive;
   const hasActiveFiltersUi = useFilterApplyState(JSON.stringify([orderId, awbNumber, selectedPaymentTypes, selectedPickupAddresses, selectedCouriers, dateStart, dateEnd, userMongoId, selectedChannels, selectedOrderQtys, selectedOrderWeights, skuSearch, autoCancelledOption]), !!hasActiveFilters);
 
   const handleClearAllFilters = () => {
+    setBulkRefs([]); setBulkNotFound([]);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickupAddresses([]);
     setSelectedCouriers([]); setDateStart(defStart); setDateEnd(defEnd);
     if (isAdminView) { setUserQuery(''); setUserSuggestions([]); setUserMongoId(''); }
@@ -1508,6 +1527,13 @@ export function CargoOrders() {
               onChange={(e) => setOrderId(e.target.value)}
               className="glass-search-input w-[170px] shrink-0"
             />
+            {/* Bulk search: up to 50 Order IDs / AWBs / Customer Order IDs */}
+            {!isPMTab && (
+              <button type="button" onClick={() => setShowBulkSearch(true)}
+                className={`py-2 px-3.5 shrink-0 rounded-[32px] border text-xs font-medium leading-[18px] flex items-center gap-1.5 transition-colors ${bulkRefs.length ? 'border-[#00A86B] bg-[#F0FDF4] text-[#047857]' : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'}`}>
+                <ListFilter className="w-3.5 h-3.5" />Bulk search{bulkRefs.length ? ` (${bulkRefs.length})` : ''}
+              </button>
+            )}
 
             {/* AWB — only on tabs that have AWB numbers */}
             {!isNewTab && !isPMTab && (
@@ -1649,6 +1675,25 @@ export function CargoOrders() {
               onBulkActionRequest={(trigger) => { pmBulkActionRef.current = trigger; }}
             />
           </div>
+        )}
+
+        {/* Bulk search results: how many were searched, which were not found in this tab */}
+        {!isPMTab && bulkRefs.length > 0 && (
+          <div className="mx-3 md:mx-0 my-2 md:my-0 md:px-4 md:py-2 px-3 py-2 rounded-xl md:rounded-none bg-[#F0FDF4] border border-[#BBF7D0] md:border-x-0 text-[12px] text-[#065F46] flex flex-wrap items-center gap-x-2 gap-y-1">
+            <ListFilter className="w-3.5 h-3.5 shrink-0" />
+            <span>Bulk search: <b>{bulkRefs.length}</b> ID{bulkRefs.length === 1 ? '' : 's'} · all dates</span>
+            {bulkNotFound.length > 0 && (
+              <span className="text-[#B45309]" title={bulkNotFound.join(', ')}>
+                · Not found in this tab ({bulkNotFound.length}): {bulkNotFound.slice(0, 6).join(', ')}{bulkNotFound.length > 6 ? ', …' : ''}
+              </span>
+            )}
+            <button type="button" onClick={() => setShowBulkSearch(true)} className="ml-auto font-semibold underline underline-offset-2">Edit</button>
+            <button type="button" onClick={() => { setBulkRefs([]); setBulkNotFound([]); setPage(1); setRefreshTrigger(t => t + 1); }} className="font-semibold text-red-600 underline underline-offset-2">Clear</button>
+          </div>
+        )}
+        {showBulkSearch && (
+          <BulkOrderSearchModal initial={bulkRefs} onClose={() => setShowBulkSearch(false)}
+            onApply={(refs) => { setBulkRefs(refs); if (!refs.length) setBulkNotFound([]); setPage(1); setRefreshTrigger(t => t + 1); }} />
         )}
 
         {/* ── Table (all other tabs) — desktop only ── */}
@@ -1908,6 +1953,9 @@ export function CargoOrders() {
                               <div className="flex flex-col gap-1">
                                 <div className="text-[12px] leading-[18px] font-semibold text-[#009D64]">{order.courier}</div>
                                 <div className="text-[12px] leading-[18px] font-normal text-[#1E293B]">Booked | {order.bookedDate}</div>
+                                {order.status === 'Ready To Ship' && order.pickupDateLabel && (
+                                  <div className="text-[12px] leading-[18px] font-normal text-[#64748B]" title="Estimated pickup date">Est. pickup | {order.pickupDateLabel}</div>
+                                )}
                                 <div className="flex items-center gap-1 group/copy">
                                   <div onClick={() => order.awb && navigate(`${isAdminView ? '/admin' : '/user'}/tracking?awb=${order.awb}`)} title="Track shipment" className="text-[12px] leading-[18px] font-semibold text-[#009D64] underline hover:text-[#009B63] cursor-pointer truncate max-w-[120px]">{order.awb}</div>
                                   {order.awb && <button onClick={(e) => { e.stopPropagation(); copyToClipboard(order.awb, 'AWB'); }} className="opacity-100 md:opacity-0 md:group-hover/copy:opacity-100 transition-opacity shrink-0 focus:outline-none" title="Copy AWB"><Copy className="w-3 h-3 text-[#94A3B8] hover:text-[#00A86B]" /></button>}
@@ -1975,7 +2023,7 @@ export function CargoOrders() {
                                   e.stopPropagation();
                                   if (dropdownPos?.id === order._id) { setDropdownPos(null); return; }
                                   const rect = e.currentTarget.getBoundingClientRect();
-                                  setDropdownPos({ id: order._id, top: rect.bottom + 4, left: rect.right - 176 });
+                                  setDropdownPos({ id: order._id, top: rect.bottom + 4, anchorTop: rect.top, left: rect.right - 176 });
                                 }}
                                 className={`w-7 h-7 rounded-full border flex items-center justify-center z-10 transition-colors cursor-pointer ${dropdownPos?.id === order._id ? 'bg-green-100 border-[#00A86B] text-[#00A86B]' : 'border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9]'}`}
                               >
@@ -2176,7 +2224,7 @@ export function CargoOrders() {
                             e.stopPropagation();
                             if (dropdownPos?.id === order._id) { setDropdownPos(null); return; }
                             const rect = e.currentTarget.getBoundingClientRect();
-                            setDropdownPos({ id: order._id, top: rect.bottom + 4, left: rect.right - 176, fromMobileCard: true });
+                            setDropdownPos({ id: order._id, top: rect.bottom + 4, anchorTop: rect.top, left: rect.right - 176, fromMobileCard: true });
                           }}
                           disabled={cancellingIds.has(order._id)}
                           className={`flex-1 h-9 bg-transparent text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors ${cancellingIds.has(order._id) ? 'text-rose-400 cursor-not-allowed' : dropdownPos?.id === order._id ? 'text-[#0F172A] bg-[#F8FAFC]' : 'text-[#475569] active:bg-[#F8FAFC]'}`}
@@ -2284,6 +2332,12 @@ export function CargoOrders() {
                     </div>
                   )}
 
+                  {!isPMTab && (
+                    <button type="button" onClick={() => { setShowBulkSearch(true); setIsMobileFiltersOpen(false); }}
+                      className="w-full h-11 px-4 rounded-full border border-slate-200 text-slate-700 text-sm font-medium flex items-center justify-center gap-2">
+                      <ListFilter className="w-4 h-4 text-[#00A86B]" />Bulk search (Order ID / AWB){bulkRefs.length ? ` · ${bulkRefs.length}` : ''}
+                    </button>
+                  )}
                   {!isAdminView && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Order Id</label>
@@ -2900,12 +2954,13 @@ export function CargoOrders() {
         <>
           {/* Invisible backdrop to close on outside click */}
           <div className="fixed inset-0 z-[998]" onClick={() => setDropdownPos(null)} />
-          <div
-            className="fixed z-[999] w-44 bg-white rounded-xl shadow-[0_4px_24px_-4px_rgba(0,0,0,0.15)] border border-[#E2E8F0] py-2"
-            style={{
-              top:  dropdownPos.top,
-              left: Math.max(4, Math.min(dropdownPos.left, window.innerWidth - 180)),
-            }}
+          {/* opens upward when there is no room below (rows near the bottom, 3rd/4th card on a phone) */}
+          <AnchoredMenu
+            key={dropdownPos.id}
+            anchorTop={dropdownPos.anchorTop ?? dropdownPos.top - 4}
+            anchorBottom={dropdownPos.top - 4}
+            left={dropdownPos.left}
+            className="z-[999] w-44 bg-white rounded-xl shadow-[0_4px_24px_-4px_rgba(0,0,0,0.15)] border border-[#E2E8F0] py-2"
             onMouseDown={(e) => e.stopPropagation()}
           >
             {(() => {
@@ -2930,7 +2985,7 @@ export function CargoOrders() {
                 </>
               );
             })()}
-          </div>
+          </AnchoredMenu>
         </>,
         document.body
       )}

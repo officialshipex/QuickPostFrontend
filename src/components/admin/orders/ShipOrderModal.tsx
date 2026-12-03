@@ -80,7 +80,12 @@ interface RateItem {
   working?: B2BWorking;
   serviceId?: string | number | null;
   modeId?: string | number | null;
+  /** Cargo: extra delivery days for an out-of-delivery-area pickup / delivery (Gati) */
+  odaExtraDays?: number;
 }
+
+const ODA_DAYS_TIP = "The pickup or delivery pincode is outside the courier's regular delivery area (ODA), so delivery takes this many extra days.";
+const odaDaysText = (n?: number) => (n && n > 0 ? `+${n} day${n > 1 ? 's' : ''} (ODA)` : '');
 
 /** GET /b2b/shipNow/:id rate → the row shape this modal renders. */
 const fromB2BRate = (r: any): RateItem => ({
@@ -101,6 +106,7 @@ const fromB2BRate = (r: any): RateItem => ({
   working: r.working || {},
   serviceId: r.serviceId ?? null,
   modeId: r.modeId ?? null,
+  odaExtraDays: Number(r.odaExtraDays) > 0 ? Number(r.odaExtraDays) : 0,
 });
 
 interface ShipOrderModalProps {
@@ -560,7 +566,12 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
 
                           {/* Dates */}
                           <p className={`${TXT.value} text-center text-[#475569]`}>{formatPickupDate(item.pickupDate)}</p>
-                          <p className={`${TXT.value} text-center text-[#475569]`}>{formatDeliveryDate(item.estimatedDeliveryDate)}</p>
+                          <div className="text-center">
+                            <p className={`${TXT.value} text-[#475569]`}>{formatDeliveryDate(item.estimatedDeliveryDate)}</p>
+                            {odaDaysText(item.odaExtraDays) && (
+                              <p className="mt-0.5 text-[10.5px] font-semibold text-amber-700" title={ODA_DAYS_TIP}>{odaDaysText(item.odaExtraDays)}</p>
+                            )}
+                          </div>
 
                           {/* Chargeable weight — same for every row it's derived from the
                               order's own package, so no per-row detail popup (see sidebar) */}
@@ -809,7 +820,7 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
                         <div className="grid grid-cols-3 mt-3 rounded-lg bg-[#F8FAFC] divide-x divide-[#EEF2F6]">
                           {[
                             { label: 'Pickup', value: formatPickupDate(item.pickupDate) },
-                            { label: 'Delivery by', value: formatDeliveryDate(item.estimatedDeliveryDate) },
+                            { label: 'Delivery by', value: [formatDeliveryDate(item.estimatedDeliveryDate), odaDaysText(item.odaExtraDays)].filter(Boolean).join(' ') },
                             { label: 'Chargeable', value: chargeableWeight },
                           ].map(c => (
                             <div key={c.label} className="px-2.5 py-2 min-w-0">

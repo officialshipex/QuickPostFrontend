@@ -193,7 +193,16 @@ const BulkUploadDetail = ({ file }: { file?: BulkOrderFilesDetail }) => {
     <>
       <SummaryBar
         items={[
-          { label: file.status, className: 'bg-green-50 text-[#00A86B] border border-green-200' },
+          {
+            label: file.status,
+            className: file.status === 'Error'
+              ? 'bg-red-50 text-red-600 border border-red-200'
+              : file.status === 'Partial'
+                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                : file.status === 'Processing'
+                  ? 'bg-white text-gray-500 border border-gray-200'
+                  : 'bg-green-50 text-[#00A86B] border border-green-200',
+          },
           { label: `${file.noOfOrders || 0} total`, className: 'bg-white text-gray-600 border border-gray-200' },
           { label: `${file.successfullyUploaded || 0} succeeded`, className: 'bg-green-50 text-green-700 border border-green-200' },
           { label: `${file.errorOrders || 0} failed`, className: file.errorOrders ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-white text-gray-500 border border-gray-200' },
@@ -201,6 +210,15 @@ const BulkUploadDetail = ({ file }: { file?: BulkOrderFilesDetail }) => {
         ]}
       />
       <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
+        {file.errorMessage && (
+          <div className="flex items-start gap-3 px-5 py-4 bg-red-50/60">
+            <XCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0 text-[12px]">
+              <div className="text-red-700 font-semibold">The upload failed</div>
+              <div className="text-[11.5px] text-red-600 mt-0.5 whitespace-pre-wrap break-words">{file.errorMessage}</div>
+            </div>
+          </div>
+        )}
         {rowResults.length > 0 ? (
           rowResults.map((r: BulkUploadRowResult, idx: number) => {
             const isSuccess = r.status === 'success';
@@ -230,6 +248,13 @@ const BulkUploadDetail = ({ file }: { file?: BulkOrderFilesDetail }) => {
               </div>
             );
           })
+        ) : file.errorMessage || file.status === 'Error' ? (
+          !file.errorMessage && (
+            <div className="p-10 text-center text-red-500 text-[12px] flex flex-col items-center gap-2">
+              <XCircle className="w-8 h-8" />
+              No orders were uploaded from this file.
+            </div>
+          )
         ) : (
           <div className="p-10 text-center text-[#00A86B] text-[12px] flex flex-col items-center gap-2">
             <CheckCircle2 className="w-8 h-8" />

@@ -13,6 +13,8 @@ import {
   Gift, Wallet, Zap, Store, ArrowRight, Bell, FileSignature, UploadCloud, BellRing,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
+import { AnnouncementBanner } from '../../components/announcements/AnnouncementBanner';
+import { fetchActiveAnnouncements } from '../../services/announcements';
 import { apiClient as accountApi } from '../../services/apiClient';
 import { isCargoAllowedPath } from '../../config/cargo';
 import { getToken } from '../../utils/session';
@@ -215,7 +217,7 @@ const CARGO_MIN_CHARGEABLE_KG = 20;
 
 export function CargoHome() {
   const navigate = useNavigate();
-  const { userName, currentUserId, loadingAdminTab, isEmployee, setShowOnboarding } = useAdminTab();
+  const { userName, loadingAdminTab, isEmployee, setShowOnboarding } = useAdminTab();
   const firstName = (userName || '').trim().split(' ')[0];
 
   // The header's navbar date filter only applies to the dashboard — hide it on Home
@@ -297,22 +299,11 @@ export function CargoHome() {
     }
   }, [isEmployee]);
 
-  // Admin announcements targeted at this seller. Raw fetch (not apiClient) so a
-  // restricted endpoint fails silently instead of raising the access-denied modal.
+  // Admin announcements for this seller and this panel (Cargo). The seller endpoint filters by audience,
+  // on/off and auto-off time on the server (the admin list it used before is admin-only now).
   const fetchAnnouncements = useCallback(async () => {
-    try {
-      // Cargo panel: Cargo announcements only
-      const res = await fetch(`${ACCOUNT_BASE}/announcement/all`, { headers: { ...authHeaders(), 'x-shipping-mode': 'cargo' } });
-      if (!res.ok) return;
-      const data = await res.json();
-      const list: any[] = data?.announcements || [];
-      const mine = list.filter(a => a.enabled && (
-        a.targetAudience === 'all' ||
-        (a.selectedUsers || []).some((u: any) => (u?._id || u) === currentUserId)
-      ));
-      setAnnouncements(mine);
-    } catch { /* announcements are optional */ }
-  }, [currentUserId]);
+    setAnnouncements(await fetchActiveAnnouncements());
+  }, []);
 
   // Recent bulk-job notifications (including dismissed ones) + pending agreement
   const fetchFeed = useCallback(async () => {
@@ -472,6 +463,9 @@ export function CargoHome() {
   return (
     <AdminLayout>
       <div className="max-w-[1400px] mx-auto text-[#0F172A] -mb-4 md:-mb-6 min-w-0 overflow-x-hidden">
+
+        {/* Admin announcements */}
+        <AnnouncementBanner className="mb-4 md:mb-5" />
 
         {/* Welcome */}
         <div className="mb-4 md:mb-5">

@@ -1,3 +1,4 @@
+import { TicketChat, fillTicketAck } from '../../components/support/TicketChat';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -7,8 +8,9 @@ import { useTableLoader } from '../../hooks/useTableLoader';
 import {
   Search, RefreshCcw, User, Package, FileText, Calendar, X,
   MessageSquare, CheckCircle2, Tag, ArrowUpDown, Send, Plus,
-  Filter, MoreHorizontal, Wrench, Headphones, StickyNote, ArrowLeftRight,
-  Briefcase, Check,
+  Filter, MoreHorizontal, Wrench, Headphones, StickyNote, ArrowLeftRight, Target, Undo2,
+  Loader2,
+  ChevronDown,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
@@ -23,9 +25,34 @@ import { StatusRibbon } from '../../components/ui/StatusRibbon';
 import { apiClient } from '../../services/apiClient';
 import {
   getAllTickets, getUserTickets, viewTicket, replyToTicket, closeTicket, createTicket,
-  transferTicket, addInternalNote, teamOf, TEAM_LABEL,
-  type Ticket, type SupportTeam
+  transferTicket, addInternalNote, handbackTicket, teamOf, salesOwnerName, TEAM_LABEL,
+  type Ticket, type SupportTeam, type TicketInternalNote
 } from '../../services/api/supportService';
+
+// A ticket a sales person raised for a seller (Sales panel → Create ticket)
+const fromSales = (t: Pick<Ticket, 'raisedBy'>) => t.raisedBy?.kind === 'sales';
+// Where a ticket can be moved from its current queue (the tech team never hands tickets to Sales directly)
+const transferTargets = (t: Ticket, techOnly: boolean): SupportTeam[] => {
+  const team = teamOf(t);
+  return (['tech', 'sales', 'support'] as SupportTeam[]).filter(to => to !== team && !(techOnly && to === 'sales'));
+};
+const TRANSFER_STYLE: Record<SupportTeam, string> = {
+  tech: 'bg-violet-600 text-white hover:bg-violet-700',
+  sales: 'bg-[#047857] text-white hover:bg-[#065F46]',
+  support: 'border border-sky-200 bg-white text-sky-700 hover:bg-sky-50',
+};
+const TEAM_BADGE: Record<SupportTeam, string> = {
+  support: 'bg-sky-50 text-sky-700',
+  tech: 'bg-violet-50 text-violet-700',
+  sales: 'bg-[#ECFDF5] text-[#047857]',
+};
+// Heading of one staff note
+const noteHeading = (n: TicketInternalNote) =>
+  n.kind === 'transfer' ? `${n.byName || 'Staff'} moved it ${n.fromTeam ? TEAM_LABEL[n.fromTeam] : ''} → ${n.toTeam ? TEAM_LABEL[n.toTeam] : ''}`
+  : n.kind === 'handback' ? `${n.byName || 'Staff'} sent it back to the sales person`
+  : n.kind === 'sales' ? `${n.byName || 'Sales person'} · sales note`
+  : n.kind === 'claim' ? `${n.byName || 'Sales person'} took it from the sales queue`
+  : `${n.byName || 'Staff'} · note`;
 
 // ─── Status helpers ───────────────────────────────────────────────────────────
 
@@ -103,6 +130,28 @@ const SUBCATEGORIES: Record<string, string[]> = {
   'Others': ['Issues with WhatsApp Communication', 'Issues with Tracking page', 'Issues with COD Remmitance terms', 'My Issue is Not Listed', 'Enable/Disable Click to Call Service'],
 };
 
+// Subcategories that need the AWB — same list as the server's (backend services/ticketRules.js AWB_REQUIRED),
+// which also checks the rest: no second open ticket of the same kind or for the same AWB, pickup / delivery only
+// once late, weight disputes / claims only in their 48-hour windows. Its message is shown as is.
+const AWB_REQUIRED: Record<string, string[]> = {
+  'Shipment Dispute': ['Issue Over Weight Discrepancy', 'Issues with Delivered Shipment', 'Status Mismatch Issues', 'Delivered Not Received', 'Wrong/Damaged/Partial/Empty Package Delivered'],
+  'Pickup & Delivery': ['Delay in Forward Delivery', 'Delay in RTO Delivery', 'Delay in Pickup', 'Shipment Showing as Lost/Damaged in Tracking', 'Shipment picked up but status is incorrect'],
+  'Shipment NDR & RTO': ['Issue Over Undelivered Shipment', 'Request to Mark Shipment as RTO'],
+  'Technical Support': ['Order/Shipment Cancellation'],
+  'Finance': ['Request to Revise shipping charges'],
+  'Claims': ['Issues with Lost/Damaged/Wrong delivery etc claim amount'],
+};
+const isAwbRequired = (category: string, subcategory: string) => (AWB_REQUIRED[category] || []).includes(subcategory);
+// When a ticket of this kind is accepted — shown under the AWB field so the seller knows before writing
+const TICKET_HINT: Record<string, string> = {
+  'Delay in Pickup': 'Can be raised once the estimated pickup date has passed and the shipment is still not picked up.',
+  'Delay in Forward Delivery': 'Can be raised once the expected delivery date (EDD) has passed.',
+  'Issue Over Weight Discrepancy': 'Within 48 hours of the discrepancy, raise the dispute from Weight Discrepancy (with photos) instead.',
+  'Delivered Not Received': 'Must be raised within 48 hours of delivery.',
+  'Wrong/Damaged/Partial/Empty Package Delivered': 'Must be raised within 48 hours of delivery.',
+  'Issues with Lost/Damaged/Wrong delivery etc claim amount': 'Claims must be raised within 48 hours of delivery / the shipment being marked lost or damaged.',
+};
+
 // ─── Create Ticket Modal ──────────────────────────────────────────────────────
 
 export interface TicketPrefill { awb?: string; orderId?: string }
@@ -111,10 +160,19 @@ interface CreateTicketModalProps {
   onClose: () => void;
   onCreated: (ticket: Ticket) => void;
   prefill?: TicketPrefill | null;
+  /** Set when opened from a category card: the category is fixed. */
+  presetCategory?: string | null;
 }
 
-function CreateTicketModal({ onClose, onCreated, prefill }: CreateTicketModalProps) {
-  const [category, setCategory]       = useState('');
+const useIsDesktopMQ = () => {
+  const [d, setD] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
+  useEffect(() => { const m = window.matchMedia('(min-width: 768px)'); const on = () => setD(m.matches); m.addEventListener('change', on); return () => m.removeEventListener('change', on); }, []);
+  return d;
+};
+
+function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: CreateTicketModalProps) {
+  const desktop = useIsDesktopMQ();
+  const [category, setCategory]       = useState(presetCategory || '');
   const [subcategory, setSubcategory] = useState('');
   const [awbNumbers, setAwbNumbers]   = useState(prefill?.awb || '');
   // Orders without an AWB are referenced by order ID (sent as part of the message).
@@ -168,11 +226,16 @@ function CreateTicketModal({ onClose, onCreated, prefill }: CreateTicketModalPro
   };
 
   const subcategoryOptions = category ? (SUBCATEGORIES[category] || []) : [];
+  const awbNeeded = isAwbRequired(category, subcategory);
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!category || !subcategory || !message) {
       setError('Category, subcategory and message are required.');
+      return;
+    }
+    if (awbNeeded && !awbNumbers.trim()) {
+      setError(`Please enter the AWB number for "${subcategory}".`);
       return;
     }
     if (!userInfo) {
@@ -197,7 +260,7 @@ ${message}` : message;
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex justify-end">
+    <div className="fixed inset-0 z-[200] flex justify-end md:items-center md:justify-center md:p-6">
       <motion.div
         className="absolute inset-0 bg-black/30 backdrop-blur-sm"
         onClick={onClose}
@@ -207,20 +270,25 @@ ${message}` : message;
         transition={{ duration: 0.25, ease: 'easeOut' }}
       />
       <motion.div
-        className="relative bg-white shadow-2xl w-full md:max-w-md h-full z-10 flex flex-col"
-        initial={{ x: '100%' }}
-        animate={{ x: 0 }}
-        exit={{ x: '100%' }}
-        transition={{ type: 'spring', stiffness: 300, damping: 32, mass: 0.9 }}
+        role="dialog" aria-modal="true" aria-label="Create support ticket"
+        className="relative bg-white shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-[720px] md:rounded-2xl md:overflow-hidden z-10 flex flex-col"
+        initial={desktop ? { opacity: 0, y: 16, scale: 0.98 } : { x: '100%' }}
+        animate={desktop ? { opacity: 1, y: 0, scale: 1 } : { x: 0 }}
+        exit={desktop ? { opacity: 0, y: 10, scale: 0.98 } : { x: '100%' }}
+        transition={desktop ? { duration: 0.22, ease: [0.22, 1, 0.36, 1] } : { type: 'spring', stiffness: 300, damping: 32, mass: 0.9 }}
       >
-        <div className="bg-white z-10 px-5 md:px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
-          <h2 className="text-[14px] md:text-base font-bold text-[#0F172A]">Create Support Ticket</h2>
+        <div className="bg-white z-10 px-5 md:px-7 py-4 md:py-5 border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
+          <div>
+            <h2 className="text-[14px] md:text-[20px] font-bold text-[#0F172A]">{presetCategory ? 'Raise a Ticket' : 'Create Support Ticket'}</h2>
+            <p className="hidden md:block text-[12.5px] text-[#64748B] mt-0.5">Share the details and our support team will get back to you.</p>
+          </div>
           <button onClick={onClose} className="w-7 h-7 rounded-full border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:bg-[#F8FAFC] hover:border-[#CBD5E1] transition-colors shrink-0"><X className="w-4 h-4" /></button>
         </div>
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
-        <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-6 space-y-5">
-          {error && <p className="text-[12px] text-red-500 font-semibold bg-red-50 rounded-xl px-3 py-2">{error}</p>}
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-7 space-y-5">
+          {error && <p className="text-[12px] text-red-500 font-semibold bg-red-50 rounded-xl px-3 py-2 whitespace-pre-line">{error}</p>}
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-4">
           {/* Category */}
           <div>
             <label className="block text-[12px] font-semibold text-[#475569] mb-1.5">Category *</label>
@@ -229,6 +297,7 @@ ${message}` : message;
               onChange={v => { setCategory(v); setSubcategory(''); }}
               options={CATEGORIES.map(c => ({ label: c, value: c }))}
               placeholder="Select category"
+              className={presetCategory ? 'opacity-70 pointer-events-none' : ''}
             />
           </div>
 
@@ -242,6 +311,7 @@ ${message}` : message;
               placeholder={category ? 'Select subcategory' : 'Select a category first'}
               className={!category ? 'opacity-50 pointer-events-none' : ''}
             />
+          </div>
           </div>
 
           {/* Order ID — shown when ticket was raised from an order without an AWB */}
@@ -260,7 +330,9 @@ ${message}` : message;
           {/* AWB */}
           <div>
             <label className="block text-[12px] font-semibold text-[#475569] mb-1.5">
-              AWB Number(s) <span className="font-normal text-slate-400">(optional, comma-separated)</span>
+              AWB Number(s) {awbNeeded
+                ? <span className="text-red-500">*</span>
+                : <span className="font-normal text-slate-400">(optional, comma-separated)</span>}
             </label>
             <input
               value={awbNumbers}
@@ -269,6 +341,9 @@ ${message}` : message;
               placeholder="AWB123, AWB456"
               className={`w-full h-10 px-3.5 rounded-xl border text-[12px] font-medium focus:outline-none focus:ring-2 focus:ring-[#00A86B]/15 focus:border-[#00A86B] transition-colors ${awbWarning ? 'border-amber-400 bg-amber-50' : 'border-[#E2E8F0]'}`}
             />
+            {TICKET_HINT[subcategory] && (
+              <p className="text-[11.5px] text-[#64748B] mt-1">{TICKET_HINT[subcategory]}</p>
+            )}
             {awbValidating && (
               <p className="text-[12px] text-[#64748B] mt-1">Validating AWB(s)…</p>
             )}
@@ -286,9 +361,9 @@ ${message}` : message;
           </div>
         </div>
 
-        <div className="bg-white border-t border-[#E2E8F0] px-5 md:px-6 py-4 flex gap-3 shrink-0">
-          <button type="button" onClick={onClose} className="flex-1 h-11 md:h-10 rounded-full border border-[#E2E8F0] text-[#475569] text-[12px] font-semibold hover:bg-[#F8FAFC] hover:border-[#CBD5E1] transition-colors">Cancel</button>
-          <button type="submit" disabled={submitting || !userInfo} className="flex-1 h-11 md:h-10 rounded-full bg-[#00A86B] text-white text-[12px] font-bold hover:bg-[#009B63] transition-colors disabled:opacity-50 disabled:pointer-events-none">
+        <div className="bg-white border-t border-[#E2E8F0] px-5 md:px-7 py-4 flex gap-3 md:justify-end shrink-0">
+          <button type="button" onClick={onClose} className="flex-1 md:flex-none md:w-[140px] h-11 md:h-10 rounded-full border border-[#E2E8F0] text-[#475569] text-[12px] font-semibold hover:bg-[#F8FAFC] hover:border-[#CBD5E1] transition-colors">Cancel</button>
+          <button type="submit" disabled={submitting || !userInfo} className="flex-1 md:flex-none md:w-[160px] h-11 md:h-10 rounded-full bg-[#00A86B] text-white text-[12px] font-bold hover:bg-[#009B63] transition-colors disabled:opacity-50 disabled:pointer-events-none">
             {submitting ? 'Creating...' : 'Create Ticket'}
           </button>
         </div>
@@ -331,12 +406,16 @@ export function AdminSupport() {
   // Team queues (staff only): the support desk / admin can show one team; the tech team only ever gets Tech tickets
   const [teamFilter, setTeamFilter] = useState<'all' | SupportTeam>('all');
   // Staff panel in the ticket drawer: move to the other team (with a note), staff-only notes
-  const [showTransfer, setShowTransfer] = useState(false);
+  // the team the open ticket is being moved to (null = not moving it)
+  const [transferTo, setTransferTo] = useState<SupportTeam | null>(null);
   const [transferNote, setTransferNote] = useState('');
-  const [transferTo, setTransferTo] = useState<SupportTeam>('tech');
   const [noteText, setNoteText] = useState('');
-  const [staffBusy, setStaffBusy] = useState<'' | 'transfer' | 'note'>('');
+  const [staffBusy, setStaffBusy] = useState<'' | 'transfer' | 'note' | 'handback'>('');
   const [staffError, setStaffError] = useState('');
+  // Send a sales-raised ticket back to the sales person
+  const [showHandback, setShowHandback] = useState(false);
+  const [handbackNote, setHandbackNote] = useState('');
+  const [handbackClose, setHandbackClose] = useState(true);
 
   const persisted = loadPersistedFilters();
 
@@ -345,6 +424,7 @@ export function AdminSupport() {
   const { isLoading: loading, setIsLoading: setLoading, startLoading } = useTableLoader(0);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   // Opened directly when arriving from the navbar's "Create a Ticket" quick action.
+  const [presetCategory, setPresetCategory] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(() => !!(location.state as { openCreateTicket?: boolean } | null)?.openCreateTicket);
   // Prefill handed over from Order Details → Get Help (AWB, else order ID).
   const [ticketPrefill, setTicketPrefill] = useState<TicketPrefill | null>(() => (location.state as { ticketPrefill?: TicketPrefill } | null)?.ticketPrefill || null);
@@ -527,7 +607,8 @@ export function AdminSupport() {
   const handleViewTicket = async (ticket: Ticket) => {
     setSelectedTicket(ticket);
     setReplyText('');
-    setShowTransfer(false); setTransferNote(''); setNoteText(''); setStaffError('');
+    setTransferTo(null); setTransferNote(''); setNoteText(''); setStaffError('');
+    setShowHandback(false); setHandbackNote('');
     if (isAdminView && (ticket.status === 'new' || ticket.status === 'active')) {
       try {
         const updated = await viewTicket(ticket._id);
@@ -564,18 +645,32 @@ export function AdminSupport() {
     setSelectedTicket(updated);
   };
 
-  // Move the open ticket to the other team's queue, with a note for that team
+  // Move the open ticket to another team's queue (Tech / Sales / back to Support), with a note for that team
   const handleTransfer = async () => {
-    if (!selectedTicket) return;
-    const to: SupportTeam = transferTo === teamOf(selectedTicket) ? (teamOf(selectedTicket) === 'support' ? 'tech' : 'support') : transferTo;
+    if (!selectedTicket || !transferTo) return;
+    const to = transferTo;
     if (transferNote.trim().length < 5) { setStaffError('Write a short note for the other team (what is the issue / what was done).'); return; }
     setStaffBusy('transfer'); setStaffError('');
     try {
       const updated = await transferTicket(selectedTicket._id, to, transferNote.trim());
-      setShowTransfer(false); setTransferNote('');
+      setTransferTo(null); setTransferNote('');
       applyStaffUpdate(updated);
     } catch (err: any) {
       setStaffError(err?.response?.data?.message || 'Could not move the ticket');
+    } finally { setStaffBusy(''); }
+  };
+
+  // Tell the sales person who raised the ticket what was done, so they call the seller again (optionally closing it)
+  const handleHandback = async () => {
+    if (!selectedTicket) return;
+    if (handbackNote.trim().length < 5) { setStaffError('Write what was done / what the sales person should tell the seller.'); return; }
+    setStaffBusy('handback'); setStaffError('');
+    try {
+      const updated = await handbackTicket(selectedTicket._id, handbackNote.trim(), handbackClose);
+      setShowHandback(false); setHandbackNote('');
+      applyStaffUpdate(updated);
+    } catch (err) {
+      setStaffError((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not send the ticket back');
     } finally { setStaffBusy(''); }
   };
 
@@ -680,9 +775,9 @@ export function AdminSupport() {
                 <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-violet-50 text-violet-700 text-[12px] font-bold"><Wrench className="w-3.5 h-3.5" />Tech queue</span>
               ) : (
                 <div className="flex items-center gap-1 bg-[#F1F5F9] rounded-full p-1">
-                  {([['all', 'All teams'], ['support', `Support · ${teamCounts.support}`], ['tech', `Technical · ${teamCounts.tech}`], ['sales', `Sales · ${teamCounts.sales}`]] as ['all' | SupportTeam, string][]).map(([k, label]) => (
+                  {([['all', 'All teams'], ['support', `Support · ${teamCounts.support}`], ['tech', `Tech · ${teamCounts.tech}`], ['sales', `Sales · ${teamCounts.sales}`]] as ['all' | SupportTeam, string][]).map(([k, label]) => (
                     <button key={k} onClick={() => { setTeamFilter(k); setCurrentPage(1); }}
-                      className={`h-7 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors ${teamFilter === k ? (k === 'tech' ? 'bg-violet-600 text-white' : k === 'sales' ? 'bg-[#00A86B] text-white' : 'bg-white text-[#0F172A] shadow-sm') : 'text-[#64748B] hover:text-[#0F172A]'}`}>
+                      className={`h-7 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors ${teamFilter === k ? (k === 'tech' ? 'bg-violet-600 text-white' : k === 'sales' ? 'bg-[#047857] text-white' : 'bg-white text-[#0F172A] shadow-sm') : 'text-[#64748B] hover:text-[#0F172A]'}`}>
                       {label}
                     </button>
                   ))}
@@ -818,6 +913,9 @@ export function AdminSupport() {
                           {isAdminView && teamOf(ticket) === 'tech' && (
                             <div className="mt-1"><span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[10px] font-bold"><Wrench className="w-3 h-3" />Tech</span></div>
                           )}
+                          {isAdminView && (salesOwnerName(ticket) || teamOf(ticket) === 'sales') && (
+                            <div className="mt-1"><span title={salesOwnerName(ticket) ? `${fromSales(ticket) ? 'Raised' : 'Taken'} by sales person ${salesOwnerName(ticket)}` : "Waiting in the sales team's queue"} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#0F6B38] text-[10px] font-bold whitespace-nowrap"><Target className="w-3 h-3" />Sales · {salesOwnerName(ticket)?.split(' ')[0] || 'queue'}</span></div>
+                          )}
                         </td>
                         <td className="p-3 align-top">
                           <span className="flex items-center gap-1 text-[12px] font-normal text-[#64748B]">
@@ -904,6 +1002,9 @@ export function AdminSupport() {
 
                     {isAdminView && teamOf(ticket) === 'tech' && (
                       <div className="mb-1"><span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[10px] font-bold"><Wrench className="w-3 h-3" />With Tech team</span></div>
+                    )}
+                    {isAdminView && (salesOwnerName(ticket) || teamOf(ticket) === 'sales') && (
+                      <div className="mb-1"><span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#0F6B38] text-[10px] font-bold"><Target className="w-3 h-3" />{salesOwnerName(ticket) ? `${fromSales(ticket) ? 'Raised' : 'Taken'} by sales · ${salesOwnerName(ticket)}` : "In the sales team's queue"}</span></div>
                     )}
                     <div className="text-[12px] font-normal text-[#94A3B8] mb-0.5">
                       Resolution Due By: {formatDate(new Date(new Date(ticket.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())}
@@ -1076,33 +1177,50 @@ export function AdminSupport() {
 
       {/* ── Ticket Detail Drawer ── */}
       {selectedTicket && (
-        <div className="fixed inset-0 z-[110] flex">
-          <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={() => setSelectedTicket(null)} />
-          <div className="absolute right-0 top-0 h-full w-full max-w-lg bg-white shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300">
+        <div className="fixed inset-0 z-[110] flex items-end md:items-center justify-center md:p-6">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={() => setSelectedTicket(null)} />
+          <motion.div role="dialog" aria-modal="true" aria-label={`Ticket ${selectedTicket.ticketNumber}`}
+            initial={{ opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="relative w-full md:max-w-[780px] h-full md:h-[88vh] bg-white md:rounded-2xl shadow-[0_30px_80px_-20px_rgba(15,23,42,0.45)] overflow-y-auto flex flex-col">
             {/* Drawer header */}
-            <div className="sticky top-0 bg-white z-10 p-6 border-b border-[#E2E8F0] flex justify-between items-start">
+            <div className="sticky top-0 bg-white z-20 px-5 md:px-7 py-4 md:py-5 border-b border-[#E2E8F0] flex justify-between items-start">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <h3 className="text-base font-bold text-[#0F172A]">#{selectedTicket.ticketNumber}</h3>
+                <div className="flex items-center gap-2.5 mb-1 flex-wrap">
+                  <h3 className="text-[17px] md:text-[20px] font-bold text-[#0F172A]">Ticket #{selectedTicket.ticketNumber}</h3>
                   <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${STATUS_BADGE[selectedTicket.status] || ''}`}>
                     {STATUS_LABEL[selectedTicket.status] || selectedTicket.status}
                   </span>
                   {isAdminView && (
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${teamOf(selectedTicket) === 'tech' ? 'bg-violet-50 text-violet-700' : teamOf(selectedTicket) === 'sales' ? 'bg-[#F0FDF4] text-[#047857]' : 'bg-sky-50 text-sky-700'}`}>
-                      {teamOf(selectedTicket) === 'tech' ? <Wrench className="w-3 h-3" /> : teamOf(selectedTicket) === 'sales' ? <Briefcase className="w-3 h-3" /> : <Headphones className="w-3 h-3" />}{TEAM_LABEL[teamOf(selectedTicket)]}
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${TEAM_BADGE[teamOf(selectedTicket)]}`}>
+                      {teamOf(selectedTicket) === 'tech' ? <Wrench className="w-3 h-3" /> : teamOf(selectedTicket) === 'sales' ? <Target className="w-3 h-3" /> : <Headphones className="w-3 h-3" />}{TEAM_LABEL[teamOf(selectedTicket)]}
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-[#64748B]">Raised by {selectedTicket.fullname} · {formatDate(selectedTicket.createdAt)}</p>
+                <p className="text-[11px] text-[#64748B]">
+                  {fromSales(selectedTicket)
+                    ? isAdminView
+                      ? <>Raised by sales person <b className="text-[#0F6B38]">{selectedTicket.raisedBy?.name}</b>{selectedTicket.raisedBy?.employeeId ? ` (${selectedTicket.raisedBy.employeeId})` : ''} for {selectedTicket.fullname}</>
+                      : <>Raised for you by {selectedTicket.raisedBy?.name || 'our sales team'} (sales team)</>
+                    : isAdminView ? <>Raised by {selectedTicket.fullname}</> : <>Raised</>} · {formatDate(selectedTicket.createdAt)}
+                </p>
               </div>
-              <button onClick={() => setSelectedTicket(null)} className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:bg-[#F8FAFC]">
-                <X className="w-4 h-4" />
+              <button onClick={() => setSelectedTicket(null)} aria-label="Close" className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors">
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="flex-1 flex flex-col px-5 md:px-7 pt-5 space-y-5">
               {/* Ticket meta */}
-              <div className="bg-[#F8FAFC] rounded-xl p-4 space-y-2 text-xs">
+              {isAdminView && (
+              <details className="group rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] open:bg-white transition-colors">
+                <summary className="list-none cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold text-[#0F172A]">Ticket &amp; seller details</span>
+                    <span className="block text-[11.5px] text-[#64748B] truncate">{selectedTicket.category} · {selectedTicket.subcategory}</span>
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-[#94A3B8] shrink-0 transition-transform group-open:rotate-180" />
+                </summary>
+              <div className="px-4 pb-4 pt-1 space-y-2 text-xs border-t border-[#EEF2F6]">
                 <div className="flex justify-between"><span className="text-[#64748B]">Category</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.category}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Subcategory</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A] text-right max-w-[60%]">{selectedTicket.subcategory}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Email</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.email}</span></div>
@@ -1112,38 +1230,21 @@ export function AdminSupport() {
                   <div className="flex justify-between"><span className="text-[#64748B]">AWB(s)</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.awbNumbers.join(', ')}</span></div>
                 )}
               </div>
+              </details>
+              )}
 
-              {/* Conversation */}
+              {/* Conversation — WhatsApp-style thread */}
               <div>
                 <h4 className="text-xs font-bold text-[#64748B] uppercase tracking-wide mb-3">Conversation</h4>
-                <div className="space-y-3">
-                  {/* Initial message (user) */}
-                  <div className="bg-blue-50 rounded-xl p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <User className="w-3 h-3 text-blue-500" />
-                      <span className="text-[10px] font-bold text-blue-600">{selectedTicket.fullname}</span>
-                      <span className="text-[9px] text-[#94A3B8]">{formatDate(selectedTicket.createdAt)}</span>
-                    </div>
-                    <p className="text-xs text-[#475569] whitespace-pre-wrap">{selectedTicket.message}</p>
-                  </div>
-
-                  {/* Reply messages */}
-                  {selectedTicket.messages.map((msg, idx) => (
-                    <div
-                      key={idx}
-                      className={`rounded-xl p-4 ${msg.sender === 'admin' ? 'bg-green-50' : 'bg-blue-50'}`}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        <User className={`w-3 h-3 ${msg.sender === 'admin' ? 'text-green-500' : 'text-blue-500'}`} />
-                        <span className={`text-[10px] font-bold ${msg.sender === 'admin' ? 'text-green-600' : 'text-blue-600'}`}>
-                          {msg.senderName}
-                        </span>
-                        <span className="text-[9px] text-[#94A3B8]">{timeAgo(msg.sentAt)}</span>
-                      </div>
-                      <p className="text-xs text-[#475569] whitespace-pre-wrap">{msg.message}</p>
-                    </div>
-                  ))}
-                </div>
+                <TicketChat
+                  viewer={isAdminView ? 'admin' : 'user'}
+                  opening={{
+                    name: selectedTicket.fullname, at: selectedTicket.createdAt, message: selectedTicket.message,
+                    category: selectedTicket.category, subcategory: selectedTicket.subcategory,
+                    reference: (selectedTicket.awbNumbers || []).join(', ') || undefined,
+                  }}
+                  ack={fillTicketAck(selectedTicket.fullname, selectedTicket.ticketNumber)}
+                  messages={selectedTicket.messages} />
               </div>
 
               {/* Staff only: team queue, move to the other team, internal notes (the seller never sees this part) */}
@@ -1151,95 +1252,83 @@ export function AdminSupport() {
                 <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-xs font-bold text-amber-800 uppercase tracking-wide flex items-center gap-1.5"><StickyNote className="w-3.5 h-3.5" />Internal · only staff see this</h4>
-                    {selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && !showTransfer && (
-                      <button onClick={() => { setShowTransfer(true); setStaffError(''); setTransferTo((['tech', 'sales', 'support'] as SupportTeam[]).find(t => t !== teamOf(selectedTicket))!); }}
-                        className="h-9 sm:h-8 px-3.5 sm:px-3 rounded-full sm:rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-[12px] sm:text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors shrink-0">
-                        <ArrowLeftRight className="w-3.5 h-3.5" />Transfer ticket
-                      </button>
-                    )}
                   </div>
+                  {/* Move it to another team's queue */}
+                  {selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && !transferTo && (
+                    <div className="flex flex-wrap gap-2">
+                      {transferTargets(selectedTicket, isTechSupport).map(to => (
+                        <button key={to} onClick={() => { setTransferTo(to); setShowHandback(false); setStaffError(''); }}
+                          className={`h-8 px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 ${TRANSFER_STYLE[to]}`}>
+                          <ArrowLeftRight className="w-3.5 h-3.5" />{to === 'support' ? 'Send back to Support' : to === 'tech' ? 'Transfer to Tech' : salesOwnerName(selectedTicket) ? `Transfer to Sales (${salesOwnerName(selectedTicket)})` : 'Transfer to Sales team'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
-                  {showTransfer && (() => {
-                    const current = teamOf(selectedTicket);
-                    const DEST: { key: SupportTeam; title: string; hint: string; icon: typeof Wrench; on: string }[] = [
-                      { key: 'support', title: 'Support', hint: 'General help desk queue', icon: Headphones, on: 'border-sky-400 bg-sky-50 text-sky-800' },
-                      { key: 'tech', title: 'Technical', hint: 'Integrations, bugs, API issues', icon: Wrench, on: 'border-violet-400 bg-violet-50 text-violet-800' },
-                      { key: 'sales', title: 'Sales', hint: 'Pricing, plans, new business', icon: Briefcase, on: 'border-[#00A86B] bg-[#F0FDF4] text-[#047857]' },
-                    ];
-                    const placeholder = transferTo === 'tech'
-                      ? 'What should Tech check? e.g. "Shopify orders not syncing since 24 Nov, API key looks fine"'
-                      : transferTo === 'sales'
-                      ? 'What does the seller need? e.g. "Asking for better rates for 2,000 shipments / month"'
-                      : 'What was done? e.g. "Fixed the webhook, please confirm with the seller and close"';
-                    const hint = transferTo === 'tech'
-                      ? 'The tech team gets an email, and the seller is told the technical team is looking into it.'
-                      : transferTo === 'sales'
-                      ? 'Every sales team member sees it in their Tickets and gets an alert.'
-                      : 'The ticket goes back to the Support queue.';
-                    const closeSheet = () => { setShowTransfer(false); setTransferNote(''); setStaffError(''); };
-                    return (
-                      <>
-                      {/* phones: dimmed backdrop behind the bottom sheet */}
-                      <div className="sm:hidden fixed inset-0 z-[390] bg-slate-900/40" onClick={closeSheet} aria-hidden />
-                      <div role="dialog" aria-label="Transfer ticket"
-                        className="fixed sm:static inset-x-0 bottom-0 z-[400] sm:z-auto max-h-[88vh] overflow-y-auto sm:overflow-visible bg-white sm:bg-transparent rounded-t-[22px] sm:rounded-none shadow-[0_-20px_50px_-20px_rgba(15,23,42,0.45)] sm:shadow-none px-4 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] sm:p-0 space-y-3 animate-[qpSheetUp_.28s_cubic-bezier(.22,1,.36,1)] sm:animate-none">
-                        <style>{'@keyframes qpSheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}'}</style>
-                        {/* phones: sheet header */}
-                        <div className="sm:hidden">
-                          <span className="block mx-auto w-10 h-1 rounded-full bg-[#E2E8F0]" />
-                          <div className="mt-3 flex items-center justify-between">
-                            <div>
-                              <div className="text-[15px] font-bold text-[#0F172A]">Transfer ticket</div>
-                              <div className="text-[12px] text-[#64748B]">#{selectedTicket.ticketNumber} · now with {TEAM_LABEL[current]}</div>
-                            </div>
-                            <button type="button" onClick={closeSheet} aria-label="Close" className="w-8 h-8 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#475569]"><X className="w-4 h-4" /></button>
-                          </div>
-                        </div>
-                        <div>
-                          <div className="mb-1.5 text-[12px] sm:text-[11px] font-semibold text-[#334155] sm:text-amber-900">Move to</div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Transfer to team">
-                            {DEST.filter(d => d.key !== current).map(d => {
-                              const on = transferTo === d.key;
-                              return (
-                                <button key={d.key} type="button" role="radio" aria-checked={on} onClick={() => setTransferTo(d.key)}
-                                  className={`flex items-center gap-3 sm:gap-2.5 text-left rounded-xl border px-3.5 sm:px-3 py-3 sm:py-2.5 min-h-[56px] sm:min-h-0 transition-all active:scale-[0.99] ${on ? d.on : 'border-[#E2E8F0] bg-white text-[#334155] hover:border-[#CBD5E1]'}`}>
-                                  <d.icon className="w-4 h-4 shrink-0" />
-                                  <span className="min-w-0">
-                                    <span className="block text-[12.5px] font-bold">{d.title}</span>
-                                    <span className="block text-[11px] opacity-75 truncate">{d.hint}</span>
-                                  </span>
-                                  {on && <Check className="w-4 h-4 ml-auto shrink-0" />}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="mb-1.5 sm:hidden text-[12px] font-semibold text-[#334155]">Note for the {TEAM_LABEL[transferTo]} team</div>
-                          <textarea value={transferNote} onChange={e => setTransferNote(e.target.value)} autoFocus placeholder={placeholder}
-                            className="w-full h-28 sm:h-24 p-3 rounded-xl border border-amber-200 bg-white text-[14px] sm:text-[13px] focus:outline-none focus:ring-2 focus:ring-amber-200 resize-none" />
-                        </div>
-                        <p className="text-[12px] sm:text-[11.5px] text-amber-800">{hint}</p>
-                        {staffError && <p className="sm:hidden text-[12px] font-medium text-red-600">{staffError}</p>}
-                        <div className="flex flex-col-reverse sm:flex-row gap-2">
-                          <button onClick={closeSheet}
-                            className="h-11 sm:h-9 px-4 rounded-full sm:rounded-lg border border-[#E2E8F0] bg-white text-[13px] sm:text-[12px] font-semibold text-[#475569]">Cancel</button>
-                          <button onClick={handleTransfer} disabled={staffBusy === 'transfer'}
-                            className="h-11 sm:h-9 px-4 rounded-full sm:rounded-lg bg-[#0F172A] text-white text-[13px] sm:text-[12px] font-bold disabled:opacity-50 inline-flex items-center justify-center gap-1.5">
-                            <ArrowLeftRight className="w-3.5 h-3.5" />{staffBusy === 'transfer' ? 'Moving…' : `Transfer to ${TEAM_LABEL[transferTo]}`}
-                          </button>
-                        </div>
+                  {transferTo && (
+                    <div className="space-y-2">
+                      <textarea value={transferNote} onChange={e => setTransferNote(e.target.value)} autoFocus maxLength={2000}
+                        placeholder={transferTo === 'support' ? 'What was done? e.g. "Fixed the webhook, please confirm with the seller and close"'
+                          : transferTo === 'tech' ? 'What should Tech check? e.g. "Shopify orders not syncing since 24 Nov, API key looks fine"'
+                          : 'What should the sales person do? e.g. "Seller wants lower rates for Zone E — please call and discuss"'}
+                        className="w-full h-20 p-3 rounded-xl border border-amber-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-200 resize-none" />
+                      <p className="text-[11px] text-amber-800">{transferTo === 'support' ? 'The ticket goes back to the Support queue.'
+                        : transferTo === 'tech' ? 'The tech team gets an email, and the seller is told the technical team is looking into it.'
+                        : salesOwnerName(selectedTicket) ? `It goes back to ${salesOwnerName(selectedTicket)}, who is notified. The seller is told the sales team will call them.`
+                        : 'Every active sales person is notified (bell + sound). The first one to open it takes it — then only they see it. The seller is told the sales team will call them.'}</p>
+                      <div className="flex gap-2">
+                        <button onClick={handleTransfer} disabled={staffBusy === 'transfer'}
+                          className="h-8 px-3 rounded-lg bg-[#0F172A] text-white text-[11px] font-bold disabled:opacity-50">{staffBusy === 'transfer' ? 'Moving…' : `Send to ${TEAM_LABEL[transferTo]}`}</button>
+                        <button onClick={() => { setTransferTo(null); setTransferNote(''); setStaffError(''); }} className="h-8 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[11px] font-semibold text-[#475569]">Cancel</button>
                       </div>
-                      </>
-                    );
-                  })()}
+                    </div>
+                  )}
+
+                  {/* Waiting in the sales team's queue */}
+                  {teamOf(selectedTicket) === 'sales' && !salesOwnerName(selectedTicket) && selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && (
+                    <p className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-[11.5px] text-[#065F46]">Waiting in the sales team's queue — the first sales person to open it takes it.</p>
+                  )}
+
+                  {/* A sales person has it (raised it, or took it from the queue): send it back to them so they call the seller */}
+                  {salesOwnerName(selectedTicket) && (
+                    <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11.5px] text-[#065F46]">{fromSales(selectedTicket) ? <>Raised by <b>{selectedTicket.raisedBy?.name}</b> (sales) on a call.</> : <>Taken by <b>{selectedTicket.salesAssignee?.name}</b> (sales) from the sales team's queue.</>} They are notified of replies, notes and closing.</p>
+                        {!showHandback && (
+                          <button onClick={() => { setShowHandback(true); setTransferTo(null); setStaffError(''); setHandbackClose(selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved'); }}
+                            className="h-8 px-3 rounded-lg bg-[#047857] text-white text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 hover:bg-[#065F46]">
+                            <Undo2 className="w-3.5 h-3.5" />Send back to sales person
+                          </button>
+                        )}
+                      </div>
+                      {showHandback && (
+                        <div className="space-y-2">
+                          <textarea value={handbackNote} onChange={e => setHandbackNote(e.target.value)} autoFocus maxLength={2000}
+                            placeholder='What was done / what to tell the seller, e.g. "COD of 12 Nov was released today, UTR 1234 — please confirm with the seller"'
+                            className="w-full h-20 p-3 rounded-xl border border-[#A7F3D0] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#A7F3D0] resize-none" />
+                          {selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && (
+                            <label className="flex items-center gap-2 text-[11.5px] text-[#065F46] cursor-pointer">
+                              <input type="checkbox" checked={handbackClose} onChange={e => setHandbackClose(e.target.checked)} className="h-3.5 w-3.5 accent-[#047857]" />
+                              Also close the ticket (the issue is solved)
+                            </label>
+                          )}
+                          <p className="text-[11px] text-[#065F46]">{salesOwnerName(selectedTicket) || 'The sales person'} gets a notification to call the seller. The seller doesn't see this note.</p>
+                          <div className="flex gap-2">
+                            <button onClick={handleHandback} disabled={staffBusy === 'handback'}
+                              className="h-8 px-3 rounded-lg bg-[#0F172A] text-white text-[11px] font-bold disabled:opacity-50">{staffBusy === 'handback' ? 'Sending…' : 'Send to sales person'}</button>
+                            <button onClick={() => { setShowHandback(false); setHandbackNote(''); setStaffError(''); }} className="h-8 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[11px] font-semibold text-[#475569]">Cancel</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {(selectedTicket.internalNotes || []).length > 0 && (
                     <ul className="space-y-2">
                       {(selectedTicket.internalNotes || []).map((n, i) => (
-                        <li key={i} className="rounded-lg bg-white border border-amber-100 p-3">
+                        <li key={i} className={`rounded-lg bg-white border p-3 ${n.kind === 'handback' ? 'border-[#A7F3D0]' : n.kind === 'sales' ? 'border-sky-200' : 'border-amber-100'}`}>
                           <div className="flex items-center gap-2 mb-1 text-[10px]">
-                            <span className="font-bold text-amber-800">{n.kind === 'transfer' ? `${n.byName || 'Staff'} moved it ${n.fromTeam ? TEAM_LABEL[n.fromTeam] : ''} → ${n.toTeam ? TEAM_LABEL[n.toTeam] : ''}` : `${n.byName || 'Staff'} · note`}</span>
+                            <span className={`font-bold ${n.kind === 'handback' ? 'text-[#047857]' : n.kind === 'sales' ? 'text-sky-700' : 'text-amber-800'}`}>{noteHeading(n)}</span>
                             <span className="text-[#94A3B8]">{formatDate(n.at)}</span>
                           </div>
                           <p className="text-xs text-[#475569] whitespace-pre-wrap">{n.note}</p>
@@ -1261,22 +1350,31 @@ export function AdminSupport() {
 
               {/* Reply box — hidden if closed */}
               {selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && (
-                <div>
-                  <textarea
-                    value={replyText}
-                    onChange={e => setReplyText(e.target.value)}
-                    className="w-full h-24 p-3 rounded-xl border border-[#E2E8F0] text-xs focus:outline-none focus:ring-2 focus:ring-[#00A86B]/20 focus:border-[#00A86B] resize-none"
-                    placeholder="Type your reply..."
-                  />
-                  <div className="flex gap-2 mt-2">
+                <div className="sticky bottom-0 z-20 mt-auto -mx-5 md:-mx-7 px-5 md:px-7 py-3 bg-white border-t border-[#E2E8F0]">
+                  <div className="flex items-center gap-3">
+                  <div className="flex-1 flex items-end rounded-xl bg-[#EEF0F2] pl-4 pr-2 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#00A86B]/25 transition-all">
+                    <textarea
+                      value={replyText}
+                      onChange={e => setReplyText(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (replyText.trim() && !replying) handleReply(); } }}
+                      rows={1}
+                      className="flex-1 min-h-[40px] max-h-40 py-2.5 text-[13.5px] leading-5 bg-transparent focus:outline-none resize-none [field-sizing:content]"
+                      placeholder="Reply"
+                      aria-label="Reply"
+                    />
+                  </div>
+                    <span aria-hidden className="w-px h-10 bg-[#E2E8F0]" />
                     <button
                       onClick={handleReply}
                       disabled={replying || !replyText.trim()}
-                      className="h-9 px-4 rounded-lg bg-[#00A86B] text-white text-xs font-semibold hover:bg-[#009B63] disabled:opacity-50 flex items-center gap-1.5"
+                      aria-label="Send reply"
+                      className="w-11 h-11 shrink-0 rounded-full bg-[#00A86B] text-white flex items-center justify-center hover:bg-[#009B63] disabled:bg-[#E2E8F0] disabled:text-white transition-colors"
                     >
-                      <Send className="w-3 h-3" />
-                      {replying ? 'Sending…' : 'Send Reply'}
+                      {replying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 -ml-0.5" />}
                     </button>
+                  </div>
+                  <p className="mt-1 pl-2 text-[11px] text-[#94A3B8]">Enter to send · Shift + Enter for a new line</p>
+                  <div className="flex gap-2 mt-2">
                     {isAdminView && (
                       <button
                         onClick={handleClose}
@@ -1296,7 +1394,7 @@ export function AdminSupport() {
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         </div>
       )}
 
@@ -1322,9 +1420,10 @@ export function AdminSupport() {
       <AnimatePresence>
         {showCreateModal && (
           <CreateTicketModal
-            onClose={() => { setShowCreateModal(false); setTicketPrefill(null); }}
+            onClose={() => { setShowCreateModal(false); setTicketPrefill(null); setPresetCategory(null); }}
             onCreated={ticket => setTickets(prev => [ticket, ...prev])}
             prefill={ticketPrefill}
+            presetCategory={presetCategory}
           />
         )}
       </AnimatePresence>
