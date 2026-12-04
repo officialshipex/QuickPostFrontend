@@ -54,10 +54,10 @@ export function FestiveOfferBar({ hidden, onClose }: { hidden: boolean; onClose:
             December offer
           </span>
           <p className="min-w-0 whitespace-nowrap text-[14.5px] text-white/90">
-            Ship <b className="font-semibold text-white">{t1.orders.toLocaleString('en-IN')}</b> orders, get <b className="font-extrabold text-[#FCD34D]">{inr(t1.cashback)}</b> cashback
+            Ship <b className="font-semibold text-white">{t1.orders.toLocaleString('en-IN')}</b> orders, get up to <b className="font-extrabold text-[#FCD34D]">{inr(t1.cashback)}</b> cashback
             <span className="mx-3 text-white/25">|</span>
-            Ship <b className="font-semibold text-white">{t2.orders.toLocaleString('en-IN')}</b> orders, get <b className="font-extrabold text-[#FCD34D]">{inr(t2.cashback)}</b> cashback
-            <span className="ml-3 text-[12px] text-white/55">Valid {OFFER.periodLabel} · T&amp;C apply</span>
+            Ship <b className="font-semibold text-white">{t2.orders.toLocaleString('en-IN')}</b> orders, get up to <b className="font-extrabold text-[#FCD34D]">{inr(t2.cashback)}</b> cashback
+            <span className="hidden xl:inline ml-3 text-[12px] text-white/55">Valid {OFFER.periodLabel} · T&amp;C apply</span>
           </p>
           <Link to="/#signup"
             className="shrink-0 h-8 px-4 rounded-full bg-white text-[#063D29] text-[12.5px] font-bold inline-flex items-center gap-1 hover:bg-[#F0FDF4] transition-colors">
@@ -69,16 +69,15 @@ export function FestiveOfferBar({ hidden, onClose }: { hidden: boolean; onClose:
         <motion.div className="relative md:hidden h-full flex items-center gap-2.5 pl-4 pr-9"
           initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#86EFAC]">December offer · {OFFER.periodLabel}</p>
-            <p className="mt-1 text-[13.5px] text-white truncate">
-              Get <b className="font-extrabold text-[#FCD34D]">{inr(t1.cashback)}</b> on {t1.orders.toLocaleString('en-IN')} orders
-              <span className="mx-1.5 text-white/30">·</span>
-              <b className="font-extrabold text-[#FCD34D]">{inr(t2.cashback)}</b> on {t2.orders.toLocaleString('en-IN')}
-            </p>
-            <p className="mt-0.5 text-[9.5px] text-white/50 tracking-wide">Cashback on orders shipped · T&amp;C apply</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#86EFAC] truncate">December cashback · {OFFER.periodLabel}<span className="font-medium normal-case tracking-normal text-white/50"> · T&amp;C</span></p>
+            {[t1, t2].map(t => (
+              <p key={t.orders} className="mt-1 text-[13.5px] leading-[1.2] text-white/90 truncate">
+                Up to <b className="font-extrabold text-[#FCD34D]">{inr(t.cashback)}</b> on <b className="font-semibold text-white">{t.orders.toLocaleString('en-IN')}</b> orders
+              </p>
+            ))}
           </div>
           <Link to="/#signup"
-            className="shrink-0 h-9 px-3.5 rounded-full bg-white text-[#063D29] text-[12.5px] font-bold inline-flex items-center gap-1 active:scale-[0.97] transition-transform">
+            className="shrink-0 h-8 px-3 rounded-full bg-white text-[#063D29] text-[12px] font-bold inline-flex items-center gap-1 active:scale-[0.97] transition-transform">
             Ship now <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </motion.div>
