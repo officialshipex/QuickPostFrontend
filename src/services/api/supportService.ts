@@ -59,6 +59,13 @@ export const getAllTickets = async (): Promise<Ticket[]> => {
   return Array.isArray(data) ? data : [];
 };
 
+/** Tickets in one team's queue (Sales panel). The server may already filter by `team`; we filter again to be safe. */
+export const getTeamTickets = async (team: SupportTeam): Promise<Ticket[]> => {
+  const { data } = await apiClient.get(`/support?team=${team}`);
+  const list: Ticket[] = Array.isArray(data) ? data : [];
+  return list.filter(t => teamOf(t) === team);
+};
+
 export const getUserTickets = async (): Promise<Ticket[]> => {
   const { data } = await apiClient.get('/support/user');
   return Array.isArray(data) ? data : [];

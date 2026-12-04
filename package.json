@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:rate-comparison": "rolldown tests/rateComparison/engine.test.ts --file node_modules/.cache/rc.test.mjs --platform node --format esm --log-level warn && node node_modules/.cache/rc.test.mjs"
+    "test:rate-comparison": "rolldown tests/rateComparison/engine.test.ts --file node_modules/.cache/rc.test.mjs --platform node --format esm --log-level warn && node node_modules/.cache/rc.test.mjs",
+    "test:ndr-reasons": "rolldown tests/ndrReasons/ndrReasons.test.ts --file node_modules/.cache/ndr.test.mjs --platform node --format esm --log-level warn && node node_modules/.cache/ndr.test.mjs",
+    "test:ndr-outcome": "rolldown tests/ndrOutcome/ndrOutcome.test.ts --file node_modules/.cache/ndro.test.mjs --platform node --format esm --log-level warn && node node_modules/.cache/ndro.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",

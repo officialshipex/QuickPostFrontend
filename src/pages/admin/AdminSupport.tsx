@@ -1,3 +1,5 @@
+import { TicketNotice, classifyTicketError } from '../../components/support/TicketNotice';
+import { TicketChat } from '../../components/support/TicketChat';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -8,6 +10,8 @@ import {
   Search, RefreshCcw, User, Package, FileText, Calendar, X,
   MessageSquare, CheckCircle2, Tag, ArrowUpDown, Send, Plus,
   Filter, MoreHorizontal, Wrench, Headphones, StickyNote, ArrowLeftRight, Target, Undo2,
+  Loader2,
+  ChevronDown,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
@@ -157,10 +161,19 @@ interface CreateTicketModalProps {
   onClose: () => void;
   onCreated: (ticket: Ticket) => void;
   prefill?: TicketPrefill | null;
+  /** Set when opened from a category card: the category is fixed. */
+  presetCategory?: string | null;
 }
 
-function CreateTicketModal({ onClose, onCreated, prefill }: CreateTicketModalProps) {
-  const [category, setCategory]       = useState('');
+const useIsDesktopMQ = () => {
+  const [d, setD] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
+  useEffect(() => { const m = window.matchMedia('(min-width: 768px)'); const on = () => setD(m.matches); m.addEventListener('change', on); return () => m.removeEventListener('change', on); }, []);
+  return d;
+};
+
+function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: CreateTicketModalProps) {
+  const desktop = useIsDesktopMQ();
+  const [category, setCategory]       = useState(presetCategory || '');
   const [subcategory, setSubcategory] = useState('');
   const [awbNumbers, setAwbNumbers]   = useState(prefill?.awb || '');
   // Orders without an AWB are referenced by order ID (sent as part of the message).
@@ -248,7 +261,7 @@ ${message}` : message;
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex justify-end">
+    <div className="fixed inset-0 z-[200] flex justify-end md:items-center md:justify-center md:p-6">
       <motion.div
         className="absolute inset-0 bg-black/30 backdrop-blur-sm"
         onClick={onClose}
@@ -258,20 +271,28 @@ ${message}` : message;
         transition={{ duration: 0.25, ease: 'easeOut' }}
       />
       <motion.div
-        className="relative bg-white shadow-2xl w-full md:max-w-md h-full z-10 flex flex-col"
-        initial={{ x: '100%' }}
-        animate={{ x: 0 }}
-        exit={{ x: '100%' }}
-        transition={{ type: 'spring', stiffness: 300, damping: 32, mass: 0.9 }}
+        role="dialog" aria-modal="true" aria-label="Create support ticket"
+        className="relative bg-white shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-[720px] md:rounded-2xl md:overflow-hidden z-10 flex flex-col"
+        initial={desktop ? { opacity: 0, y: 16, scale: 0.98 } : { x: '100%' }}
+        animate={desktop ? { opacity: 1, y: 0, scale: 1 } : { x: 0 }}
+        exit={desktop ? { opacity: 0, y: 10, scale: 0.98 } : { x: '100%' }}
+        transition={desktop ? { duration: 0.22, ease: [0.22, 1, 0.36, 1] } : { type: 'spring', stiffness: 300, damping: 32, mass: 0.9 }}
       >
-        <div className="bg-white z-10 px-5 md:px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
-          <h2 className="text-[14px] md:text-base font-bold text-[#0F172A]">Create Support Ticket</h2>
+        <div className="bg-white z-10 px-5 md:px-7 py-4 md:py-5 border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
+          <div>
+            <h2 className="text-[14px] md:text-[20px] font-bold text-[#0F172A]">{presetCategory ? 'Raise a Ticket' : 'Create Support Ticket'}</h2>
+            <p className="hidden md:block text-[12.5px] text-[#64748B] mt-0.5">Share the details and our support team will get back to you.</p>
+          </div>
           <button onClick={onClose} className="w-7 h-7 rounded-full border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:bg-[#F8FAFC] hover:border-[#CBD5E1] transition-colors shrink-0"><X className="w-4 h-4" /></button>
         </div>
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
-        <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-6 space-y-5">
-          {error && <p className="text-[12px] text-red-500 font-semibold bg-red-50 rounded-xl px-3 py-2 whitespace-pre-line">{error}</p>}
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-7 space-y-5">
+          {/* Server refusals: pickup / delivery not delayed yet get their own card; anything else the plain notice */}
+          {error && <TicketNotice kind={classifyTicketError(error)} message={error}
+            awb={classifyTicketError(error) !== 'error' ? awbNumbers.split(',').map(a => a.trim()).filter(Boolean).join(', ') || undefined : undefined}
+            onClose={() => setError('')} />}
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-4">
           {/* Category */}
           <div>
             <label className="block text-[12px] font-semibold text-[#475569] mb-1.5">Category *</label>
@@ -280,6 +301,7 @@ ${message}` : message;
               onChange={v => { setCategory(v); setSubcategory(''); }}
               options={CATEGORIES.map(c => ({ label: c, value: c }))}
               placeholder="Select category"
+              className={presetCategory ? 'opacity-70 pointer-events-none' : ''}
             />
           </div>
 
@@ -293,6 +315,7 @@ ${message}` : message;
               placeholder={category ? 'Select subcategory' : 'Select a category first'}
               className={!category ? 'opacity-50 pointer-events-none' : ''}
             />
+          </div>
           </div>
 
           {/* Order ID — shown when ticket was raised from an order without an AWB */}
@@ -342,9 +365,9 @@ ${message}` : message;
           </div>
         </div>
 
-        <div className="bg-white border-t border-[#E2E8F0] px-5 md:px-6 py-4 flex gap-3 shrink-0">
-          <button type="button" onClick={onClose} className="flex-1 h-11 md:h-10 rounded-full border border-[#E2E8F0] text-[#475569] text-[12px] font-semibold hover:bg-[#F8FAFC] hover:border-[#CBD5E1] transition-colors">Cancel</button>
-          <button type="submit" disabled={submitting || !userInfo} className="flex-1 h-11 md:h-10 rounded-full bg-[#00A86B] text-white text-[12px] font-bold hover:bg-[#009B63] transition-colors disabled:opacity-50 disabled:pointer-events-none">
+        <div className="bg-white border-t border-[#E2E8F0] px-5 md:px-7 py-4 flex gap-3 md:justify-end shrink-0">
+          <button type="button" onClick={onClose} className="flex-1 md:flex-none md:w-[140px] h-11 md:h-10 rounded-full border border-[#E2E8F0] text-[#475569] text-[12px] font-semibold hover:bg-[#F8FAFC] hover:border-[#CBD5E1] transition-colors">Cancel</button>
+          <button type="submit" disabled={submitting || !userInfo} className="flex-1 md:flex-none md:w-[160px] h-11 md:h-10 rounded-full bg-[#00A86B] text-white text-[12px] font-bold hover:bg-[#009B63] transition-colors disabled:opacity-50 disabled:pointer-events-none">
             {submitting ? 'Creating...' : 'Create Ticket'}
           </button>
         </div>
@@ -405,6 +428,7 @@ export function AdminSupport() {
   const { isLoading: loading, setIsLoading: setLoading, startLoading } = useTableLoader(0);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   // Opened directly when arriving from the navbar's "Create a Ticket" quick action.
+  const [presetCategory, setPresetCategory] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(() => !!(location.state as { openCreateTicket?: boolean } | null)?.openCreateTicket);
   // Prefill handed over from Order Details → Get Help (AWB, else order ID).
   const [ticketPrefill, setTicketPrefill] = useState<TicketPrefill | null>(() => (location.state as { ticketPrefill?: TicketPrefill } | null)?.ticketPrefill || null);
@@ -1157,14 +1181,16 @@ export function AdminSupport() {
 
       {/* ── Ticket Detail Drawer ── */}
       {selectedTicket && (
-        <div className="fixed inset-0 z-[110] flex">
-          <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={() => setSelectedTicket(null)} />
-          <div className="absolute right-0 top-0 h-full w-full max-w-lg bg-white shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300">
+        <div className="fixed inset-0 z-[110] flex items-end md:items-center justify-center md:p-6">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={() => setSelectedTicket(null)} />
+          <motion.div role="dialog" aria-modal="true" aria-label={`Ticket ${selectedTicket.ticketNumber}`}
+            initial={{ opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="relative w-full md:max-w-[780px] h-full md:h-[88vh] bg-white md:rounded-2xl shadow-[0_30px_80px_-20px_rgba(15,23,42,0.45)] overflow-y-auto flex flex-col">
             {/* Drawer header */}
-            <div className="sticky top-0 bg-white z-10 p-6 border-b border-[#E2E8F0] flex justify-between items-start">
+            <div className="sticky top-0 bg-white z-20 px-5 md:px-7 py-4 md:py-5 border-b border-[#E2E8F0] flex justify-between items-start">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <h3 className="text-base font-bold text-[#0F172A]">#{selectedTicket.ticketNumber}</h3>
+                <div className="flex items-center gap-2.5 mb-1 flex-wrap">
+                  <h3 className="text-[17px] md:text-[20px] font-bold text-[#0F172A]">Ticket #{selectedTicket.ticketNumber}</h3>
                   <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${STATUS_BADGE[selectedTicket.status] || ''}`}>
                     {STATUS_LABEL[selectedTicket.status] || selectedTicket.status}
                   </span>
@@ -1179,17 +1205,26 @@ export function AdminSupport() {
                     ? isAdminView
                       ? <>Raised by sales person <b className="text-[#0F6B38]">{selectedTicket.raisedBy?.name}</b>{selectedTicket.raisedBy?.employeeId ? ` (${selectedTicket.raisedBy.employeeId})` : ''} for {selectedTicket.fullname}</>
                       : <>Raised for you by {selectedTicket.raisedBy?.name || 'our sales team'} (sales team)</>
-                    : <>Raised by {selectedTicket.fullname}</>} · {formatDate(selectedTicket.createdAt)}
+                    : isAdminView ? <>Raised by {selectedTicket.fullname}</> : <>Raised</>} · {formatDate(selectedTicket.createdAt)}
                 </p>
               </div>
-              <button onClick={() => setSelectedTicket(null)} className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:bg-[#F8FAFC]">
-                <X className="w-4 h-4" />
+              <button onClick={() => setSelectedTicket(null)} aria-label="Close" className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors">
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="flex-1 flex flex-col px-5 md:px-7 pt-5 space-y-5">
               {/* Ticket meta */}
-              <div className="bg-[#F8FAFC] rounded-xl p-4 space-y-2 text-xs">
+              {isAdminView && (
+              <details className="group rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] open:bg-white transition-colors">
+                <summary className="list-none cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold text-[#0F172A]">Ticket &amp; seller details</span>
+                    <span className="block text-[11.5px] text-[#64748B] truncate">{selectedTicket.category} · {selectedTicket.subcategory}</span>
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-[#94A3B8] shrink-0 transition-transform group-open:rotate-180" />
+                </summary>
+              <div className="px-4 pb-4 pt-1 space-y-2 text-xs border-t border-[#EEF2F6]">
                 <div className="flex justify-between"><span className="text-[#64748B]">Category</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.category}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Subcategory</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A] text-right max-w-[60%]">{selectedTicket.subcategory}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Email</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.email}</span></div>
@@ -1199,38 +1234,20 @@ export function AdminSupport() {
                   <div className="flex justify-between"><span className="text-[#64748B]">AWB(s)</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.awbNumbers.join(', ')}</span></div>
                 )}
               </div>
+              </details>
+              )}
 
-              {/* Conversation */}
+              {/* Conversation — WhatsApp-style thread */}
               <div>
                 <h4 className="text-xs font-bold text-[#64748B] uppercase tracking-wide mb-3">Conversation</h4>
-                <div className="space-y-3">
-                  {/* Initial message (user) */}
-                  <div className="bg-blue-50 rounded-xl p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <User className="w-3 h-3 text-blue-500" />
-                      <span className="text-[10px] font-bold text-blue-600">{selectedTicket.fullname}</span>
-                      <span className="text-[9px] text-[#94A3B8]">{formatDate(selectedTicket.createdAt)}</span>
-                    </div>
-                    <p className="text-xs text-[#475569] whitespace-pre-wrap">{selectedTicket.message}</p>
-                  </div>
-
-                  {/* Reply messages */}
-                  {selectedTicket.messages.map((msg, idx) => (
-                    <div
-                      key={idx}
-                      className={`rounded-xl p-4 ${msg.sender === 'admin' ? 'bg-green-50' : 'bg-blue-50'}`}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        <User className={`w-3 h-3 ${msg.sender === 'admin' ? 'text-green-500' : 'text-blue-500'}`} />
-                        <span className={`text-[10px] font-bold ${msg.sender === 'admin' ? 'text-green-600' : 'text-blue-600'}`}>
-                          {msg.senderName}
-                        </span>
-                        <span className="text-[9px] text-[#94A3B8]">{timeAgo(msg.sentAt)}</span>
-                      </div>
-                      <p className="text-xs text-[#475569] whitespace-pre-wrap">{msg.message}</p>
-                    </div>
-                  ))}
-                </div>
+                <TicketChat
+                  viewer={isAdminView ? 'admin' : 'user'}
+                  opening={{
+                    name: selectedTicket.fullname, at: selectedTicket.createdAt, message: selectedTicket.message,
+                    category: selectedTicket.category, subcategory: selectedTicket.subcategory,
+                    reference: (selectedTicket.awbNumbers || []).join(', ') || undefined,
+                  }}
+                  messages={selectedTicket.messages} />
               </div>
 
               {/* Staff only: team queue, move to the other team, internal notes (the seller never sees this part) */}
@@ -1336,22 +1353,31 @@ export function AdminSupport() {
 
               {/* Reply box — hidden if closed */}
               {selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && (
-                <div>
-                  <textarea
-                    value={replyText}
-                    onChange={e => setReplyText(e.target.value)}
-                    className="w-full h-24 p-3 rounded-xl border border-[#E2E8F0] text-xs focus:outline-none focus:ring-2 focus:ring-[#00A86B]/20 focus:border-[#00A86B] resize-none"
-                    placeholder="Type your reply..."
-                  />
-                  <div className="flex gap-2 mt-2">
+                <div className="sticky bottom-0 z-20 mt-auto -mx-5 md:-mx-7 px-5 md:px-7 py-3 bg-white border-t border-[#E2E8F0]">
+                  <div className="flex items-center gap-3">
+                  <div className="flex-1 flex items-end rounded-xl bg-[#EEF0F2] pl-4 pr-2 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#00A86B]/25 transition-all">
+                    <textarea
+                      value={replyText}
+                      onChange={e => setReplyText(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (replyText.trim() && !replying) handleReply(); } }}
+                      rows={1}
+                      className="flex-1 min-h-[40px] max-h-40 py-2.5 text-[13.5px] leading-5 bg-transparent focus:outline-none resize-none [field-sizing:content]"
+                      placeholder="Reply"
+                      aria-label="Reply"
+                    />
+                  </div>
+                    <span aria-hidden className="w-px h-10 bg-[#E2E8F0]" />
                     <button
                       onClick={handleReply}
                       disabled={replying || !replyText.trim()}
-                      className="h-9 px-4 rounded-lg bg-[#00A86B] text-white text-xs font-semibold hover:bg-[#009B63] disabled:opacity-50 flex items-center gap-1.5"
+                      aria-label="Send reply"
+                      className="w-11 h-11 shrink-0 rounded-full bg-[#00A86B] text-white flex items-center justify-center hover:bg-[#009B63] disabled:bg-[#E2E8F0] disabled:text-white transition-colors"
                     >
-                      <Send className="w-3 h-3" />
-                      {replying ? 'Sending…' : 'Send Reply'}
+                      {replying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 -ml-0.5" />}
                     </button>
+                  </div>
+                  <p className="mt-1 pl-2 text-[11px] text-[#94A3B8]">Enter to send · Shift + Enter for a new line</p>
+                  <div className="flex gap-2 mt-2">
                     {isAdminView && (
                       <button
                         onClick={handleClose}
@@ -1371,7 +1397,7 @@ export function AdminSupport() {
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         </div>
       )}
 
@@ -1397,9 +1423,10 @@ export function AdminSupport() {
       <AnimatePresence>
         {showCreateModal && (
           <CreateTicketModal
-            onClose={() => { setShowCreateModal(false); setTicketPrefill(null); }}
+            onClose={() => { setShowCreateModal(false); setTicketPrefill(null); setPresetCategory(null); }}
             onCreated={ticket => setTickets(prev => [ticket, ...prev])}
             prefill={ticketPrefill}
+            presetCategory={presetCategory}
           />
         )}
       </AnimatePresence>

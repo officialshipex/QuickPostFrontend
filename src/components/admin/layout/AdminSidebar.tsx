@@ -42,6 +42,7 @@ import {
   ScrollText,
   Contact,
   History,
+  LifeBuoy,
 } from 'lucide-react';
 
 const LOGO_URL = '/logo-white.png';

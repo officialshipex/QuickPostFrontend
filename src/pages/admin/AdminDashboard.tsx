@@ -18,12 +18,22 @@ import { ShipmentsTab } from '../../components/admin/dashboard/ShipmentsTab';
 import { SummaryTab } from '../../components/admin/dashboard/SummaryTab';
 import { DashboardSkeleton, DashboardPageSkeleton } from '../../components/admin/dashboard/DashboardSkeleton';
 import { useSkeletonReveal } from '../../hooks/useSkeletonReveal';
+import { useNdrInsights } from '../../hooks/useNdrInsights';
+import { useNdrOutcome } from '../../hooks/useNdrOutcome';
+import { NdrOutcomeCharts } from '../../components/admin/dashboard/ndr/NdrOutcomeCharts';
+import { NdrInsights } from '../../components/admin/dashboard/ndr/NdrInsights';
+import { ShipmentOverviewTitle } from '../../components/admin/dashboard/ShipmentOverviewTitle';
+import { DashboardToolbar } from '../../components/admin/dashboard/DashboardToolbar';
+import { AdvancedDashboard } from '../../components/admin/dashboard/AdvancedDashboard';
+import { clearOverviewCache } from '../../hooks/useOverviewRange';
 import { CardLinksContext, useCardLinks } from '../../components/admin/dashboard/cardLinks';
 import {
   RefreshCcw, Package, IndianRupee, Users, CreditCard, Search, X,
   ShoppingCart, Clock, AlertTriangle, CheckCircle2, RotateCcw,
   ShieldAlert, Truck, FileText, ArrowRight, Percent,
   LayoutDashboard, ShoppingBag, PackageCheck, ClipboardList,
+  Scale, Wallet, Landmark,
+  PackageX,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -89,6 +99,7 @@ const DASH_TABS = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
   { key: 'orders', label: 'Orders', icon: ShoppingBag },
   { key: 'shipments', label: 'Shipments', icon: PackageCheck },
+  { key: 'ndr', label: 'NDR', icon: AlertTriangle },
   { key: 'summary', label: 'Summary', icon: ClipboardList },
 ] as const;
 type DashTab = typeof DASH_TABS[number]['key'];
@@ -118,6 +129,23 @@ function DashboardTabs({ value, onChange, right }: { value: DashTab; onChange: (
     {right && <div className="shrink-0 pl-1">{right}</div>}
     </div>
   );
+}
+
+/** Action Needed: compact card — tinted icon tile, then label, count and a one-word status, all in one group. */
+function ActionCard({ title, value, icon: Icon, iconColor = 'text-[#00A86B]', iconBg = 'bg-[#F0FDF4]', to: toProp }: any) {
+  const to = useCardLinks() ? toProp : undefined;
+  const inner = (
+    <div className={`h-full min-h-[76px] bg-white rounded-xl border border-[#EEF2F6] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] flex items-center gap-3.5 transition-all duration-200 hover:-translate-y-px hover:shadow-[0_8px_22px_-12px_rgba(15,23,42,0.25)] ${to ? 'group cursor-pointer hover:border-[#00A86B]/50' : ''}`}>
+      <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+        {Icon && <Icon className={`w-5 h-5 ${iconColor}`} strokeWidth={2} />}
+      </span>
+      <div className="min-w-0">
+        <div className={`text-[12.5px] font-medium text-[#64748B] leading-tight truncate ${to ? 'group-hover:text-[#00A86B]' : ''}`}>{title}</div>
+        <div className="mt-1 text-[22px] font-bold text-[#0F172A] tabular-nums leading-none">{value}</div>
+      </div>
+    </div>
+  );
+  return to ? <Link to={to} className="block h-full">{inner}</Link> : inner;
 }
 
 function MiniStatCard({ title, value, icon: Icon, to: toProp, className = '' }: any) {
@@ -205,6 +233,14 @@ export function AdminDashboard() {
   const isAdminView = isAdmin && adminTab;
   const [dashTab, setDashTab] = useState<DashTab>('overview');
   const location = useLocation();
+  // NDR tab: selected reason lives in the URL (?ndrReason=CODE) so it survives refresh and can be shared.
+  const [ndrReason, setNdrReasonState] = useState<string | null>(() => new URLSearchParams(window.location.search).get('ndrReason'));
+  const setNdrReason = (code: string | null) => {
+    setNdrReasonState(code);
+    const u = new URL(window.location.href);
+    if (code) u.searchParams.set('ndrReason', code); else u.searchParams.delete('ndrReason');
+    window.history.replaceState(window.history.state, '', u.toString());
+  };
   const navigate = useNavigate();
   const isUserRoute = location.pathname === '/user/dashboard';
   const navBase = isUserRoute ? '/user' : '/admin';
@@ -230,6 +266,13 @@ export function AdminDashboard() {
   };
 
   const { isLoading: loading, setIsLoading: setLoading } = useTableLoader(0);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  // Advanced (month-scoped) dashboard: the standard dashboard always opens first; Advanced only when switched to.
+  const [advanced, setAdvanced] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const toggleAdvanced = () => setAdvanced(v => !v);
+  // Standard ⇄ Advanced: hold a skeleton of the target view for 2 s, then fade it in.
+  const { showSkeleton: switching } = useSkeletonReveal(advanced ? 'advanced' : 'standard', false, 2000, 2000);
   // Shimmer templates on first load and on every tab switch (1–1.8 s) — see hooks/useSkeletonReveal.
   const { showSkeleton } = useSkeletonReveal(dashTab, loading || loadingAdminTab);
   const [overview,    setOverview]    = useState<any>(null);
@@ -255,6 +298,8 @@ export function AdminDashboard() {
   // Stable ISO strings as primitive deps so useCallback only recreates when dates actually change
   const startISO = filters.dateRange.start.toISOString();
   const endISO   = filters.dateRange.end.toISOString();
+  const ndrOutcome = useNdrOutcome({ start: filters.dateRange.start, end: filters.dateRange.end, userId: isAdminView ? userMongoId : '' }, dashTab === 'ndr');
+  const ndrInsights = useNdrInsights({ start: filters.dateRange.start, end: filters.dateRange.end, userId: isAdminView ? userMongoId : '' }, dashTab === 'ndr');
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -312,6 +357,7 @@ export function AdminDashboard() {
     }
 
     setLoading(false);
+    setUpdatedAt(new Date());
   }, [startISO, endISO, isAdminView, userMongoId]);
 
   // Re-fetch when admin tab changes, date range changes, or the selected seller changes
@@ -480,30 +526,76 @@ export function AdminDashboard() {
       <div className="max-w-[1400px] mx-auto text-[#0F172A] pb-10 min-w-0 overflow-x-hidden">
 
         {/* Admin announcements (seller's own dashboard) */}
-        <AnnouncementBanner enabled={!isAdminView} className="mb-3 lg:mb-4" />
+        <AnnouncementBanner enabled={!isAdminView} className="mt-3 lg:mt-4" />
 
-        {/* Seller, below lg: the navbar has no date filter there — the active range + its picker */}
-        {!isAdminView && (
-          <div className="lg:hidden flex items-center justify-between gap-3 mb-1">
-            <p className="min-w-0 text-[11.5px] font-medium text-[#64748B] truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
-            <div className="flex items-center h-8 rounded-full border border-[#E2E8F0] bg-white shrink-0 pr-1">
-              <MobileDateFilter bare />
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 py-4 md:py-5 lg:border-y lg:border-[#E2E8F0]">
+          <div className="flex items-center justify-between gap-3 lg:contents">
+            {/* Mobile — short title with the active range */}
+            <div className="lg:hidden min-w-0">
+              <p className="text-[15px] font-bold text-[#0F172A] leading-5">My Dashboard</p>
+              <p className="text-[11px] font-medium text-[#94A3B8] leading-4 truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
+            </div>
+            {/* Page title — desktop only (the date range lives in the toolbar below) */}
+            <div className="hidden lg:flex flex-1 min-w-0">
+              {isUserRoute
+                ? <ShipmentOverviewTitle updatedAt={updatedAt} pulses={[
+                    { label: 'Pickups pending', value: Number(ship.readyToShip) || 0, color: '#F59E0B' },
+                    { label: 'Out for delivery', value: Number(ship.outForDelivery) || 0, color: '#2F80ED' },
+                    { label: 'NDR action', value: Number(ndr.actionRequired) || 0, color: '#E8365D' },
+                  ]} />
+                : <h1 className="text-[25.0186px] leading-[1.15] font-bold tracking-[-0.03em] text-[#0F172A] truncate">{userMongoId ? `${userQuery.split(' (')[0]}'s Dashboard` : 'Platform Dashboard'}</h1>}
             </div>
           </div>
-        )}
+        </div>
 
-        {/* Admin, below lg: user search + refresh on their own row (on lg they sit at the right of the tabs) */}
-        {isAdminView && <div className="lg:hidden mb-3">{adminSearchBar}</div>}
+        {/* Filter bar: range pills + exact range, admin user search, Advanced switch, refresh */}
+        <DashboardToolbar onRefresh={() => { clearOverviewCache(); setRefreshKey(k => k + 1); fetchAll(); }} refreshing={loading}
+          advanced={advanced} onToggleAdvanced={toggleAdvanced}
+          right={isAdminView ? (
+            <div className="relative flex-1 min-w-0 lg:flex-none lg:w-[280px]">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8] pointer-events-none" />
+              <input type="text" placeholder="Search user..." value={userQuery} onChange={(e) => onUserQueryChange(e.target.value)}
+                className="w-full h-10 pl-10 pr-8 rounded-full border border-[#E2E8F0] bg-white text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-2 focus:ring-[#00A86B]/10 transition-all" />
+              {userMongoId && (
+                <button onClick={clearUserFilter} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-red-500"><X className="w-3.5 h-3.5" /></button>
+              )}
+              {userSuggestions.length > 0 && !userMongoId && (
+                <>
+                  <div className="fixed inset-0 z-40 bg-slate-900/10" onClick={() => setUserSuggestions([])} />
+                  <div className="absolute left-0 top-full mt-1.5 bg-white border border-[#EEF2F6] rounded-2xl shadow-xl z-50 w-full max-h-60 overflow-y-auto py-1.5">
+                    {userSuggestions.map((u) => (
+                      <button key={u._id} type="button" onClick={() => selectUserSuggestion(u)}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-[#F0FDF4] flex items-start gap-2 transition-colors">
+                        <div className="w-6 h-6 rounded-full bg-[#F0FDF4] text-[#00A86B] flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">{(u.fullname || u.email || '?').charAt(0).toUpperCase()}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A] truncate">{u.fullname || '—'}</div>
+                          <div className="text-[10px] text-[#94A3B8] truncate">{u.email}</div>
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">{u.userId}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : undefined} />
 
-        <DashboardTabs value={dashTab} onChange={setDashTab} right={isAdminView ? (
-          <div className="hidden lg:block">{adminSearchBar}</div>
-        ) : (
-          <button type="button" onClick={fetchAll} title="Refresh data" aria-label="Refresh dashboard"
-            className="inline-flex items-center justify-center gap-1.5 h-8 w-8 md:w-auto md:px-3.5 rounded-full border border-[#E2E8F0] bg-white text-[12.5px] font-medium text-[#475569] hover:text-[#0F172A] hover:border-[#CBD5E1] hover:shadow-sm active:scale-[0.98] transition-all">
-            <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden md:inline">Refresh</span>
-          </button>
-        )} />
+        <AnimatePresence mode="wait" initial={false}>
+          {switching ? (
+            <motion.div key={`switch-${advanced ? 'adv' : dashTab}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+              <DashboardSkeleton tab={advanced ? 'advanced' : dashTab} isAdminView={!!isAdminView} />
+            </motion.div>
+          ) : advanced ? (
+            <motion.div key="advanced" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+              <AdvancedDashboard userId={isAdminView ? userMongoId : ''} refreshKey={refreshKey} fmt={fmt} fmtN={fmtN} />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+        <motion.div className={advanced || switching ? 'hidden' : ''}
+          initial={false} animate={advanced || switching ? { opacity: 0, y: 8 } : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+        <DashboardTabs value={dashTab} onChange={setDashTab} />
 
         {/* Cross-fade: content stays mounted (no remount jank, no height jump) under a skeleton overlay that fades out. */}
         <div className="relative">
@@ -538,12 +630,42 @@ export function AdminDashboard() {
           </>
         )}
 
+        {dashTab === 'ndr' && (() => {
+          const k = { totalNdr: Number(ndr.totalNdr) || 0, actionRequired: Number(ndr.actionRequired) || 0, actionRequested: Number(ndr.actionRequested) || 0, ndrDelivered: Number(ndr.ndrDelivered) || 0, rto: Number(ship.rto) || 0 };
+          return (
+            <section className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-1">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[17px] font-bold text-[#0F172A]">NDR Details</h2>
+                  </div>
+                  <p className="text-[12.5px] text-[#64748B]">Non-delivery reports for shipments in the selected range</p>
+                </div>
+                <span className="text-[12px] text-[#94A3B8]">{filters.dateRange.label}</span>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                <MiniStatCard title="Total NDR"        value={fmtN(k.totalNdr)}        icon={AlertTriangle} to={`${navBase}/ndr/undelivered${rangeQ}`} />
+                <MiniStatCard title="Action Required"  value={fmtN(k.actionRequired)}  icon={FileText}      to={`${navBase}/ndr/action-required${rangeQ}`} />
+                <MiniStatCard title="Action Requested" value={fmtN(k.actionRequested)} icon={Package}       to={`${navBase}/ndr/action-requested${rangeQ}`} />
+                <MiniStatCard title="Delivered"        value={fmtN(k.ndrDelivered)}    icon={CheckCircle2}  to={`${navBase}/ndr/delivered${rangeQ}`} />
+                <MiniStatCard title="RTO Delivered"    value={fmtN(k.rto)}             icon={RotateCcw}     to={`${navBase}/orders/rto-delivered${rangeQ}`} />
+              </div>
+              <NdrOutcomeCharts data={ndrOutcome.data} loading={ndrOutcome.loading} error={ndrOutcome.error} onRetry={ndrOutcome.retry} isSample={ndrOutcome.isSample}
+                onPickOutcome={(branch, outcome) => navigate(`${navBase}/ndr/action-required${rangeQ}${branch ? `${rangeQ ? '&' : '?'}action=${branch}${outcome ? `&outcome=${outcome}` : ''}` : ''}`)}
+                onPickMode={mode => navigate(`${navBase}/ndr/action-required${rangeQ}${rangeQ ? '&' : '?'}payment=${mode}`)} />
+              <NdrInsights data={ndrInsights.data} loading={ndrInsights.loading} error={ndrInsights.error}
+                onRetry={ndrInsights.retry} isSample={ndrInsights.isSample}
+                onReasonClick={(code, payment) => navigate(`${navBase}/ndr/action-required${rangeQ}${rangeQ ? '&' : '?'}reason=${code}${payment !== 'all' ? `&payment=${payment}` : ''}`)} />
+            </section>
+          );
+        })()}
+
         {dashTab === 'summary' && (
           <SummaryTab isAdminView={!!isAdminView} topSellers={topSellers} topSellersErr={topSellersErr} couriers={couriers}
             fmt={fmt} fmtN={fmtN} courierIcon={courierIcon} initials={initials} />
         )}
 
-        {dashTab !== 'overview' && dashTab !== 'shipments' && dashTab !== 'summary' && (
+        {dashTab !== 'overview' && dashTab !== 'shipments' && dashTab !== 'summary' && dashTab !== 'ndr' && (
           <div className="rounded-xl border border-dashed border-[#EEF2F6] bg-white py-16 text-center">
             <p className="text-[14px] font-semibold text-[#0F172A]">{DASH_TABS.find(t => t.key === dashTab)?.label} insights are coming soon</p>
             <p className="mt-1 text-[12.5px] text-[#64748B]">For now, everything is available under Overview.</p>
@@ -625,37 +747,43 @@ export function AdminDashboard() {
 
         {/* ── Row 2: Action Needed ───────────────────────────────────── */}
         <SectionHeading title="Action Needed" />
-        <div className={`grid gap-3 ${isAdminView ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-6' : 'grid-cols-2 md:grid-cols-4'}`}>
-          <MiniStatCard title="Pickup Delays"
+        <div className={`grid gap-3 grid-cols-2 sm:grid-cols-3 ${isAdminView ? 'lg:grid-cols-4 2xl:grid-cols-7' : 'lg:grid-cols-5'}`}>
+          <ActionCard title="Pickup Delays"
             value={fmtN(overview?.delayStats?.pickupDelays || 0)}
             icon={Clock} iconColor="text-amber-500" iconBg="bg-amber-50"
             to={`${navBase}/orders/ready-to-ship${rangeQ}`}
           />
-          <MiniStatCard title="Delayed Deliveries"
+          <ActionCard title="Delayed Deliveries"
             value={fmtN(overview?.delayStats?.delayedDeliveries || 0)}
             icon={AlertTriangle} iconColor="text-rose-500" iconBg="bg-rose-50"
             to={`${navBase}/orders/in-transit${rangeQ}`}
           />
-          <MiniStatCard title="Weight Disputes"
+          <ActionCard title="Weight Disputes"
             value={fmtN(weightData?.counts?.New || 0)}
             icon={ShieldAlert} iconColor="text-purple-500" iconBg="bg-purple-50"
             to={`${navBase}/weight-discrepancy/pending${allTimeQ}`}
           />
           {isAdminView && (
-            <MiniStatCard title="Pending KYC/Docs"
+            <ActionCard title="Pending KYC/Docs"
               value={fmtN(actionCards?.pendingKYC)}
               icon={FileText} iconColor="text-blue-500" iconBg="bg-blue-50"
               to="/admin/users?kycStatus=pending"
             />
           )}
           {isAdminView && (
-            <MiniStatCard title="Negative Balance Sellers"
+            <ActionCard title="Negative Balance Sellers"
               value={fmtN(actionCards?.lowBalanceSellers)}
               icon={CreditCard} iconColor="text-red-500" iconBg="bg-red-50"
               to="/admin/users?balanceType=negative"
             />
           )}
-          <MiniStatCard title="Pending NDR"
+          {/* TODO(backend): count of shipments with no tracking movement beyond the courier's threshold — not wired yet */}
+          <ActionCard title="Stuck Shipments"
+            value={fmtN(overview?.delayStats?.stuckShipments || 0)}
+            icon={PackageX} iconColor="text-orange-500" iconBg="bg-orange-50"
+            to={`${navBase}/orders/in-transit${rangeQ}`}
+          />
+          <ActionCard title="Pending NDR"
             value={fmtN(ndr?.actionRequired || 0)}
             icon={RotateCcw} iconColor="text-indigo-500" iconBg="bg-indigo-50"
             to={`${navBase}/ndr/action-required${rangeQ}`}
@@ -668,7 +796,7 @@ export function AdminDashboard() {
           zones={(cardData?.ordersByZone || []).map((z: any) => ({ zone: z.zone, label: zoneLabel(z.zone), count: z.count, percentage: z.percentage }))}
           navBase={navBase} rangeQ={rangeQ} fmt={fmt} isAdminView={!!isAdminView}
           paymentMode={graphs?.paymentMode || []}
-          codSlot={(
+          codSlot={isAdminView ? (
           <div>
                 <SectionHeading title="COD Status" rightText="Current balances (not date filtered)" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -681,21 +809,13 @@ export function AdminDashboard() {
         </div>
 
           </div>
-          )}
+          ) : undefined}
         />
 
-        {/* ── Row 4: NDR Details ────────────────────────────────────── */}
-        <SectionHeading title="NDR Details" />
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-          <MiniStatCard title="Total NDR"        value={fmtN(ndr.totalNdr)}        icon={AlertTriangle} iconColor="text-blue-400"    iconBg="bg-blue-50"    to={`${navBase}/ndr/undelivered${rangeQ}`} />
-          <MiniStatCard title="Action Required"  value={fmtN(ndr.actionRequired)}  icon={FileText}      iconColor="text-purple-500"  iconBg="bg-purple-50"  to={`${navBase}/ndr/action-required${rangeQ}`} />
-          <MiniStatCard title="Action Requested" value={fmtN(ndr.actionRequested)} icon={Package}       iconColor="text-amber-500"   iconBg="bg-amber-50"   to={`${navBase}/ndr/action-requested${rangeQ}`} />
-          <MiniStatCard title="Delivered"        value={fmtN(ndr.ndrDelivered)}    icon={CheckCircle2}  iconColor="text-emerald-500" iconBg="bg-emerald-50" to={`${navBase}/ndr/delivered${rangeQ}`} />
-          {/* Shipments booked in the range that are back with the seller — same filter as the RTO Delivered list it opens */}
-          <MiniStatCard title="RTO Delivered"    value={fmtN(ship.rto)}            icon={RotateCcw}     iconColor="text-indigo-500"  iconBg="bg-indigo-50"  to={`${navBase}/orders/rto-delivered${rangeQ}`} />
-        </div>
+        {/* NDR Details → NDR tab */}
 
-        {/* ── Row 5: Weight Discrepancy ─────────────────────────────── */}
+        {/* ── Row 5: Weight Discrepancy (admin) — sellers get the Weight & Remittance block below ── */}
+        {isAdminView && <>
         <SectionHeading title="Weight Discrepancy Details" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <MiniStatCard title="Total Discrepancy"    value={fmtN(weightData.total)}                          icon={AlertTriangle} iconColor="text-teal-500"  iconBg="bg-teal-50"   to={`${navBase}/weight-discrepancy/all${allTimeQ}`} />
@@ -703,6 +823,59 @@ export function AdminDashboard() {
           <MiniStatCard title="Accepted Discrepancy" value={fmtN(weightData.counts?.Accepted || 0)}          icon={Package}       iconColor="text-blue-500"  iconBg="bg-blue-50"   to={`${navBase}/weight-discrepancy/complete${allTimeQ}`} />
           <MiniStatCard title="Discrepancy Raised"   value={fmtN(weightData.counts?.DiscrepancyRaised || 0)} icon={AlertTriangle} iconColor="text-rose-500"  iconBg="bg-rose-50"   to={`${navBase}/weight-discrepancy/dispute${allTimeQ}`} />
         </div>
+        </>}
+
+        {/* ── Seller: Weight & Remittance (bottom of Overview) ─────── */}
+        {!isAdminView && (() => {
+          const wTotal = Number(weightData.total) || 0;
+          const wOpen = (Number(weightData.counts?.New) || 0) + (Number(weightData.counts?.DiscrepancyRaised) || 0);
+          const wClosed = Math.max(wTotal - wOpen, 0);
+          const panel = 'rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm';
+          // Colours are Tailwind classes (not inline styles) so the build-time dark theme maps them too.
+          const TONES = {
+            slate:  { box: 'bg-[#F8FAFC] border-[#E2E8F0]', value: 'text-[#0F172A]', icon: 'text-[#64748B]' },
+            amber:  { box: 'bg-[#FFF7ED] border-[#FED7AA]', value: 'text-[#C2410C]', icon: 'text-[#EA580C]' },
+            green:  { box: 'bg-[#F0FDF4] border-[#BBF7D0]', value: 'text-[#047857]', icon: 'text-[#00A86B]' },
+            blue:   { box: 'bg-[#EFF6FF] border-[#BFDBFE]', value: 'text-[#1D4ED8]', icon: 'text-[#2563EB]' },
+            violet: { box: 'bg-[#F5F3FF] border-[#DDD6FE]', value: 'text-[#5B21B6]', icon: 'text-[#7C3AED]' },
+          } as const;
+          const Stat = ({ value, label, icon: Icon, tone }: { value: string; label: string; icon: any; tone: keyof typeof TONES }) => {
+            const t = TONES[tone];
+            return (
+              <div className={`min-w-0 rounded-xl border px-4 py-3.5 flex items-start justify-between gap-3 ${t.box}`}>
+                <div className="min-w-0">
+                  <div className={`text-[22px] font-bold tabular-nums leading-tight ${t.value}`}>{value}</div>
+                  <div className="mt-1 text-[13px] text-[#475569] truncate">{label}</div>
+                </div>
+                <Icon className={`w-7 h-7 md:w-8 md:h-8 shrink-0 ${t.icon}`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
+              </div>
+            );
+          };
+          return (
+            <section className="mt-6">
+              <h3 className="mb-3 text-[15px] font-semibold text-[#0F172A]">Weight &amp; Remittance</h3>
+              <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-4">
+                <div className={panel}>
+                  <h4 className="text-[14px] font-semibold text-[#0F172A]">Weight Discrepancies</h4>
+                  <p className="text-[12px] text-[#94A3B8]">Billed weight vs. declared weight disputes</p>
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Stat value={fmtN(wTotal)} label="Total Discrepancies" icon={Scale} tone="slate" />
+                    <Stat value={fmtN(wOpen)} label="Open Discrepancies" icon={AlertTriangle} tone="amber" />
+                    <Stat value={fmtN(wClosed)} label="Closed Discrepancies" icon={CheckCircle2} tone="green" />
+                  </div>
+                </div>
+                <div className={panel}>
+                  <h4 className="text-[14px] font-semibold text-[#0F172A]">COD Remittance</h4>
+                  <p className="text-[12px] text-[#94A3B8]">Cash-on-delivery payout schedule</p>
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Stat value={fmt(overview?.codPending)} label="Upcoming Remittance Amount" icon={Wallet} tone="blue" />
+                    <Stat value={fmt(overview?.lastCODRemitted)} label="Last Remitted" icon={Landmark} tone="violet" />
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Row 7 (Couriers Split / Payment Mode / Pickup & Delivery Performance) → moved: courier split + pickup & delivery to Shipments tab, payment mode into OverviewInsights */}
 
@@ -713,6 +886,7 @@ export function AdminDashboard() {
         </div>
         </motion.div>
         </div>
+        </motion.div>
       </div>
       </CardLinksContext.Provider>
 
