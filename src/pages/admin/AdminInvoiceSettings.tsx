@@ -76,14 +76,6 @@ function Check3({ label, checked, onChange, locked }: { label: string; checked: 
   );
 }
 
-function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick}
-      className={`relative w-10 h-[22px] rounded-full transition-colors shrink-0 ${on ? 'bg-[#00A86B]' : 'bg-[#CBD5E1]'}`}>
-      <span className={`absolute top-[3px] w-4 h-4 rounded-full bg-white shadow transition-all ${on ? 'left-[21px]' : 'left-[3px]'}`} />
-    </button>
-  );
-}
 
 const inputCls = `w-full h-10 px-3 rounded-lg border border-[#E2E8F0] bg-white ${TXT.value} text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#00A86B]/20 focus:border-[#00A86B]`;
 const readOnlyCls = `w-full h-10 px-3 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] ${TXT.value} text-[#475569] flex items-center truncate`;
@@ -272,10 +264,6 @@ export function AdminInvoiceSettings() {
               {form.format === 'A4' ? 'Classic A4' : 'Thermal 4" × 6"'}
             </span>
           </div>
-          <label className="flex items-center gap-2.5 cursor-pointer">
-            <Toggle on={form.usePlatformBranding} onClick={() => set('usePlatformBranding', !form.usePlatformBranding)} label={`Use ${brandName} Branding`} />
-            <span className={`${TXT.label} text-[#0F172A]`}>Use {brandName} Branding</span>
-          </label>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_600px] gap-4 items-start">
@@ -315,18 +303,15 @@ export function AdminInvoiceSettings() {
               </div>
               <p className={`${TXT.meta} text-[#94A3B8] mt-2`}>From your company profile. Change them in Settings → Company Profile.</p>
               <div className="mt-4">
-                {form.usePlatformBranding ? (
-                  <p className={`${TXT.value} text-[#475569] flex items-start gap-1.5`}>
-                    <Info className="w-3.5 h-3.5 mt-0.5 text-[#00A86B] shrink-0" />
-                    The {brandName} logo is printed at the top. Turn off “Use {brandName} Branding” to print your own logo.
-                  </p>
-                ) : (
-                  <>
-                    <p className={`${TXT.value} text-[#334155] mb-2`}>Your Logo <span className="text-[#94A3B8]">(Optional — your brand name is printed when there is no logo)</span></p>
-                    <ImageUpload kind="logo" url={form.logoUrl} onChange={url => set('logoUrl', url)} onError={text => setMessage({ kind: 'error', text })} />
-                    <p className={`${TXT.meta} text-[#94A3B8] mt-1.5`}>PNG, JPG or WEBP, less than 3 MB.</p>
-                  </>
-                )}
+                <p className={`${TXT.value} text-[#334155] mb-2`}>Your Logo <span className="text-[#94A3B8]">(Optional — your brand name is printed at the top when there is no logo)</span></p>
+                <ImageUpload kind="logo" url={form.logoUrl} onChange={url => set('logoUrl', url)} onError={text => setMessage({ kind: 'error', text })} />
+                <p className={`${TXT.meta} text-[#94A3B8] mt-1.5`}>
+                  PNG, JPG or WEBP, less than 3 MB. Best: a wide (landscape) logo, at least 400 px wide, PNG with a transparent background. Empty borders are trimmed automatically.
+                </p>
+                <p className={`${TXT.meta} text-[#64748B] mt-3 flex items-start gap-1.5`}>
+                  <Info className="w-3.5 h-3.5 mt-px text-[#00A86B] shrink-0" />
+                  Only your logo or brand name is printed at the top. A small “Powered by {brandName}” line appears at the bottom of the invoice.
+                </p>
               </div>
             </Section>
 

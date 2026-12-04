@@ -14,7 +14,7 @@ import { FieldLabel } from './kyc/kycUi';
 import { cardShadow, GSTIN_RE, inputCls } from './kyc/kycStyles';
 import { AADHAAR_RULE, ACCOUNT_RULE, BlockedReason, checkField, FieldHint, firstProblem, GSTIN_RULE, IFSC_RULE, MOBILE_RULE, PAN_RULE, PINCODE_RULE } from './kyc/fieldCheck';
 import {
-  buildManualKycFormData, createManualKycData, isAadhaarComplete, isBankComplete, isPanComplete, kycSubmitError, manualDraftSection, restoreManualDraft,
+  aadhaarProblem, bankProblem, buildManualKycFormData, createManualKycData, isAadhaarComplete, isBankComplete, isPanComplete, kycSubmitError, manualDraftSection, panProblem, restoreManualDraft,
   type ManualKycData, type ManualStep,
 } from './kyc/manualKycData';
 import { loadDraft, SELLER_DRAFT_URL, useDraftAutosave } from './kyc/kycDraft';
@@ -1964,10 +1964,25 @@ export function AdminKYC({ embedded = false }: { embedded?: boolean } = {}) {
 
   const handleManualSubmit = async () => {
     if (isManualSubmitting) return;
-    if (!businessType || !isPanComplete(manualData.pan) || !isAadhaarComplete(manualData.aadhaar) || !isBankComplete(manualData.bank)) {
-      showToast('error', 'Please complete every step and upload all documents before submitting.');
+    // Say exactly what is missing and open that step (the old "complete every step" message named nothing).
+    const isCompany = businessType === 'COMPANY';
+    const details = detailsProblem()
+      || (isCompany && !GSTIN_RE.test(gstin) ? 'Enter a valid GSTIN' : null)
+      || (isCompany && !manualData.gstCertificate ? 'Upload the GST certificate' : null);
+    const missing: [ManualStep, string, string | null][] = [
+      ['details', 'Business details', details],
+      ['pan', 'PAN', panProblem(manualData.pan, isCompany)],
+      ['aadhaar', 'Aadhaar', aadhaarProblem(manualData.aadhaar)],
+      ['bank', 'Bank account', bankProblem(manualData.bank)],
+    ];
+    const first = missing.find(([, , problem]) => problem);
+    if (first || !isPanComplete(manualData.pan) || !isAadhaarComplete(manualData.aadhaar) || !isBankComplete(manualData.bank)) {
+      const [step, label, problem] = first || ['review', 'KYC', 'Some details are incomplete'];
+      showToast('error', `${label}: ${problem}.`);
+      if (step !== 'review') goToManualStep(step);
       return;
     }
+    if (!businessType) return; // covered by detailsProblem(); narrows the type for the payload
     setIsManualSubmitting(true);
     try {
       if (KYC_USE_MOCK_API) {

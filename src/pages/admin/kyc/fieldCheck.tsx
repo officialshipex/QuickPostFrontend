@@ -34,7 +34,11 @@ export const IFSC_RULE: FieldRule = {
 export const PAN_RULE: FieldRule = {
   label: 'PAN', unit: 'characters', length: 10, example: 'ABCDE1234F',
   slots: [
-    ...times(5, L('The first 5 characters of a PAN are letters')),
+    ...times(3, L('The first 5 characters of a PAN are letters')),
+    // the 4th letter is the holder type (P person, C company, F firm, H HUF, E LLP, T trust …); same list as the
+    // backend (kyc/manualKyc.controller.js), which refuses any other letter
+    { re: /[ABCEFGHJLPT]/, msg: 'The 4th character of a PAN is the holder type: P for a person, C for a company, F for a firm, H for an HUF, E for an LLP, T for a trust (also A, B, G, J, L). Please check your PAN card.' },
+    L('The first 5 characters of a PAN are letters'),
     ...times(4, D('Characters 6 to 9 of a PAN are digits')),
     L('The last character of a PAN is a letter'),
   ],
