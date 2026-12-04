@@ -70,24 +70,25 @@ const initials = (name: string) =>
 const DASH_ICON = 'w-7 h-7 md:w-8 md:h-8 text-[#00A86B]';
 
 /* ─── sub-components ──────────────────────────────────────────────── */
-function StatCardWithTrend({ title, value, trend, isUp, icon: Icon }: any) {
+function StatCardWithTrend({ title, value, trend, isUp, icon: Icon, className = 'flex' }: any) {
   // isUp true/false → coloured growth chip; undefined → neutral period label.
   const neutral = isUp === undefined;
   return (
-    <div className="group min-w-0 bg-white rounded-xl border border-[#EEF2F6] p-3.5 md:p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] hover:shadow-md hover:border-[#CBD5E1] transition-all flex flex-col">
+    <div className={`group min-w-0 bg-white rounded-xl border border-[#EEF2F6] p-3.5 md:p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] hover:shadow-md hover:border-[#CBD5E1] transition-all flex-col ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[12px] md:text-[13px] font-medium text-[#64748B] truncate">{title}</div>
+        <div className="text-[12px] md:text-[13px] font-medium text-[#64748B] leading-tight break-words md:truncate">{title}</div>
         {Icon && (
           <Icon className={`${DASH_ICON} shrink-0`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
         )}
       </div>
-      <div className="mt-2 text-[18px] md:text-[22px] font-bold text-[#0F172A] tabular-nums leading-tight truncate">{value}</div>
+      <div className="mt-2 text-[clamp(15px,4.4vw,18px)] md:text-[22px] font-bold text-[#0F172A] tabular-nums leading-tight break-words md:truncate">{value}</div>
       <div className="mt-1.5 min-w-0">
         {neutral ? (
           <span className="text-[11px] text-[#94A3B8] truncate">{trend}</span>
         ) : (
           <span className={`inline-flex items-center gap-0.5 h-5 px-1.5 rounded-md text-[11px] font-semibold tabular-nums ${isUp ? 'bg-[#F0FDF4] text-[#047857]' : 'bg-red-50 text-red-600'}`}>
-            {isUp ? '↑' : '↓'} {trend}
+            {isUp ? '↑' : '↓'} {String(trend).replace(/ vs previous period$/, '')}
+            {/ vs previous period$/.test(String(trend)) && <span className="hidden md:inline font-medium">&nbsp;vs previous period</span>}
           </span>
         )}
       </div>
@@ -132,20 +133,21 @@ function DashboardTabs({ value, onChange, right }: { value: DashTab; onChange: (
 }
 
 /** Action Needed: compact card — tinted icon tile, then label, count and a one-word status, all in one group. */
-function ActionCard({ title, value, icon: Icon, iconColor = 'text-[#00A86B]', iconBg = 'bg-[#F0FDF4]', to: toProp }: any) {
+function ActionCard({ title, value, icon: Icon, iconColor = 'text-[#00A86B]', iconBg = 'bg-[#F0FDF4]', to: toProp, className = '' }: any) {
   const to = useCardLinks() ? toProp : undefined;
   const inner = (
-    <div className={`h-full min-h-[76px] bg-white rounded-xl border border-[#EEF2F6] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] flex items-center gap-3.5 transition-all duration-200 hover:-translate-y-px hover:shadow-[0_8px_22px_-12px_rgba(15,23,42,0.25)] ${to ? 'group cursor-pointer hover:border-[#00A86B]/50' : ''}`}>
-      <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
-        {Icon && <Icon className={`w-5 h-5 ${iconColor}`} strokeWidth={2} />}
+    <div className={`h-full min-h-[76px] bg-white rounded-xl border border-[#EEF2F6] px-3 py-3 md:px-4 md:py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] flex items-center gap-2.5 md:gap-3.5 transition-all duration-200 hover:-translate-y-px hover:shadow-[0_8px_22px_-12px_rgba(15,23,42,0.25)] ${to ? 'group cursor-pointer hover:border-[#00A86B]/50' : ''}`}>
+      <span className={`w-9 h-9 md:w-11 md:h-11 rounded-lg md:rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+        {Icon && <Icon className={`w-[18px] h-[18px] md:w-5 md:h-5 ${iconColor}`} strokeWidth={2} />}
       </span>
       <div className="min-w-0">
-        <div className={`text-[12.5px] font-medium text-[#64748B] leading-tight truncate ${to ? 'group-hover:text-[#00A86B]' : ''}`}>{title}</div>
-        <div className="mt-1 text-[22px] font-bold text-[#0F172A] tabular-nums leading-none">{value}</div>
+        <div className={`text-[12px] md:text-[12.5px] font-medium text-[#64748B] leading-tight break-words md:truncate ${to ? 'group-hover:text-[#00A86B]' : ''}`}>{title}</div>
+        <div className="mt-1 text-[19px] md:text-[22px] font-bold text-[#0F172A] tabular-nums leading-none">{value}</div>
       </div>
     </div>
   );
-  return to ? <Link to={to} className="block h-full">{inner}</Link> : inner;
+  if (to) return <Link to={to} className={`block h-full ${className}`}>{inner}</Link>;
+  return className ? <div className={`h-full ${className}`}>{inner}</div> : inner;
 }
 
 function MiniStatCard({ title, value, icon: Icon, to: toProp, className = '' }: any) {
@@ -528,30 +530,15 @@ export function AdminDashboard() {
         {/* Admin announcements (seller's own dashboard) */}
         <AnnouncementBanner enabled={!isAdminView} className="mt-3 lg:mt-4" />
 
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 py-4 md:py-5 lg:border-y lg:border-[#E2E8F0]">
-          <div className="flex items-center justify-between gap-3 lg:contents">
-            {/* Mobile — short title with the active range */}
-            <div className="lg:hidden min-w-0">
-              <p className="text-[15px] font-bold text-[#0F172A] leading-5">My Dashboard</p>
-              <p className="text-[11px] font-medium text-[#94A3B8] leading-4 truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
-            </div>
-            {/* Page title — desktop only (the date range lives in the toolbar below) */}
-            <div className="hidden lg:flex flex-1 min-w-0">
-              {isUserRoute
-                ? <ShipmentOverviewTitle updatedAt={updatedAt} pulses={[
-                    { label: 'Pickups pending', value: Number(ship.readyToShip) || 0, color: '#F59E0B' },
-                    { label: 'Out for delivery', value: Number(ship.outForDelivery) || 0, color: '#2F80ED' },
-                    { label: 'NDR action', value: Number(ndr.actionRequired) || 0, color: '#E8365D' },
-                  ]} />
-                : <h1 className="text-[25.0186px] leading-[1.15] font-bold tracking-[-0.03em] text-[#0F172A] truncate">{userMongoId ? `${userQuery.split(' (')[0]}'s Dashboard` : 'Platform Dashboard'}</h1>}
-            </div>
-          </div>
-        </div>
-
         {/* Filter bar: range pills + exact range, admin user search, Advanced switch, refresh */}
         <DashboardToolbar onRefresh={() => { clearOverviewCache(); setRefreshKey(k => k + 1); fetchAll(); }} refreshing={loading}
           advanced={advanced} onToggleAdvanced={toggleAdvanced}
+          mobileTitle={!isAdminView ? (
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#00A86B]">Overview</p>
+              <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#0F172A] leading-tight">Your Shipments</h1>
+            </div>
+          ) : undefined}
           right={isAdminView ? (
             <div className="relative flex-1 min-w-0 lg:flex-none lg:w-[280px]">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8] pointer-events-none" />
@@ -730,6 +717,7 @@ export function AdminDashboard() {
             title="Avg. Ship Cost" icon={Truck}
             value={fmt(overview?.avgShippingCost)}
             trend="Selected range"
+            className={isAdminView ? 'flex' : 'hidden md:flex'}
           />
           <StatCardWithTrend
             title="Delivery %" icon={Percent}
@@ -778,7 +766,7 @@ export function AdminDashboard() {
             />
           )}
           {/* TODO(backend): count of shipments with no tracking movement beyond the courier's threshold — not wired yet */}
-          <ActionCard title="Stuck Shipments"
+          <ActionCard title="Stuck Shipments" className="hidden md:block"
             value={fmtN(overview?.delayStats?.stuckShipments || 0)}
             icon={PackageX} iconColor="text-orange-500" iconBg="bg-orange-50"
             to={`${navBase}/orders/in-transit${rangeQ}`}
@@ -830,7 +818,7 @@ export function AdminDashboard() {
           const wTotal = Number(weightData.total) || 0;
           const wOpen = (Number(weightData.counts?.New) || 0) + (Number(weightData.counts?.DiscrepancyRaised) || 0);
           const wClosed = Math.max(wTotal - wOpen, 0);
-          const panel = 'rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm';
+          const panel = 'rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5 shadow-sm';
           // Colours are Tailwind classes (not inline styles) so the build-time dark theme maps them too.
           const TONES = {
             slate:  { box: 'bg-[#F8FAFC] border-[#E2E8F0]', value: 'text-[#0F172A]', icon: 'text-[#64748B]' },
@@ -839,36 +827,38 @@ export function AdminDashboard() {
             blue:   { box: 'bg-[#EFF6FF] border-[#BFDBFE]', value: 'text-[#1D4ED8]', icon: 'text-[#2563EB]' },
             violet: { box: 'bg-[#F5F3FF] border-[#DDD6FE]', value: 'text-[#5B21B6]', icon: 'text-[#7C3AED]' },
           } as const;
-          const Stat = ({ value, label, icon: Icon, tone }: { value: string; label: string; icon: any; tone: keyof typeof TONES }) => {
+          const Stat = ({ value, label, short, icon: Icon, tone }: { value: string; label: string; short?: string; icon: any; tone: keyof typeof TONES }) => {
             const t = TONES[tone];
             return (
-              <div className={`min-w-0 rounded-xl border px-4 py-3.5 flex items-start justify-between gap-3 ${t.box}`}>
-                <div className="min-w-0">
-                  <div className={`text-[22px] font-bold tabular-nums leading-tight ${t.value}`}>{value}</div>
-                  <div className="mt-1 text-[13px] text-[#475569] truncate">{label}</div>
+              <div className={`min-w-0 rounded-xl border px-2.5 py-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row items-start sm:justify-between gap-1.5 sm:gap-3 ${t.box}`}>
+                {/* phones: small icon on top, then value and a wrapping label; sm+: value/label left, icon right */}
+                <Icon className={`sm:hidden w-5 h-5 shrink-0 ${t.icon}`} strokeWidth={1.6} fill="currentColor" fillOpacity={0.12} />
+                <div className="min-w-0 w-full">
+                  <div className={`text-[clamp(15px,4.4vw,18px)] sm:text-[22px] font-bold tabular-nums leading-tight break-words ${t.value}`}>{value}</div>
+                  <div className="mt-1 text-[11px] sm:text-[13px] leading-tight text-[#475569] break-words sm:truncate"><span className="sm:hidden">{short || label}</span><span className="hidden sm:inline">{label}</span></div>
                 </div>
-                <Icon className={`w-7 h-7 md:w-8 md:h-8 shrink-0 ${t.icon}`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
+                <Icon className={`hidden sm:block w-7 h-7 md:w-8 md:h-8 shrink-0 ${t.icon}`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
               </div>
             );
           };
           return (
             <section className="mt-6">
               <h3 className="mb-3 text-[15px] font-semibold text-[#0F172A]">Weight &amp; Remittance</h3>
-              <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-4">
+              <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-3 sm:gap-4">
                 <div className={panel}>
                   <h4 className="text-[14px] font-semibold text-[#0F172A]">Weight Discrepancies</h4>
                   <p className="text-[12px] text-[#94A3B8]">Billed weight vs. declared weight disputes</p>
-                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <Stat value={fmtN(wTotal)} label="Total Discrepancies" icon={Scale} tone="slate" />
-                    <Stat value={fmtN(wOpen)} label="Open Discrepancies" icon={AlertTriangle} tone="amber" />
-                    <Stat value={fmtN(wClosed)} label="Closed Discrepancies" icon={CheckCircle2} tone="green" />
+                  <div className="mt-3 sm:mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+                    <Stat value={fmtN(wTotal)} label="Total Discrepancies" short="Total" icon={Scale} tone="slate" />
+                    <Stat value={fmtN(wOpen)} label="Open Discrepancies" short="Open" icon={AlertTriangle} tone="amber" />
+                    <Stat value={fmtN(wClosed)} label="Closed Discrepancies" short="Closed" icon={CheckCircle2} tone="green" />
                   </div>
                 </div>
                 <div className={panel}>
                   <h4 className="text-[14px] font-semibold text-[#0F172A]">COD Remittance</h4>
                   <p className="text-[12px] text-[#94A3B8]">Cash-on-delivery payout schedule</p>
-                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Stat value={fmt(overview?.codPending)} label="Upcoming Remittance Amount" icon={Wallet} tone="blue" />
+                  <div className="mt-3 sm:mt-4 grid grid-cols-2 gap-2 sm:gap-3">
+                    <Stat value={fmt(overview?.codPending)} label="Upcoming Remittance Amount" short="Upcoming Remittance" icon={Wallet} tone="blue" />
                     <Stat value={fmt(overview?.lastCODRemitted)} label="Last Remitted" icon={Landmark} tone="violet" />
                   </div>
                 </div>
