@@ -50,6 +50,8 @@ interface CourierResult {
   mode_name?: string;
   forward: { finalCharges: number | null };
   working?: CourierWorking;
+  /** typical delivery time for the route's zone (the service's EDD setting), when set */
+  deliveryDays?: number | null;
 }
 
 const getCarrierLogo = (name: string): string => {
@@ -72,81 +74,52 @@ const isModeAir = (item: CourierResult) =>
     ? item.courierType?.toLowerCase().includes('air')
     : item.mode_name === 'air';
 
-/* ── Demo rate engine — /ratecalculate/Rate requires an authenticated seller session
-   (401 for anonymous callers), so this public page simulates a realistic quote instead.
-   Swap generateDemoResults() for the real apiClient.post call once a public/unauthenticated
-   rate endpoint is exposed by the backend. ── */
-const DEMO_COURIERS: { name: string; type: 'B2C' | 'B2B'; mode: 'air' | 'surface'; baseRate: number; perKg: number }[] = [
-  { name: 'Xpressbees',    type: 'B2C', mode: 'surface', baseRate: 28, perKg: 14 },
-  { name: 'Delhivery',     type: 'B2C', mode: 'surface', baseRate: 32, perKg: 16 },
-  { name: 'Ekart',         type: 'B2C', mode: 'surface', baseRate: 30, perKg: 15 },
-  { name: 'Shadowfax',     type: 'B2C', mode: 'surface', baseRate: 27, perKg: 13.5 },
-  { name: 'DTDC',          type: 'B2C', mode: 'air',     baseRate: 46, perKg: 22 },
-  { name: 'Bluedart',      type: 'B2C', mode: 'air',     baseRate: 58, perKg: 27 },
-  { name: 'Shree Maruti',  type: 'B2B', mode: 'surface', baseRate: 34, perKg: 15.5 },
-  { name: 'Amazon Shipping', type: 'B2C', mode: 'surface', baseRate: 31, perKg: 15 },
-];
+/* ── Live rates — POST /public/rate-calculator (no login): the company's real prices from the plan new sellers get
+   (the admin's default plan), same formula as the seller's own calculator (backend Rate/publicRateCalculator.js).
+   It prices by zone and weight without asking each courier about the route, so the figures are estimates. ── */
+const API_BASE = (import.meta.env.VITE_API_URL as string) || 'http://localhost:5000/v1';
 
-const seededJitter = (seed: string, spread = 0.08) => {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return 1 + (((h % 1000) / 1000) * 2 - 1) * spread;
-};
+interface PublicRate {
+  courierServiceName: string;
+  mode: 'Air' | 'Surface';
+  total: number;
+  deliveryDays: number | null;
+}
 
-// money to the paisa (estimates were rounded to whole rupees)
-const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
-
-const generateDemoResults = (form: {
+const fetchPublicRates = async (form: {
   pickUpPincode: string; deliveryPincode: string; weight: string;
-  declaredValue: string; paymentType: 'Prepaid' | 'COD';
-}, applicableWeight: number): CourierResult[] => {
-  const declaredValue = parseFloat(form.declaredValue) || 0;
-  const zoneFactor = 1 + (Math.abs(parseInt(form.pickUpPincode[0] || '0', 10) - parseInt(form.deliveryPincode[0] || '0', 10)) * 0.06);
-  const weightForCalc = Math.max(applicableWeight, 0.5);
-  const codFee = form.paymentType === 'COD' ? Math.max(25, declaredValue * 0.015) : 0;
-
-  return DEMO_COURIERS.map((c, idx) => {
-    const jitter = seededJitter(`${c.name}-${form.pickUpPincode}-${form.deliveryPincode}`);
-    const freight = (c.baseRate + c.perKg * weightForCalc) * zoneFactor * jitter;
-    const fsc = freight * 0.09;
-    const gstBase = freight + fsc + codFee;
-    const gst = gstBase * 0.18;
-    const grandTotal = r2(gstBase + gst);
-
-    if (c.type === 'B2B') {
-      const working: CourierWorking = {
-        freight: r2(freight),
-        docket_charges: 20,
-        pickup_charge: 15,
-        handling_charge: 10,
-        appointment_charge: 0,
-        cod_charges: r2(codFee),
-        rov: r2(declaredValue * 0.002),
-        fsc: r2(fsc),
-        oda: 0,
-        green_tax: 5,
-        gst: r2(gst),
-        grand_total: grandTotal,
-      };
-      return {
-        _id: `demo-${idx}`,
-        courierServiceName: c.name,
-        courierType: c.mode,
-        orderType: 'B2B',
-        mode_name: c.mode,
-        forward: { finalCharges: null },
-        working,
-      };
-    }
-
-    return {
-      _id: `demo-${idx}`,
-      courierServiceName: c.name,
-      courierType: c.mode === 'air' ? 'Air' : 'Surface',
-      orderType: 'B2C',
-      forward: { finalCharges: grandTotal },
-    };
+  declaredValue: string; paymentType: 'Prepaid' | 'COD'; length: string; breadth: string; height: string;
+}): Promise<{ rates: CourierResult[]; note: string }> => {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const devTenant = localStorage.getItem('dev_tenant_key') || localStorage.getItem('dev_tenant');
+    if (devTenant) headers['x-tenant-key'] = devTenant;
+  } catch { /* storage blocked */ }
+  const res = await fetch(`${API_BASE}/public/rate-calculator`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      pickUpPincode: form.pickUpPincode,
+      deliveryPincode: form.deliveryPincode,
+      weight: Number(form.weight),
+      length: Number(form.length),
+      breadth: Number(form.breadth),
+      height: Number(form.height),
+      paymentType: form.paymentType,
+      declaredValue: Number(form.declaredValue),
+    }),
   });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) throw new Error(data?.message || 'Failed to calculate rates. Please try again.');
+  const rates: CourierResult[] = (Array.isArray(data.rates) ? data.rates : []).map((r: PublicRate, idx: number) => ({
+    _id: `rate-${idx}`,
+    courierServiceName: r.courierServiceName,
+    courierType: r.mode,
+    orderType: 'B2C',
+    forward: { finalCharges: r.total },
+    deliveryDays: r.deliveryDays,
+  }));
+  return { rates, note: String(data.note || '') };
 };
 
 /* ── Dot-grid background, same recipe as Track.tsx / TrustedBrands ── */
@@ -343,6 +316,7 @@ export function RateCalculator() {
   const [results, setResults] = useState<CourierResult[]>([]);
   const [hasFetched, setHasFetched] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const [b2bPopup, setB2bPopup] = useState<{ working: CourierWorking; top: number; left: number } | null>(null);
 
   const setField = (name: keyof typeof form, value: string) => setForm((f) => ({ ...f, [name]: value }));
@@ -376,10 +350,12 @@ export function RateCalculator() {
       setHasFetched(false);
       setResults([]);
 
-      // Simulated network delay so the loading/scan animation still reads as "live".
-      await new Promise((resolve) => setTimeout(resolve, 900));
-
-      const data = generateDemoResults(form, applicableWeight);
+      const { rates: data, note: rateNote } = await fetchPublicRates(form);
+      setNote(rateNote);
+      if (!data.length) {
+        setError('No courier service is available for this route right now. Please check the pincodes.');
+        return;
+      }
       const filtered = data.filter((item) => (item.orderType === 'B2C' ? item.forward.finalCharges !== null : item.working));
       setResults(filtered.sort((a, b2) => {
         const priceA = a.orderType === 'B2C' ? (a.forward.finalCharges ?? 0) : (a.working?.grand_total ?? 0);
@@ -389,8 +365,8 @@ export function RateCalculator() {
       setHasFetched(true);
 
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-    } catch {
-      setError('Failed to calculate rates. Please try again.');
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Failed to calculate rates. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -659,6 +635,7 @@ export function RateCalculator() {
                   {results.length} found
                 </span>
               </div>
+              {note && <p className="-mt-2 mb-4 text-[11.5px] sm:text-[12px] text-[#64748B]">{note}</p>}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                 {results.map((item, idx) => {
@@ -721,6 +698,11 @@ export function RateCalculator() {
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-[3px] rounded-full bg-[#FAF5FF] text-[#7C3AED] border border-[#F3E8FF]">
                               {item.orderType}
                             </span>
+                            {item.deliveryDays ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-[3px] rounded-full bg-[#F0FDF4] text-[#047857] border border-[#DCFCE7]">
+                                ~{item.deliveryDays} day{item.deliveryDays > 1 ? 's' : ''}
+                              </span>
+                            ) : null}
                           </div>
                         </div>
                       </div>
