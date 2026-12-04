@@ -1,3 +1,4 @@
+import { TicketNotice, classifyTicketError } from '../../components/support/TicketNotice';
 import { TicketChat } from '../../components/support/TicketChat';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -286,7 +287,10 @@ ${message}` : message;
         </div>
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
         <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-7 space-y-5">
-          {error && <p className="text-[12px] text-red-500 font-semibold bg-red-50 rounded-xl px-3 py-2 whitespace-pre-line">{error}</p>}
+          {/* Server refusals: pickup / delivery not delayed yet get their own card; anything else the plain notice */}
+          {error && <TicketNotice kind={classifyTicketError(error)} message={error}
+            awb={classifyTicketError(error) !== 'error' ? awbNumbers.split(',').map(a => a.trim()).filter(Boolean).join(', ') || undefined : undefined}
+            onClose={() => setError('')} />}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-4">
           {/* Category */}
