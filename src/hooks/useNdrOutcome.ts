@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../services/apiClient';
 import type { NdrOutcomeData } from '../components/admin/dashboard/ndr/ndrOutcomeData';
 
-/** NDR Outcome + COD vs Prepaid NDR % for the dashboard filters. Latest request wins; DEV falls back to labelled sample. */
+/** NDR Outcome + COD vs Prepaid NDR % for the dashboard filters. Latest request wins; a failed call shows the error with Retry (never sample data). */
 export function useNdrOutcome(f: { start: Date; end: Date; userId?: string; courier?: string; zone?: string }, enabled = true) {
   const [data, setData] = useState<NdrOutcomeData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,11 +27,7 @@ export function useNdrOutcome(f: { start: Date; end: Date; userId?: string; cour
       setData(d); setIsSample(false);
     } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (id !== seq.current) return;
-      if (import.meta.env.DEV) {
-        const { NDR_OUTCOME_SAMPLE } = await import('../components/admin/dashboard/ndr/ndrOutcome.sample');
-        if (id !== seq.current) return;
-        setData(NDR_OUTCOME_SAMPLE); setIsSample(true);
-      } else { setData(null); setError(e?.response?.data?.message || 'Could not load NDR outcomes.'); }
+      setData(null); setIsSample(false); setError(e?.response?.data?.message || 'Could not load NDR outcomes.');
     } finally { if (id === seq.current) setLoading(false); }
   }, [query]);
 

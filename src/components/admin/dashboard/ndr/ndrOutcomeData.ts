@@ -1,21 +1,21 @@
 /* NDR Outcome + COD vs Prepaid NDR % — types and pure logic (tested in tests/ndrOutcome).
  *
- * Proposed API (backend not built yet):
+ * API (backend dashboard/dashboardInsights.controller.js):
  *   GET /dashboard/getNdrOutcome?startDate&endDate[&userId][&courier][&zone]
  *   200 → { data: {
  *     outcome: { actionTaken: Outcome, noAction: Outcome },
  *     paymentNdr: { current: PaymentPeriod, previous: PaymentPeriod }
  *   } }
  * Backend rules:
- *   - Shipments are grouped by FIRST delivery-attempt date; each shipment is counted once.
+ *   - NDR shipments by their latest NDR date (same as the Total NDR card); each shipment is counted once.
  *   - "Action taken" = the seller raised a request (re-attempt / address / phone change …) that the courier accepted
  *     BEFORE the final outcome. Everything else is "no action".
  *   - Outcome: delivered | rto (returned or RTO initiated) | open (neither yet).
- *   - paymentNdr: ndr = shipments with ≥1 NDR, attempted = shipments with ≥1 delivery attempt, per payment mode.
+ *   - paymentNdr: of the shipments booked in the period, attempted = delivered or got an NDR, ndr = got an NDR.
  *     previous = the period of the same length immediately before.
  */
 
-export interface Outcome { delivered: number; rto: number; open: number }
+export interface Outcome { delivered: number; rto: number; open: number; /** lost or damaged after the NDR: in the branch total, no node of its own */ lost?: number }
 export interface PaymentCounts { ndr: number; attempted: number }
 export interface PaymentPeriod { cod: PaymentCounts; prepaid: PaymentCounts }
 export interface NdrOutcomeData {
@@ -25,20 +25,20 @@ export interface NdrOutcomeData {
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 export const ratio = (part: number, whole: number): number | null => (whole > 0 ? (part / whole) * 100 : null);
-export const sumOutcome = (o: Outcome) => n(o.delivered) + n(o.rto) + n(o.open);
+export const sumOutcome = (o: Outcome) => n(o.delivered) + n(o.rto) + n(o.open) + n(o.lost);
 /** Recovery % = Delivered / (Delivered + RTO); null when nothing has resolved. */
 export const recovery = (o: Outcome) => ratio(n(o.delivered), n(o.delivered) + n(o.rto));
 
 /* ── Chart 1: outcome tree ───────────────────────────────────── */
 export type BranchKey = 'actionTaken' | 'noAction';
-export type OutcomeKey = keyof Outcome;
+export type OutcomeKey = 'delivered' | 'rto' | 'open';
 export interface OutcomeNode { key: OutcomeKey; count: number; pctOfBranch: number | null }
 export interface Branch { key: BranchKey; label: string; count: number; pctOfTotal: number | null; recovery: number | null; outcomes: OutcomeNode[] }
 
 /** Total NDR = action taken + no action; each branch = delivered + rto + open (by construction). */
 export function outcomeTree(d: NdrOutcomeData['outcome'] | null | undefined) {
   const mk = (key: BranchKey, label: string, o: Outcome | undefined): Omit<Branch, 'pctOfTotal'> => {
-    const safe = { delivered: n(o?.delivered), rto: n(o?.rto), open: n(o?.open) };
+    const safe = { delivered: n(o?.delivered), rto: n(o?.rto), open: n(o?.open), lost: n(o?.lost) };
     const count = sumOutcome(safe);
     return {
       key, label, count, recovery: recovery(safe),

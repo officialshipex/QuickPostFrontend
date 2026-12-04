@@ -284,6 +284,8 @@ export function AdminDashboard() {
   const [actionCards, setActionCards] = useState<any>({ pendingKYC: 0, lowBalanceSellers: 0, newUsers: 0 });
   const [topSellers,     setTopSellers]     = useState<any[]>([]);
   const [topSellersErr,  setTopSellersErr]  = useState<string>('');
+  // Summary tab: channel-wise orders, top customers, top states (/dashboard/getSummaryInsights)
+  const [summary, setSummary] = useState<any>(null);
   const [kycComplete, setKycComplete] = useState(false);
   const [userDetails, setUserDetails] = useState<any>(null);
   const [contractAccepted, setContractAccepted] = useState(false);
@@ -306,7 +308,7 @@ export function AdminDashboard() {
     const userIdParam = isAdminView && userMongoId ? `&userId=${userMongoId}` : '';
     const dateParams = `?startDate=${startISO}&endDate=${endISO}${userIdParam}`;
     const plainParams = userIdParam ? `?${userIdParam.slice(1)}` : '';
-    const [ovRes, insRes, grRes, cdRes, wdRes, crRes, acRes, tsRes, kycRes, agRes, bankRes] =
+    const [ovRes, insRes, grRes, cdRes, wdRes, crRes, acRes, tsRes, kycRes, agRes, bankRes, sumRes] =
       await Promise.allSettled([
         apiClient.get(`/dashboard/getDashboardOverview${dateParams}`),
         apiClient.get(`/dashboard/getBusinessInsights${plainParams}`),
@@ -319,7 +321,9 @@ export function AdminDashboard() {
         apiClient.get(`/user/getUserDetails${plainParams}`),
         apiClient.get('/agreement/user/list'),
         apiClient.get('/getKyc/getBankAccount'),
+        apiClient.get(`/dashboard/getSummaryInsights${dateParams}`),
       ]);
+    setSummary(sumRes.status === 'fulfilled' ? sumRes.value.data?.data || null : null);
 
     // A failed call clears its section — it must never keep showing the previous seller's / range's numbers.
     setOverview(ovRes.status === 'fulfilled' ? ovRes.value.data?.data : null);
@@ -651,17 +655,18 @@ export function AdminDashboard() {
                 <MiniStatCard title="RTO Delivered"    value={fmtN(k.rto)}             icon={RotateCcw}     to={`${navBase}/orders/rto-delivered${rangeQ}`} />
               </div>
               <NdrOutcomeCharts data={ndrOutcome.data} loading={ndrOutcome.loading} error={ndrOutcome.error} onRetry={ndrOutcome.retry} isSample={ndrOutcome.isSample}
-                onPickOutcome={(branch, outcome) => navigate(`${navBase}/ndr/action-required${rangeQ}${branch ? `${rangeQ ? '&' : '?'}action=${branch}${outcome ? `&outcome=${outcome}` : ''}` : ''}`)}
-                onPickMode={mode => navigate(`${navBase}/ndr/action-required${rangeQ}${rangeQ ? '&' : '?'}payment=${mode}`)} />
+                onPickOutcome={(_branch, outcome) => navigate(`${navBase}/ndr/${outcome === 'delivered' ? 'delivered' : outcome === 'rto' ? 'rto-initiated' : 'undelivered'}${rangeQ}`)}
+                onPickMode={mode => navigate(`${navBase}/ndr/undelivered${rangeQ}&payment=${mode}`)} />
               <NdrInsights data={ndrInsights.data} loading={ndrInsights.loading} error={ndrInsights.error}
                 onRetry={ndrInsights.retry} isSample={ndrInsights.isSample}
-                onReasonClick={(code, payment) => navigate(`${navBase}/ndr/action-required${rangeQ}${rangeQ ? '&' : '?'}reason=${code}${payment !== 'all' ? `&payment=${payment}` : ''}`)} />
+                onReasonClick={(_code, payment) => navigate(`${navBase}/ndr/undelivered${rangeQ}${payment !== 'all' ? `&payment=${payment}` : ''}`)} />
             </section>
           );
         })()}
 
         {dashTab === 'summary' && (
           <SummaryTab isAdminView={!!isAdminView} topSellers={topSellers} topSellersErr={topSellersErr} couriers={couriers}
+            channels={summary?.channels || []} topCustomers={summary?.topCustomers || []} topStates={summary?.topStates || []}
             fmt={fmt} fmtN={fmtN} courierIcon={courierIcon} initials={initials} />
         )}
 

@@ -72,6 +72,7 @@ export function TicketChat({ viewer, opening, messages, ack }: {
                   <div className="text-[14px] leading-[1.75] text-[#0F172A]">
                     {opening.category && <div><span className="font-semibold">Category:</span> {opening.category}</div>}
                     {opening.subcategory && <div><span className="font-semibold">Sub-Category:</span> {opening.subcategory}</div>}
+                    {opening.reference && <div className="break-words"><span className="font-semibold">Reference ID:</span> {opening.reference}</div>}
                   </div>
                 )}
                 <p className="text-[14px] leading-[1.6] text-[#0F172A] whitespace-pre-wrap break-words">

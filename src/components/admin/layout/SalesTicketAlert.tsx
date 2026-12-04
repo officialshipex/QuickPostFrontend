@@ -35,7 +35,7 @@ export function SalesTicketAlert() {
           </div>
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={dismiss} className="flex-1 h-9 rounded-lg border border-[#E2E8F0] text-[12.5px] font-semibold text-[#475569] hover:bg-[#F8FAFC]">Later</button>
-            <button type="button" onClick={() => { dismiss(); navigate(`/admin/sales-tickets${first ? `?open=${first._id}` : ''}`); }}
+            <button type="button" onClick={() => { dismiss(); navigate(`/admin/sales?tab=tickets${first ? `&ticket=${first._id}` : ''}`); }}
               className="flex-1 h-9 rounded-lg bg-[#00A86B] hover:bg-[#00965F] text-white text-[12.5px] font-bold">Open ticket</button>
           </div>
         </motion.div>

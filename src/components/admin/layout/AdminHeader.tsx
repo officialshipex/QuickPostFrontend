@@ -7,6 +7,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { ModeSwitch } from './ModeSwitch';
 import { AdminCargoSwitch } from './AdminCargoSwitch';
 import { SalesNotificationBell } from './SalesNotificationBell';
+import { SalesTicketAlert } from './SalesTicketAlert';
 import { ThemeToggle } from '../../ui/ThemeToggle';
 import { SellerLookupButton } from './SellerLookup';
 import { isAdminPanelPath } from '../../../config/cargo';
@@ -1414,6 +1415,8 @@ export function AdminHeader({ onMobileMenuToggle }: AdminHeaderProps) {
 
         {/* Sales notifications — overdue / due tasks and follow-ups (Sales team) */}
         {isSalesEmployee && <SalesNotificationBell />}
+        {/* pop-up + chime when a ticket lands in the Sales team's queue */}
+        {isSalesEmployee && <SalesTicketAlert />}
 
         {/* Notifications — users only (including admin in user mode) */}
         {!(isAdmin && adminTab) && (

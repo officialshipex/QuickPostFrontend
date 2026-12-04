@@ -17,12 +17,32 @@ const SHORT: Record<Exclude<NoticeKind, 'error'>, string> = {
   delivery: 'You can raise a ticket after the expected delivery date has passed.',
 };
 
-/** Classifies a server message so pickup / delivery timing rules get their own short notice. */
-export function classifyTicketError(msg: string): NoticeKind {
-  const m = msg.toLowerCase();
-  if (/pick ?up/.test(m) && /(date|passed|yet|not .*due|epd|after)/.test(m)) return 'pickup';
-  if (/(deliver|edd)/.test(m) && /(date|passed|yet|not .*due|edd|after)/.test(m)) return 'delivery';
+/** The notice for a server refusal, from its reason code (backend services/ticketRules.js): only "not late yet"
+ *  refusals get the pickup / delivery card — guessing from the wording mislabelled other messages
+ *  ("not picked up yet, choose Delay in Pickup", "not delivered yet"). Anything else is a plain error. */
+export function noticeKindFromCode(code?: string | null): NoticeKind {
+  if (code === 'PICKUP_NOT_DUE') return 'pickup';
+  if (code === 'DELIVERY_NOT_DUE') return 'delivery';
   return 'error';
+}
+
+/** Dates the server sends with a "not late yet" refusal (one entry per AWB). */
+export interface NoticeWhen { awb?: string; expectedOn?: string; raiseFrom?: string }
+
+function WhenLine({ when, label }: { when?: NoticeWhen[]; label: string }) {
+  const w = (when || []).filter((x) => x?.expectedOn);
+  if (!w.length) return null;
+  return (
+    <div className="mt-2 space-y-1">
+      {w.map((x, i) => (
+        <p key={i} className="text-[12.5px] text-[#334155] leading-snug">
+          {w.length > 1 && x.awb && <span className="font-medium text-[#0F172A]">{x.awb}: </span>}
+          {label} <span className="font-semibold text-[#0F172A]">{x.expectedOn}</span>
+          {x.raiseFrom && <> · raise a ticket from <span className="font-semibold text-[#0F172A]">{x.raiseFrom}</span></>}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 /* Flat, marketplace-style alert: tinted surface, one plain line icon, title + one line, dismiss. No halos or glow. */
@@ -85,7 +105,7 @@ function PickupRider() {
   );
 }
 
-function PickupNotice({ awb, onClose }: { awb?: string; onClose: () => void }) {
+function PickupNotice({ awb, when, onClose }: { awb?: string; when?: NoticeWhen[]; onClose: () => void }) {
   return (
     <motion.div role="status" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}
       className="relative w-full overflow-hidden rounded-2xl border border-[#E2E8F0] bg-gradient-to-b sm:bg-gradient-to-r from-[#F0FDF4] via-white to-white">
@@ -95,6 +115,7 @@ function PickupNotice({ awb, onClose }: { awb?: string; onClose: () => void }) {
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#047857]">Pickup on the way</p>
           <p className="mt-1 text-[16px] sm:text-[15px] font-semibold text-[#0F172A] leading-snug">Your pickup is not delayed yet</p>
           <p className="mt-1 text-[12.5px] sm:text-[13px] text-[#475569] leading-relaxed sm:leading-snug">The courier will reach you by the expected pickup date. If it is missed, you can raise a ticket after that date.</p>
+          <WhenLine when={when} label="Expected pickup" />
           {awb && <p className="mt-2 sm:mt-1.5 inline-flex sm:inline items-center h-6 sm:h-auto px-2.5 sm:px-0 rounded-full sm:rounded-none bg-[#F1F5F9] sm:bg-transparent text-[12px] text-[#64748B]">AWB <span className="ml-1 font-medium text-[#0F172A]">{awb}</span></p>}
         </div>
       </div>
@@ -174,7 +195,7 @@ function DeliveryRoute() {
   );
 }
 
-function DeliveryNotice({ awb, onClose }: { awb?: string; onClose: () => void }) {
+function DeliveryNotice({ awb, when, onClose }: { awb?: string; when?: NoticeWhen[]; onClose: () => void }) {
   return (
     <motion.div role="status" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}
       className="relative w-full overflow-hidden rounded-2xl border border-[#E2E8F0] bg-gradient-to-b sm:bg-gradient-to-r from-[#EFF6FF] via-white to-white">
@@ -184,6 +205,7 @@ function DeliveryNotice({ awb, onClose }: { awb?: string; onClose: () => void })
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#1D4ED8]">Out on the road</p>
           <p className="mt-1 text-[16px] sm:text-[15px] font-semibold text-[#0F172A] leading-snug">Your delivery is not delayed yet</p>
           <p className="mt-1 text-[12.5px] sm:text-[13px] text-[#475569] leading-relaxed sm:leading-snug">The shipment is within its expected delivery date. If it isn’t delivered by then, you can raise a ticket after that date.</p>
+          <WhenLine when={when} label="Expected delivery" />
           {awb && <p className="mt-2 sm:mt-1.5 inline-flex sm:inline items-center h-6 sm:h-auto px-2.5 sm:px-0 rounded-full sm:rounded-none bg-[#F1F5F9] sm:bg-transparent text-[12px] text-[#64748B]">AWB <span className="ml-1 font-medium text-[#0F172A]">{awb}</span></p>}
         </div>
       </div>
@@ -195,9 +217,9 @@ function DeliveryNotice({ awb, onClose }: { awb?: string; onClose: () => void })
   );
 }
 
-export function TicketNotice({ kind, message, awb, onClose }: { kind: NoticeKind; message?: string; awb?: string; onClose: () => void }) {
-  if (kind === 'pickup') return <AnimatePresence><PickupNotice awb={awb} onClose={onClose} /></AnimatePresence>;
-  if (kind === 'delivery') return <AnimatePresence><DeliveryNotice awb={awb} onClose={onClose} /></AnimatePresence>;
+export function TicketNotice({ kind, message, awb, when, onClose }: { kind: NoticeKind; message?: string; awb?: string; when?: NoticeWhen[]; onClose: () => void }) {
+  if (kind === 'pickup') return <AnimatePresence><PickupNotice awb={awb} when={when} onClose={onClose} /></AnimatePresence>;
+  if (kind === 'delivery') return <AnimatePresence><DeliveryNotice awb={awb} when={when} onClose={onClose} /></AnimatePresence>;
   const meta = META[kind];
   const tone = TONE[kind];
   const text = kind === 'error' ? message : SHORT[kind];

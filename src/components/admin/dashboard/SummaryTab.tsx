@@ -3,10 +3,6 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Code2, FileSpreadsheet, MapPin, PieCha
 import shopifyLogo from '../../../assets/shopify-logo-tight.png';
 import wooLogo from '../../../assets/woo-commerce-logo.png';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { CHANNELS_SAMPLE, TOP_CUSTOMERS_SAMPLE, TOP_STATES_SAMPLE } from './summary.sample';
-
-/** Testing only: show labelled sample rows in the new Summary panels while their APIs are not connected. */
-const USE_SUMMARY_SAMPLE = true;
 
 /* Dashboard → Summary tab: Top Performing Sellers (admin view) + Couriers Summary.
    Same data and fields as before; adds search, sortable columns, inline bars, zone heat cells and a totals row. */
@@ -471,7 +467,7 @@ function ChannelSplit({ rows, sample }: { rows: ChannelSummaryRow[]; sample?: bo
 }
 
 /* ── Top Customers / Top-Contributing States ──────────────────── */
-/** TODO(backend): no endpoints yet — both tables render their empty state until rows are passed in. */
+/** From /dashboard/getSummaryInsights: top 10 by orders (cancelled excluded); buying frequency = orders per month of the range. */
 export interface TopCustomerRow { name: string; state: string; orders: number; deliveredOrders: number; buyingFrequency: number /* orders per month */ }
 export interface TopStateRow { state: string; orders: number; revenue: number; prepaid: number; cod: number }
 
@@ -515,7 +511,7 @@ function SimpleTable<T extends Record<string, any>>({ icon, title, rows, cols, r
 }
 
 /* ── Channel Wise Order Summary ───────────────────────────────── */
-/** One row per sales channel. TODO(backend): no endpoint yet — rows are passed in empty until it is wired. */
+/** One row per sales channel (/dashboard/getSummaryInsights): total = booked + pending + cancelled = duplicate + bad address + cancelled + quality. */
 export interface ChannelSummaryRow {
   channel: string;            // e.g. Shopify, WooCommerce, Amazon, Manual / API
   totalOrders: number;
@@ -581,7 +577,7 @@ function ChannelSummary({ rows, sample }: { rows: ChannelSummaryRow[]; sample?: 
                           <div className="font-semibold text-[#0F172A] truncate">{r.channel}</div>
                           <div className="mt-0.5 flex items-center gap-2">
                             <span className="w-14 h-1 rounded-full bg-[#F1F5F9] overflow-hidden" title={`${qualityPct(r).toFixed(1)}% quality orders`}><span className="block h-full rounded-full bg-[#00A86B]" style={{ width: `${qualityPct(r)}%` }} /></span>
-                            <span className="text-[11px] font-semibold text-[#047857] tabular-nums">{qualityPct(r).toFixed(0)}%</span>
+                            <span className="text-[11px] font-semibold text-[#047857] tabular-nums" title="Orders that are not cancelled, not a duplicate and have a usable address">{qualityPct(r).toFixed(0)}% quality</span>
                           </div>
                         </div>
                       </div>
@@ -635,18 +631,17 @@ export function SummaryTab({ isAdminView, topSellers, topSellersErr, couriers, f
   isAdminView: boolean; topSellers: any[]; topSellersErr?: string; couriers: any[]; channels?: ChannelSummaryRow[]; topCustomers?: TopCustomerRow[]; topStates?: TopStateRow[];
   fmt: (v: any) => string; fmtN: (v: any) => string; courierIcon: (c: string) => string | null | undefined; initials: (s: string) => string;
 }) {
-  // Testing: until the APIs exist, empty inputs fall back to labelled sample rows (see summary.sample.ts).
-  const sCh = USE_SUMMARY_SAMPLE && channels.length === 0, sCu = USE_SUMMARY_SAMPLE && topCustomers.length === 0, sSt = USE_SUMMARY_SAMPLE && topStates.length === 0;
-  const chRows = sCh ? CHANNELS_SAMPLE : channels, cuRows = sCu ? TOP_CUSTOMERS_SAMPLE : topCustomers, stRows = sSt ? TOP_STATES_SAMPLE : topStates;
+  // Live rows from /dashboard/getSummaryInsights (orders created in the selected range); empty → each panel's empty state.
+  const chRows = channels, cuRows = topCustomers, stRows = topStates;
   return (
     <div className="space-y-3">
       {isAdminView && <TopSellers sellers={topSellers} error={topSellersErr} fmt={fmt} fmtN={fmtN} initials={initials} />}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] gap-3 items-stretch">
-        <ChannelSplit rows={chRows} sample={sCh} />
-        <ChannelSummary rows={chRows} sample={sCh} />
+        <ChannelSplit rows={chRows} />
+        <ChannelSummary rows={chRows} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <SimpleTable<TopCustomerRow> icon={Users} title="Top Customers" rows={cuRows} sample={sCu} rowKey={r => `${r.name}-${r.state}`} initial="orders"
+        <SimpleTable<TopCustomerRow> icon={Users} title="Top Customers" rows={cuRows} rowKey={r => `${r.name}-${r.state}`} initial="orders"
           empty="No customer orders in this period"
           cols={[
             { key: 'name', label: 'Name', align: 'left' },
@@ -655,7 +650,7 @@ export function SummaryTab({ isAdminView, topSellers, topSellersErr, couriers, f
             { key: 'deliveredOrders', label: 'Delivered Orders', render: r => fmtN(r.deliveredOrders) },
             { key: 'buyingFrequency', label: 'Buying Frequency', render: r => `${num(r.buyingFrequency).toFixed(1)} / mo` },
           ]} />
-        <SimpleTable<TopStateRow> icon={MapPin} title="Top-Contributing States" rows={stRows} sample={sSt} rowKey={r => r.state} initial="orders"
+        <SimpleTable<TopStateRow> icon={MapPin} title="Top-Contributing States" rows={stRows} rowKey={r => r.state} initial="orders"
           empty="No state-wise orders in this period"
           cols={[
             { key: 'state', label: 'State', align: 'left' },

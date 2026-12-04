@@ -1,15 +1,15 @@
 /* NDR Insights — types + pure helpers.
  *
- * Proposed API (backend not built yet):
+ * API (backend dashboard/dashboardInsights.controller.js):
  *   GET /dashboard/getNdrInsights?startDate&endDate[&userId][&courier]
  *   200 → { data: { daily: NdrDay[], reasons: { all: ReasonCounts, cod: ReasonCounts, prepaid: ReasonCounts } } }
  * Rules for the backend:
- *   - date = the shipment's FIRST NDR date; each shipment is counted once.
- *   - shipments = shipments with a delivery attempt that day.
+ *   - date = the IST day of the shipment's latest NDR (same as the Total NDR card); each shipment is counted once.
+ *   - shipments = shipments booked that day.
  *   - courier remarks are mapped to the codes below.
  */
 
-export interface NdrDay { date: string; shipments: number; open: number; delivered: number; rto: number }
+export interface NdrDay { date: string; shipments: number; open: number; delivered: number; rto: number; /** lost or damaged after the NDR (not a column; kept in the total) */ lost?: number }
 export type ReasonCode = 'customer_unavailable' | 'customer_refused' | 'address_issue' | 'invalid_mobile' | 'cod_not_ready' | 'oda_nsz' | 'others';
 export type ReasonCounts = Partial<Record<ReasonCode, number>>;
 export type PaymentMode = 'all' | 'cod' | 'prepaid';
@@ -27,8 +27,8 @@ export const REASONS: { code: ReasonCode; label: string; color: string }[] = [
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
-/** Total NDRs for a day = still open + delivered after NDR + RTO after NDR. */
-export const dayTotal = (d: NdrDay) => n(d.open) + n(d.delivered) + n(d.rto);
+/** Total NDRs for a day = still open + delivered after NDR + RTO after NDR + lost (equals the "Total NDR" card). */
+export const dayTotal = (d: NdrDay) => n(d.open) + n(d.delivered) + n(d.rto) + n(d.lost);
 
 /** "29 Nov" (adds the year only when it isn't the current year). */
 export function fmtDay(iso: string) {

@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getTeamTickets, type Ticket } from '../services/api/supportService';
+import { salesApiClient } from '../services/salesApi';
+import type { Ticket } from '../services/api/supportService';
+
+/** A ticket waiting in the Sales team's queue, as GET /sales/tickets?status=pool returns it (backend
+ *  sales/salesTickets.js poolView: no seller contact details). The staff-only /support list is refused for
+ *  sales people, so the queue is read from the sales API — the same list the Sales dashboard's Tickets tab shows. */
+interface PoolTicket { _id: string; ticketNumber: string; seller?: { company?: string; name?: string }; category: string; subcategory: string; status: string; createdAt?: string }
+
+const loadPool = async (): Promise<Ticket[]> => {
+  const { data } = await salesApiClient.get('/tickets', { params: { status: 'pool' } });
+  const list: PoolTicket[] = Array.isArray(data?.tickets) ? data.tickets : [];
+  return list.map((t) => ({
+    _id: t._id, ticketNumber: t.ticketNumber, category: t.category, subcategory: t.subcategory, status: t.status,
+    fullname: t.seller?.name || '', company: t.seller?.company || '', createdAt: t.createdAt,
+  }) as unknown as Ticket);
+};
 
 /**
  * Sales team: watches the Sales ticket queue. Polls every `intervalMs`; a ticket the browser has not seen before
@@ -41,7 +56,7 @@ export function useSalesTicketAlerts(enabled: boolean, intervalMs = 30_000) {
     if (busy.current) return;
     busy.current = true;
     try {
-      const list = await getTeamTickets('sales');
+      const list = await loadPool();
       setTickets(list);
       const seen = readSeen();
       if (!seen) { writeSeen(new Set(list.map(t => t._id))); return; }       // first run: baseline only

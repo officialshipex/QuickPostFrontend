@@ -234,7 +234,11 @@ export function AdminNDR() {
   // ── Filter state ──
   const [orderId,              setOrderId]              = useState('');
   const [awbNumber,            setAwbNumber]            = useState('');
-  const [selectedPaymentTypes, setSelectedPaymentTypes] = useState<string[]>([]);
+  // ?payment=cod|prepaid (from the dashboard's NDR charts) pre-selects the Payment Type filter
+  const [selectedPaymentTypes, setSelectedPaymentTypes] = useState<string[]>(() => {
+    const p = (new URLSearchParams(window.location.search).get('payment') || '').toLowerCase();
+    return p === 'cod' ? ['COD'] : p === 'prepaid' ? ['Prepaid'] : [];
+  });
   const [selectedPickups,      setSelectedPickups]      = useState<string[]>([]);
   const [selectedCouriers,     setSelectedCouriers]     = useState<string[]>([]);
   const { dateStart, dateEnd, setDateStart, setDateEnd, onDateChange, defStart, defEnd } = useDateRangeFilter(new URLSearchParams(window.location.search).get('startDate') || undefined, new URLSearchParams(window.location.search).get('endDate') || undefined);

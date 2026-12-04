@@ -5,7 +5,7 @@ import type { NdrInsightsData } from '../components/admin/dashboard/ndr/ndrInsig
 /**
  * NDR Insights (daily table + reasons) for the dashboard's date range, seller and courier.
  * Only the latest request may write state (older responses are ignored).
- * Development builds fall back to labelled sample data while the endpoint does not exist; production shows the error.
+ * Live data from GET /dashboard/getNdrInsights; a failed call shows the error with Retry (never sample data).
  */
 export function useNdrInsights(f: { start: Date; end: Date; userId?: string; courier?: string }, enabled = true) {
   const [data, setData] = useState<NdrInsightsData | null>(null);
@@ -30,13 +30,7 @@ export function useNdrInsights(f: { start: Date; end: Date; userId?: string; cou
       setData(d); setIsSample(false);
     } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (id !== seq.current) return;
-      if (import.meta.env.DEV) {
-        const { NDR_INSIGHTS_SAMPLE } = await import('../components/admin/dashboard/ndr/ndrInsights.sample');
-        if (id !== seq.current) return;
-        setData(NDR_INSIGHTS_SAMPLE); setIsSample(true);
-      } else {
-        setData(null); setError(e?.response?.data?.message || 'Could not load NDR insights.');
-      }
+      setData(null); setIsSample(false); setError(e?.response?.data?.message || 'Could not load NDR insights.');
     } finally {
       if (id === seq.current) setLoading(false);
     }

@@ -1,4 +1,5 @@
-import { TicketNotice, classifyTicketError } from '../../components/support/TicketNotice';
+import { TicketNotice, noticeKindFromCode, type NoticeWhen } from '../../components/support/TicketNotice';
+import { TicketCategoryStrip } from '../../components/support/TicketCategoryStrip';
 import { TicketChat } from '../../components/support/TicketChat';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -181,6 +182,8 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
   const [message, setMessage]         = useState('');
   const [submitting, setSubmitting]   = useState(false);
   const [error, setError]             = useState('');
+  // a server refusal's reason code + dates (only "not late yet" refusals carry one)
+  const [refusal, setRefusal]         = useState<{ code: string; when: NoticeWhen[] } | null>(null);
   const [awbWarning, setAwbWarning]   = useState('');
   const [awbValidating, setAwbValidating] = useState(false);
 
@@ -231,6 +234,7 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setRefusal(null); // the notice kind comes only from a server refusal's code
     if (!category || !subcategory || !message) {
       setError('Category, subcategory and message are required.');
       return;
@@ -254,7 +258,10 @@ ${message}` : message;
       onCreated(ticket);
       onClose();
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to create ticket.');
+      const data = err?.response?.data || {};
+      // PICKUP_NOT_DUE / DELIVERY_NOT_DUE + dates (backend services/ticketRules.js) → the pickup / delivery card
+      setRefusal(data.code ? { code: String(data.code), when: Array.isArray(data.details) ? data.details : [] } : null);
+      setError(data.message || 'Failed to create ticket.');
     } finally {
       setSubmitting(false);
     }
@@ -288,9 +295,16 @@ ${message}` : message;
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
         <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-7 space-y-5">
           {/* Server refusals: pickup / delivery not delayed yet get their own card; anything else the plain notice */}
-          {error && <TicketNotice kind={classifyTicketError(error)} message={error}
-            awb={classifyTicketError(error) !== 'error' ? awbNumbers.split(',').map(a => a.trim()).filter(Boolean).join(', ') || undefined : undefined}
-            onClose={() => setError('')} />}
+          {error && (() => {
+            const kind = noticeKindFromCode(refusal?.code);
+            const when = refusal?.when || [];
+            return (
+              <TicketNotice kind={kind} message={error}
+                awb={kind !== 'error' ? when.map(w => w.awb).filter(Boolean).join(', ') || undefined : undefined}
+                when={when}
+                onClose={() => { setError(''); setRefusal(null); }} />
+            );
+          })()}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-4">
           {/* Category */}
@@ -795,6 +809,13 @@ export function AdminSupport() {
               </button>
             </div>
           </div>
+
+          {/* ── Sellers (desktop): "How can we help?" — a card per category; Raise Ticket opens the form with it chosen ── */}
+          {!isAdminView && (
+            <div className="hidden md:block">
+              <TicketCategoryStrip onRaise={(c) => { setPresetCategory(c); setShowCreateModal(true); }} />
+            </div>
+          )}
 
           {/* ── Filter Row (desktop) ── */}
           <div className="hidden md:flex py-3 px-6 border-b border-[#CBD5F5] flex-wrap justify-between items-center gap-3 bg-[#F8FAFC]/50">
