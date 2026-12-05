@@ -304,7 +304,7 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
                       {best && <span className="h-[18px] px-1.5 rounded bg-[#00A86B] text-white text-[9.5px] font-bold uppercase tracking-wide inline-flex items-center shrink-0">Best value</span>}
                     </div>
                     <div className="mt-1.5 flex items-baseline gap-1 whitespace-nowrap">
-                      <span className="text-[13px] font-semibold text-[#334155] mr-0.5">Get</span>
+                      <span className="text-[13px] font-semibold text-[#334155] mr-0.5">Get up to</span>
                       <span className={`text-[17px] font-bold ${best ? 'text-[#047857]' : 'text-[#0F172A]'}`}>₹</span>
                       <span className={`text-[30px] xl:text-[32px] font-extrabold tracking-[-0.04em] tabular-nums leading-none ${best ? 'text-[#047857]' : 'text-[#0F172A]'}`}>{t.cashback.toLocaleString('en-IN')}</span>
                       <span className="ml-1 text-[12.5px] font-semibold text-[#00A86B]">cashback</span>

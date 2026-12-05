@@ -34,7 +34,7 @@ function rangeFor(label: string): { start: Date; end: Date } {
 const fmtDay = (d: Date, withYear: boolean) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) });
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function DashboardToolbar({ onRefresh, refreshing = false, right, advanced, onToggleAdvanced }: { onRefresh: () => void; refreshing?: boolean; right?: React.ReactNode; advanced?: boolean; onToggleAdvanced?: () => void }) {
+export function DashboardToolbar({ onRefresh, refreshing = false, right, advanced, onToggleAdvanced, mobileTitle }: { onRefresh: () => void; refreshing?: boolean; right?: React.ReactNode; advanced?: boolean; onToggleAdvanced?: () => void; /** Phones: a title row above the date filter, with Advanced + Refresh moved to its right. */ mobileTitle?: React.ReactNode }) {
   const { filters, updateFilter } = useDashboardFilters();
   const { start, end, label } = filters.dateRange;
   const [open, setOpen] = useState(false);
@@ -67,11 +67,37 @@ export function DashboardToolbar({ onRefresh, refreshing = false, right, advance
     setOpen(false);
   };
 
+  const actions = (
+    <>
+        {onToggleAdvanced && (
+        <button type="button" onClick={onToggleAdvanced} aria-pressed={!!advanced}
+          aria-label={advanced ? 'Switch to standard dashboard' : 'Switch to advanced dashboard'}
+          title={advanced ? 'Standard dashboard' : 'Advanced dashboard'}
+          className={`w-10 h-10 shrink-0 rounded-full border flex items-center justify-center transition-all active:scale-95 ${
+            advanced ? 'bg-[#00A86B] border-[#00A86B] text-white shadow-[0_6px_16px_-8px_rgba(0,168,107,0.8)]' : 'bg-white border-[#E2E8F0] text-[#475569] hover:text-[#00A86B] hover:border-[#00A86B]/50'}`}>
+          <motion.span key={advanced ? 'grid' : 'list'} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} transition={{ duration: 0.2 }} className="flex">
+            {advanced ? <LayoutList className="w-4 h-4" /> : <LayoutGrid className="w-4 h-4" />}
+          </motion.span>
+        </button>
+      )}
+      <button type="button" onClick={onRefresh} title="Refresh data" aria-label="Refresh dashboard"
+        className="w-10 h-10 shrink-0 rounded-full border border-[#E2E8F0] bg-white flex items-center justify-center text-[#475569] hover:text-[#00A86B] hover:border-[#00A86B]/50 active:scale-95 transition-all">
+        <RefreshCcw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+      </button>
+    </>
+  );
+
   const sameYear = start.getFullYear() === end.getFullYear();
   const rangeText = iso(start) === iso(end) ? fmtDay(start, true) : `${fmtDay(start, !sameYear)} – ${fmtDay(end, true)}`;
 
   return (
     <div className="relative flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3 py-3 border-y border-[#EEF2F6]">
+      {mobileTitle && (
+        <div className="md:hidden flex items-center justify-between gap-3">
+          <div className="min-w-0">{mobileTitle}</div>
+          <div className="flex items-center gap-2 shrink-0">{actions}</div>
+        </div>
+      )}
       <div className="flex items-center gap-2.5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {/* Quick range pills */}
         <div role="radiogroup" aria-label="Date range" className="relative inline-flex shrink-0 p-1 rounded-full bg-[#F1F5F9]">
@@ -98,23 +124,9 @@ export function DashboardToolbar({ onRefresh, refreshing = false, right, advance
         </div>
       </div>
 
-      <div className="flex items-center gap-2 lg:ml-auto min-w-0">
+      <div className={`items-center gap-2 lg:ml-auto min-w-0 ${mobileTitle && !right ? 'hidden md:flex' : 'flex'}`}>
         {right}
-        {onToggleAdvanced && (
-          <button type="button" onClick={onToggleAdvanced} aria-pressed={!!advanced}
-            aria-label={advanced ? 'Switch to standard dashboard' : 'Switch to advanced dashboard'}
-            title={advanced ? 'Standard dashboard' : 'Advanced dashboard'}
-            className={`w-10 h-10 shrink-0 rounded-full border flex items-center justify-center transition-all active:scale-95 ${
-              advanced ? 'bg-[#00A86B] border-[#00A86B] text-white shadow-[0_6px_16px_-8px_rgba(0,168,107,0.8)]' : 'bg-white border-[#E2E8F0] text-[#475569] hover:text-[#00A86B] hover:border-[#00A86B]/50'}`}>
-            <motion.span key={advanced ? 'grid' : 'list'} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} transition={{ duration: 0.2 }} className="flex">
-              {advanced ? <LayoutList className="w-4 h-4" /> : <LayoutGrid className="w-4 h-4" />}
-            </motion.span>
-          </button>
-        )}
-        <button type="button" onClick={onRefresh} title="Refresh data" aria-label="Refresh dashboard"
-          className="w-10 h-10 shrink-0 rounded-full border border-[#E2E8F0] bg-white flex items-center justify-center text-[#475569] hover:text-[#00A86B] hover:border-[#00A86B]/50 active:scale-95 transition-all">
-          <RefreshCcw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-        </button>
+        {actions}
       </div>
 
       {/* Popover lives outside the scroll row so it is never clipped */}

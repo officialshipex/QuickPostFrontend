@@ -1,3 +1,4 @@
+import { getCourierBrandLogo } from '../../../utils/courierLogo';
 import { useState } from 'react';
 import { BadgeCheck, Boxes, Info } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -115,7 +116,7 @@ function CourierSplitCard({ split, courierIcon }: { split: { name: string; value
   const visible = showAll ? rows : rows.slice(0, 7);
   const initials = (n: string) => n.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const Logo = ({ name, size = 'w-9 h-9' }: { name: string; size?: string }) => {
-    const icon = courierIcon?.(name);
+    const icon = courierIcon?.(name) || getCourierBrandLogo(name); // brand logo even when the dashboard map has none
     return (
       <span className={`${size} rounded-lg bg-white border border-[#E2E8F0] flex items-center justify-center shrink-0 overflow-hidden p-1`}>
         {icon ? <img src={icon} alt="" className="w-full h-full object-contain" /> : <span className="text-[10px] font-bold text-[#475569]">{initials(name)}</span>}
@@ -124,7 +125,7 @@ function CourierSplitCard({ split, courierIcon }: { split: { name: string; value
   };
   return (
     <section className="min-w-0 bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="text-[15px] font-semibold text-[#0F172A]">Courier Split</h3>
         <span className="text-[12px] text-[#64748B]">{rows.length} courier{rows.length === 1 ? '' : 's'} · <span className="font-semibold text-[#0F172A] tabular-nums">{total.toLocaleString('en-IN')}</span> shipments</span>
       </div>
@@ -138,7 +139,7 @@ function CourierSplitCard({ split, courierIcon }: { split: { name: string; value
             <Logo name={rows[0].name} size="w-10 h-10" />
             <div className="min-w-0 flex-1">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#047857]">Most used courier</div>
-              <div className="text-[14px] font-semibold text-[#0F172A] truncate">{rows[0].name}</div>
+              <div className="text-[14px] font-semibold text-[#0F172A] leading-snug break-words sm:truncate">{rows[0].name}</div>
             </div>
             <div className="text-right">
               <div className="text-[18px] font-semibold text-[#0F172A] tabular-nums leading-none">{share(rows[0].value).toFixed(1)}%</div>
@@ -149,13 +150,14 @@ function CourierSplitCard({ split, courierIcon }: { split: { name: string; value
           {/* Ranked list */}
           <ul className="mt-3 flex-1 flex flex-col justify-evenly divide-y divide-[#F1F5F9]">
             {visible.map((r, i) => (
-              <li key={r.name} className="py-2.5 flex items-center gap-3">
-                <span className="w-5 text-[12px] font-semibold text-[#94A3B8] tabular-nums text-center">{i + 1}</span>
+              <li key={r.name} className="py-2.5 flex items-center gap-2.5 sm:gap-3">
+                <span className="hidden sm:block w-5 text-[12px] font-semibold text-[#94A3B8] tabular-nums text-center">{i + 1}</span>
                 <Logo name={r.name} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[13px] font-medium text-[#0F172A] truncate">{r.name}</span>
-                    <span className="text-[12.5px] tabular-nums shrink-0"><span className="font-semibold text-[#0F172A]">{r.value.toLocaleString('en-IN')}</span> <span className="text-[#94A3B8]">· {share(r.value).toFixed(1)}%</span></span>
+                  {/* phones: name on its own line (never cut), count · % under it; sm+: one line */}
+                  <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2">
+                    <span className="text-[13px] font-medium text-[#0F172A] leading-snug break-words sm:truncate">{r.name}</span>
+                    <span className="text-[12px] sm:text-[12.5px] tabular-nums shrink-0"><span className="font-semibold text-[#0F172A]">{r.value.toLocaleString('en-IN')}</span> <span className="text-[#94A3B8]">· {share(r.value).toFixed(1)}%</span></span>
                   </div>
                   <div className="mt-1.5 h-1.5 rounded-full bg-[#F1F5F9] overflow-hidden">
                     <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${max > 0 ? (r.value / max) * 100 : 0}%`, background: i === 0 ? '#00A86B' : '#2F80ED' }} />
@@ -182,7 +184,7 @@ function Meter({ id, value, color, light, label, sub }: { id: string; value: num
   const ang = Math.PI * (1 - v / 100);
   return (
     <div className="flex flex-col items-center min-w-0">
-      <div className="relative w-[200px] h-[118px] shrink-0">
+      <div className="relative w-full max-w-[200px] aspect-[200/118] shrink-0">
         <svg viewBox="0 0 132 80" className="w-full h-full" aria-label={`${label} ${v.toFixed(1)}%`}>
           <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={light} /><stop offset="100%" stopColor={color} /></linearGradient></defs>
           <path d="M12 70 A54 54 0 0 1 120 70" fill="none" stroke="#EEF2F7" strokeWidth={11} strokeLinecap="round" />
@@ -190,7 +192,7 @@ function Meter({ id, value, color, light, label, sub }: { id: string; value: num
             strokeDasharray={C} initial={{ strokeDashoffset: C }} animate={{ strokeDashoffset: C * (1 - v / 100) }} transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }} />
           {v > 0 && <motion.circle r={4.5} fill="#fff" stroke={color} strokeWidth={3} initial={{ cx: 12, cy: 70 }} animate={{ cx: CX + R * Math.cos(ang), cy: CY - R * Math.sin(ang) }} transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }} />}
         </svg>
-        <span className="absolute inset-x-0 bottom-0 text-center text-[28px] font-bold tabular-nums leading-none" style={{ color }}>{v.toFixed(1)}%</span>
+        <span className="absolute inset-x-0 bottom-0 text-center text-[clamp(18px,5.5vw,28px)] sm:text-[28px] font-bold tabular-nums leading-none" style={{ color }}>{v.toFixed(1)}%</span>
       </div>
       <div className="mt-2 text-center min-w-0">
         <div className="text-[14px] font-semibold text-[#0F172A]">{label}</div>
@@ -248,7 +250,7 @@ function PickupDeliveryCard({ ship }: { ship: any }) {
       </div>
 
       {/* Rate meters */}
-      <div className="mt-4 flex-1 grid grid-cols-1 sm:grid-cols-2 items-center gap-4 rounded-xl bg-[#FAFBFC] border border-[#EEF2F6] py-5">
+      <div className="mt-4 flex-1 grid grid-cols-2 items-start content-center gap-2 sm:gap-4 rounded-xl bg-[#FAFBFC] border border-[#EEF2F6] px-2 sm:px-0 py-4 sm:py-5">
         <Meter id="m-pickup" value={pickupRate} color="#6D4FC2" light="#C4B5FD" label="Pickup rate" sub={meters[0].sub} />
         <Meter id="m-delivery" value={deliveryRate} color="#0DB25B" light="#86EFAC" label="Delivery rate" sub={meters[1].sub} />
       </div>
