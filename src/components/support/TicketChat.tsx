@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Headphones, User } from 'lucide-react';
 
 /* Support conversation: white canvas, the viewer's own messages on the right in soft brand green, the other side
@@ -32,7 +32,8 @@ export const fillTicketAck = (name: string, ticketId: string) =>
 export function TicketChat({ viewer, opening, messages, ack }: {
   /** whose view this is: their own messages go on the right */
   viewer: 'user' | 'admin';
-  opening: { name: string; at: string; category?: string; subcategory?: string; reference?: string; message: string };
+  /** `extra`: shown inside the opening bubble under the remark (the ticket's photos) */
+  opening: { name: string; at: string; category?: string; subcategory?: string; reference?: string; message: string; extra?: ReactNode };
   messages: ChatMsg[];
   /** Auto acknowledgement (from QuickPost Support) placed right after the opening message. */
   ack?: string;
@@ -79,6 +80,7 @@ export function TicketChat({ viewer, opening, messages, ack }: {
                   {isOpening && <span className="font-semibold">Remark: </span>}{m.message}
                   {!isAck && <span className="inline-block w-[70px]" aria-hidden />}
                 </p>
+                {i === 0 && opening.extra && <div className="pb-4">{opening.extra}</div>}
                 {!isAck && <span className="absolute right-3 bottom-2 text-[10.5px] font-semibold text-[#0F172A]">{timeOf(m.sentAt)}</span>}
               </div>
               {mine && <Avatar side={m.sender} name={m.senderName} />}

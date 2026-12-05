@@ -20,6 +20,8 @@ export interface Ticket {
   phoneNumber: string;
   userId: string;
   email: string;
+  /** email the seller gave for replies (absent = their registered email) */
+  replyEmail?: string;
   isAdmin: boolean;
   company: string;
   status: 'new' | 'open' | 'awaiting_response' | 'closed' | 'active' | 'resolved' | 'deleted';
@@ -108,6 +110,23 @@ export const handbackTicket = async (id: string, note: string, close: boolean): 
   return data.ticket;
 };
 
+/** Photos a seller can attach to a new ticket (the server checks the same and re-saves them as JPEG) */
+export const TICKET_IMAGE_LIMIT = 3;
+export const TICKET_IMAGE_MAX_MB = 10;
+export const TICKET_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** Message lengths: a seller's ticket / reply, and a staff reply (backend services/TicketController.js) */
+export const TICKET_MESSAGE_MAX = 2000;
+export const STAFF_REPLY_MAX = 5000;
+
+const IMAGE_PATH_RE = /\.(jpe?g|png|webp|gif)$/i;
+export const isImagePath = (p: string) => IMAGE_PATH_RE.test(p || '');
+
+/** One of a ticket's attachments, fetched with the login (the file is not public) */
+export const fetchTicketAttachment = async (id: string, index: number): Promise<Blob> => {
+  const { data } = await apiClient.get(`/support/${id}/attachments/${index}`, { responseType: 'blob' });
+  return data;
+};
+
 export const closeTicket = async (id: string): Promise<Ticket> => {
   const { data } = await apiClient.put(`/support/${id}/close`);
   return data.ticket;
@@ -122,9 +141,12 @@ export const createTicket = async (fields: {
   phoneNumber: string;
   email: string;
   company: string;
-}): Promise<Ticket> => {
+  /** optional: where staff replies are emailed (empty = the registered email) */
+  replyEmail?: string;
+}, images: File[] = []): Promise<Ticket> => {
   const form = new FormData();
   Object.entries(fields).forEach(([k, v]) => { if (v) form.append(k, v); });
+  images.forEach(file => form.append('attachments', file));
   const { data } = await apiClient.post('/support', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });

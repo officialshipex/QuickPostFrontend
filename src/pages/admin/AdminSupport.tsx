@@ -1,6 +1,7 @@
 import { TicketNotice, noticeKindFromCode, type NoticeWhen } from '../../components/support/TicketNotice';
 import { TicketCategoryStrip } from '../../components/support/TicketCategoryStrip';
 import { TicketChat } from '../../components/support/TicketChat';
+import { TicketImagePicker, TicketAttachments } from '../../components/support/TicketImages';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -28,6 +29,7 @@ import { apiClient } from '../../services/apiClient';
 import {
   getAllTickets, getUserTickets, viewTicket, replyToTicket, closeTicket, createTicket,
   transferTicket, addInternalNote, handbackTicket, teamOf, salesOwnerName, TEAM_LABEL,
+  TICKET_MESSAGE_MAX, STAFF_REPLY_MAX,
   type Ticket, type SupportTeam, type TicketInternalNote
 } from '../../services/api/supportService';
 
@@ -143,6 +145,7 @@ const AWB_REQUIRED: Record<string, string[]> = {
   'Finance': ['Request to Revise shipping charges'],
   'Claims': ['Issues with Lost/Damaged/Wrong delivery etc claim amount'],
 };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const isAwbRequired = (category: string, subcategory: string) => (AWB_REQUIRED[category] || []).includes(subcategory);
 // When a ticket of this kind is accepted — shown under the AWB field so the seller knows before writing
 const TICKET_HINT: Record<string, string> = {
@@ -180,6 +183,9 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
   // Orders without an AWB are referenced by order ID (sent as part of the message).
   const [orderRef, setOrderRef]       = useState(!prefill?.awb && prefill?.orderId ? prefill.orderId : '');
   const [message, setMessage]         = useState('');
+  // optional: where our replies are emailed (empty = the registered email)
+  const [replyEmail, setReplyEmail]   = useState('');
+  const [images, setImages]           = useState<File[]>([]);
   const [submitting, setSubmitting]   = useState(false);
   const [error, setError]             = useState('');
   // a server refusal's reason code + dates (only "not late yet" refusals carry one)
@@ -231,12 +237,24 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
 
   const subcategoryOptions = category ? (SUBCATEGORIES[category] || []) : [];
   const awbNeeded = isAwbRequired(category, subcategory);
+  // the order reference goes in front of the message, so it counts towards the length
+  const refPrefix = orderRef.trim() ? `Order ID: #${orderRef.trim().replace(/^#/, '')}\n\n` : '';
+  const messageMax = TICKET_MESSAGE_MAX - refPrefix.length;
+  const replyEmailBad = !!replyEmail.trim() && !EMAIL_RE.test(replyEmail.trim());
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setRefusal(null); // the notice kind comes only from a server refusal's code
-    if (!category || !subcategory || !message) {
+    if (!category || !subcategory || !message.trim()) {
       setError('Category, subcategory and message are required.');
+      return;
+    }
+    if (message.length > messageMax) {
+      setError(`The message is too long: ${message.length} characters, at most ${messageMax}.`);
+      return;
+    }
+    if (replyEmailBad) {
+      setError(`"${replyEmail.trim()}" is not a valid email address. Correct it, or leave it empty to get replies at your registered email.`);
       return;
     }
     if (awbNeeded && !awbNumbers.trim()) {
@@ -250,11 +268,10 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
     setSubmitting(true);
     setError('');
     try {
-      const ref = orderRef.trim().replace(/^#/, '');
-      const fullMessage = ref ? `Order ID: #${ref}
-
-${message}` : message;
-      const ticket = await createTicket({ ...userInfo, category, subcategory, awbNumbers, message: fullMessage });
+      const ticket = await createTicket(
+        { ...userInfo, category, subcategory, awbNumbers, message: refPrefix + message, replyEmail: replyEmail.trim() },
+        images,
+      );
       onCreated(ticket);
       onClose();
     } catch (err: any) {
@@ -375,8 +392,31 @@ ${message}` : message;
           {/* Message */}
           <div>
             <label className="block text-[12px] font-semibold text-[#475569] mb-1.5">Message *</label>
-            <textarea value={message} onChange={e => setMessage(e.target.value)} placeholder="Describe the issue in detail..." rows={5} className="w-full px-3.5 py-3 rounded-xl border border-[#E2E8F0] text-[12px] font-medium focus:outline-none focus:ring-2 focus:ring-[#00A86B]/15 focus:border-[#00A86B] transition-colors resize-none" />
+            {/* drag the bottom-right corner to make it taller */}
+            <textarea value={message} onChange={e => setMessage(e.target.value.slice(0, messageMax))} maxLength={messageMax}
+              placeholder="Describe the issue in detail..." rows={6}
+              className="w-full min-h-[120px] max-h-[60vh] px-3.5 py-3 rounded-xl border border-[#E2E8F0] text-[12.5px] leading-5 font-medium focus:outline-none focus:ring-2 focus:ring-[#00A86B]/15 focus:border-[#00A86B] transition-colors resize-y" />
+            <p className={`text-[11px] mt-1 text-right ${message.length >= messageMax ? 'text-red-600 font-semibold' : message.length > messageMax * 0.9 ? 'text-amber-600' : 'text-[#94A3B8]'}`}>
+              {message.length}/{messageMax} characters
+            </p>
           </div>
+
+          {/* Email for replies (optional) */}
+          <div>
+            <label className="block text-[12px] font-semibold text-[#475569] mb-1.5">
+              Email for replies <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <input type="email" value={replyEmail} onChange={e => setReplyEmail(e.target.value)} maxLength={254} autoComplete="email"
+              placeholder={userInfo?.email || 'name@example.com'}
+              className={`w-full h-10 px-3.5 rounded-xl border text-[12px] font-medium focus:outline-none focus:ring-2 focus:ring-[#00A86B]/15 focus:border-[#00A86B] transition-colors ${replyEmailBad ? 'border-red-400 bg-red-50' : 'border-[#E2E8F0]'}`} />
+            <p className={`text-[11px] mt-1 ${replyEmailBad ? 'text-red-600 font-semibold' : 'text-[#64748B]'}`}>
+              {replyEmailBad
+                ? 'This is not a valid email address.'
+                : `Our replies to this ticket are emailed here. Leave it empty to get them at your registered email${userInfo?.email ? ` (${userInfo.email})` : ''}.`}
+            </p>
+          </div>
+
+          <TicketImagePicker files={images} onChange={setImages} />
         </div>
 
         <div className="bg-white border-t border-[#E2E8F0] px-5 md:px-7 py-4 flex gap-3 md:justify-end shrink-0">
@@ -461,6 +501,7 @@ export function AdminSupport() {
 
   // Drawer state
   const [replyText, setReplyText]       = useState('');
+  const replyMax = isAdminView ? STAFF_REPLY_MAX : TICKET_MESSAGE_MAX;
   const [replying, setReplying]         = useState(false);
   const [closing, setClosing]           = useState(false);
 
@@ -1249,6 +1290,7 @@ export function AdminSupport() {
                 <div className="flex justify-between"><span className="text-[#64748B]">Category</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.category}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Subcategory</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A] text-right max-w-[60%]">{selectedTicket.subcategory}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Email</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.email}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-[#64748B]">Replies emailed to</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A] text-right break-all">{selectedTicket.replyEmail || 'Registered email'}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Phone</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.phoneNumber}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Company</span><span className="text-[12px] font-normal md:font-semibold text-[#0F172A]">{selectedTicket.company}</span></div>
                 {selectedTicket.awbNumbers.length > 0 && (
@@ -1267,6 +1309,9 @@ export function AdminSupport() {
                     name: selectedTicket.fullname, at: selectedTicket.createdAt, message: selectedTicket.message,
                     category: selectedTicket.category, subcategory: selectedTicket.subcategory,
                     reference: (selectedTicket.awbNumbers || []).join(', ') || undefined,
+                    extra: selectedTicket.attachments?.length
+                      ? <TicketAttachments key={selectedTicket._id} ticketId={selectedTicket._id} attachments={selectedTicket.attachments} />
+                      : undefined,
                   }}
                   messages={selectedTicket.messages} />
               </div>
@@ -1375,19 +1420,20 @@ export function AdminSupport() {
               {/* Reply box — hidden if closed */}
               {selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && (
                 <div className="sticky bottom-0 z-20 mt-auto -mx-5 md:-mx-7 px-5 md:px-7 py-3 bg-white border-t border-[#E2E8F0]">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-end gap-3">
                   <div className="flex-1 flex items-end rounded-xl bg-[#EEF0F2] pl-4 pr-2 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#00A86B]/25 transition-all">
+                    {/* several lines tall; drag the corner for more. Enter = new line, Ctrl + Enter sends */}
                     <textarea
                       value={replyText}
-                      onChange={e => setReplyText(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (replyText.trim() && !replying) handleReply(); } }}
-                      rows={1}
-                      className="flex-1 min-h-[40px] max-h-40 py-2.5 text-[13.5px] leading-5 bg-transparent focus:outline-none resize-none [field-sizing:content]"
-                      placeholder="Reply"
+                      onChange={e => setReplyText(e.target.value.slice(0, replyMax))}
+                      onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); if (replyText.trim() && !replying) handleReply(); } }}
+                      rows={isAdminView ? 5 : 3}
+                      maxLength={replyMax}
+                      className={`flex-1 ${isAdminView ? 'min-h-[120px]' : 'min-h-[76px]'} max-h-[50vh] py-2.5 text-[13.5px] leading-5 bg-transparent focus:outline-none resize-y`}
+                      placeholder={isAdminView ? 'Write your reply to the seller…' : 'Reply'}
                       aria-label="Reply"
                     />
                   </div>
-                    <span aria-hidden className="w-px h-10 bg-[#E2E8F0]" />
                     <button
                       onClick={handleReply}
                       disabled={replying || !replyText.trim()}
@@ -1397,7 +1443,14 @@ export function AdminSupport() {
                       {replying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 -ml-0.5" />}
                     </button>
                   </div>
-                  <p className="mt-1 pl-2 text-[11px] text-[#94A3B8]">Enter to send · Shift + Enter for a new line</p>
+                  <div className="mt-1 px-2 flex items-center justify-between gap-3 text-[11px]">
+                    <span className="text-[#94A3B8]">
+                      Ctrl + Enter to send{isAdminView ? ` · also emailed to ${selectedTicket.replyEmail || 'the seller\'s registered email'}` : ''}
+                    </span>
+                    <span className={replyText.length >= replyMax ? 'text-red-600 font-semibold' : replyText.length > replyMax * 0.9 ? 'text-amber-600' : 'text-[#94A3B8]'}>
+                      {replyText.length}/{replyMax}
+                    </span>
+                  </div>
                   <div className="flex gap-2 mt-2">
                     {isAdminView && (
                       <button
