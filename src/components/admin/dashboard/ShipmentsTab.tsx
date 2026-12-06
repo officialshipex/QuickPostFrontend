@@ -202,9 +202,14 @@ function Meter({ id, value, color, light, label, sub }: { id: string; value: num
   );
 }
 
+/** On-time pickup / delivery of the shipments booked in the range (backend dashboard.controller.js onTimeFacet):
+    picked up on or before the estimated pickup day; delivered on or before the EDD day. "Due" = what can already
+    be judged (done, or still not done after its day). */
+export interface OnTimeStats { pickupOnTime?: number; pickupDue?: number; deliveryOnTime?: number; deliveryDue?: number }
+
 /** Pickup & Delivery Performance — compact: one journey strip (Booked › Picked up › In transit › Delivered)
-    and two rate meters. Same formulas as the old Overview card. */
-function PickupDeliveryCard({ ship }: { ship: any }) {
+    and the on-time pickup / delivery rate meters. */
+function PickupDeliveryCard({ ship, onTime = {} }: { ship: any; onTime?: OnTimeStats }) {
   // ship.total = shipments booked in the range (never-shipped and cancelled orders excluded)
   const total = n(ship.total);
   const notPicked = n(ship.readyToShip) + n(ship.processing);
@@ -212,17 +217,20 @@ function PickupDeliveryCard({ ship }: { ship: any }) {
   const inFlight = n(ship.inTransit) + n(ship.outForDelivery);
   const delivered = n(ship.delivered);
   const rto = n(ship.rtoInitiated) + n(ship.rtoInTransitInRange) + n(ship.rto);   // same shipments, RTO at any stage
-  const pickupRate = total > 0 ? (pickedUp / total) * 100 : 0;
-  const deliveryRate = total > 0 ? (delivered / total) * 100 : 0;
+  const pickupDue = n(onTime.pickupDue);
+  const deliveryDue = n(onTime.deliveryDue);
+  const pickupRate = pickupDue > 0 ? (n(onTime.pickupOnTime) / pickupDue) * 100 : 0;
+  const deliveryRate = deliveryDue > 0 ? (n(onTime.deliveryOnTime) / deliveryDue) * 100 : 0;
   const stages = [
     { label: 'Booked', value: total, color: '#475569' },
     { label: 'Picked up', value: pickedUp, color: '#6D4FC2' },
     { label: 'In transit', value: inFlight, color: '#2F80ED' },
     { label: 'Delivered', value: delivered, color: '#0DB25B' },
   ];
+  // no counts under the meters: only the on-time percentage and what it means
   const meters = [
-    { label: 'Pickup rate', value: pickupRate, color: '#6D4FC2', sub: `${pickedUp.toLocaleString('en-IN')} / ${total.toLocaleString('en-IN')}` },
-    { label: 'Delivery rate', value: deliveryRate, color: '#0DB25B', sub: `${delivered.toLocaleString('en-IN')} / ${total.toLocaleString('en-IN')}` },
+    { sub: pickupDue > 0 ? 'Picked up by the pickup date' : 'No pickups due yet' },
+    { sub: deliveryDue > 0 ? 'Delivered by the EDD' : 'No deliveries due yet' },
   ];
   return (
     <section className="min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col">
@@ -251,14 +259,14 @@ function PickupDeliveryCard({ ship }: { ship: any }) {
 
       {/* Rate meters */}
       <div className="mt-4 flex-1 grid grid-cols-2 items-start content-center gap-2 sm:gap-4 rounded-xl bg-[#FAFBFC] border border-[#EEF2F6] px-2 sm:px-0 py-4 sm:py-5">
-        <Meter id="m-pickup" value={pickupRate} color="#6D4FC2" light="#C4B5FD" label="Pickup rate" sub={meters[0].sub} />
-        <Meter id="m-delivery" value={deliveryRate} color="#0DB25B" light="#86EFAC" label="Delivery rate" sub={meters[1].sub} />
+        <Meter id="m-pickup" value={pickupRate} color="#6D4FC2" light="#C4B5FD" label="On-time pickup rate" sub={meters[0].sub} />
+        <Meter id="m-delivery" value={deliveryRate} color="#0DB25B" light="#86EFAC" label="On-time delivery rate" sub={meters[1].sub} />
       </div>
     </section>
   );
 }
 
-export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit = [], courierIcon, attempts = {} }: { ship?: any; fmt: (v: any) => string; weightSplit?: { range: string; count: number }[]; couriersSplit?: { name: string; value: number }[]; courierIcon?: (n: string) => string | null | undefined; attempts?: { first?: number; second?: number; third?: number; more?: number } }) {
+export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit = [], courierIcon, attempts = {}, onTime }: { ship?: any; fmt: (v: any) => string; weightSplit?: { range: string; count: number }[]; couriersSplit?: { name: string; value: number }[]; courierIcon?: (n: string) => string | null | undefined; attempts?: { first?: number; second?: number; third?: number; more?: number }; onTime?: OnTimeStats }) {
   const total = n(ship.total);
   const delivered = n(ship.delivered);
   // Delivered shipments by attempt (1 + NDR rounds before delivery); adds up to Delivered
@@ -303,7 +311,7 @@ export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit =
           </div>
         </section>
       </div>
-      <PickupDeliveryCard ship={ship} />
+      <PickupDeliveryCard ship={ship} onTime={onTime} />
     </div>
     <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
       <WeightCard split={weightSplit} />

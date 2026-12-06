@@ -606,7 +606,7 @@ export function AdminDashboard() {
           aria-busy={showSkeleton}>
         {dashTab === 'shipments' && (
           <>
-            <ShipmentsTab ship={ship} fmt={fmt} weightSplit={cardData?.weightSplit || []} couriersSplit={graphs?.couriersSplit || []} courierIcon={courierIcon} attempts={overview?.deliveryAttempts} />
+            <ShipmentsTab ship={ship} fmt={fmt} weightSplit={cardData?.weightSplit || []} couriersSplit={graphs?.couriersSplit || []} courierIcon={courierIcon} attempts={overview?.deliveryAttempts} onTime={overview?.onTimeStats} />
         {/* ── Row 3: Shipments Details ───────────────────────────────── */}
         <SectionHeading title="Shipments Details" />
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
