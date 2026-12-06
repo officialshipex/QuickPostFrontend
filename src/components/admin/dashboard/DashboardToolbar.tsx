@@ -43,6 +43,18 @@ export function DashboardToolbar({ onRefresh, refreshing = false, right, advance
   const [err, setErr] = useState('');
   const popRef = useRef<HTMLDivElement>(null);   // the date pill (anchor)
   const panelRef = useRef<HTMLDivElement>(null); // the popover
+  const rootRef = useRef<HTMLDivElement>(null);
+  /* Popover position, measured on open from where the pill really is on screen (the pill sits in a sideways-scrolling
+     row, so offsetLeft is wrong once that row scrolls on phones) and clamped so the panel stays inside the toolbar. */
+  const [pos, setPos] = useState({ left: 0, top: 0 });
+  useEffect(() => {
+    if (!open || !popRef.current || !rootRef.current) return;
+    const root = rootRef.current.getBoundingClientRect();
+    const pill = popRef.current.getBoundingClientRect();
+    const panelW = Math.min(320, window.innerWidth - 32);
+    const maxLeft = Math.max(0, root.width - panelW);
+    setPos({ left: Math.min(Math.max(0, pill.left - root.left), maxLeft), top: pill.top - root.top });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -91,7 +103,7 @@ export function DashboardToolbar({ onRefresh, refreshing = false, right, advance
   const rangeText = iso(start) === iso(end) ? fmtDay(start, true) : `${fmtDay(start, !sameYear)} – ${fmtDay(end, true)}`;
 
   return (
-    <div className="relative flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3 py-3 border-y border-[#EEF2F6]">
+    <div ref={rootRef} className={`relative flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3 py-3 border-y border-[#EEF2F6] ${open ? 'z-[130]' : ''}`}>
       {mobileTitle && (
         <div className="md:hidden flex items-center justify-between gap-3">
           <div className="min-w-0">{mobileTitle}</div>
@@ -136,33 +148,35 @@ export function DashboardToolbar({ onRefresh, refreshing = false, right, advance
             initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
             className="absolute z-[120] mt-[48px] w-[320px] max-w-[calc(100vw-32px)] bg-white rounded-2xl border border-[#EEF2F6] shadow-[0_24px_48px_-16px_rgba(15,23,42,0.28)] p-3"
-            style={{ left: popRef.current ? popRef.current.offsetLeft : 0, top: popRef.current ? popRef.current.offsetTop : 0 }}
+            style={{ left: pos.left, top: pos.top }}
             ref={panelRef}>
-            <div className="grid grid-cols-3 gap-1.5">
-              {MORE.map(m => (
-                <button key={m} type="button" onClick={() => apply(m)}
-                  className={`h-8 rounded-full text-[12px] font-semibold transition-colors ${label === m ? 'bg-[#ECFDF5] text-[#047857]' : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]'}`}>
-                  {label === m && <Check className="inline w-3 h-3 mr-0.5 -mt-0.5" />}{m}
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 pt-3 border-t border-[#F1F5F9]">
-              <div className="text-[11.5px] font-semibold uppercase tracking-wide text-[#94A3B8]">Custom range</div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <label className="block"><span className="block mb-1 text-[11.5px] text-[#64748B]">From</span>
-                  <input type="date" value={cStart} max={cEnd || undefined} onChange={e => setCStart(e.target.value)}
-                    className="w-full h-9 px-3 rounded-full border border-[#E2E8F0] text-[12.5px] text-[#0F172A] focus:outline-none focus:border-[#00A86B]" /></label>
-                <label className="block"><span className="block mb-1 text-[11.5px] text-[#64748B]">To</span>
-                  <input type="date" value={cEnd} min={cStart || undefined} max={iso(new Date())} onChange={e => setCEnd(e.target.value)}
-                    className="w-full h-9 px-3 rounded-full border border-[#E2E8F0] text-[12.5px] text-[#0F172A] focus:outline-none focus:border-[#00A86B]" /></label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {MORE.map(m => (
+                  <button key={m} type="button" onClick={() => apply(m)}
+                    className={`h-8 rounded-full text-[12px] font-semibold transition-colors ${label === m ? 'bg-[#ECFDF5] text-[#047857]' : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]'}`}>
+                    {label === m && <Check className="inline w-3 h-3 mr-0.5 -mt-0.5" />}{m}
+                  </button>
+                ))}
               </div>
-              {err && <p className="mt-1.5 text-[11.5px] text-red-500">{err}</p>}
-              <button type="button" onClick={applyCustom}
-                className="mt-3 w-full h-9 rounded-full bg-[#00A86B] hover:bg-[#00965F] text-white text-[12.5px] font-bold transition-colors">Apply range</button>
-            </div>
+              <div className="mt-3 pt-3 border-t border-[#F1F5F9]">
+                <div className="text-[11.5px] font-semibold uppercase tracking-wide text-[#94A3B8]">Custom range</div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <label className="block"><span className="block mb-1 text-[11.5px] text-[#64748B]">From</span>
+                    <input type="date" value={cStart} max={cEnd || undefined} onChange={e => setCStart(e.target.value)}
+                      className="w-full h-9 px-3 rounded-full border border-[#E2E8F0] text-[12.5px] text-[#0F172A] focus:outline-none focus:border-[#00A86B]" /></label>
+                  <label className="block"><span className="block mb-1 text-[11.5px] text-[#64748B]">To</span>
+                    <input type="date" value={cEnd} min={cStart || undefined} max={iso(new Date())} onChange={e => setCEnd(e.target.value)}
+                      className="w-full h-9 px-3 rounded-full border border-[#E2E8F0] text-[12.5px] text-[#0F172A] focus:outline-none focus:border-[#00A86B]" /></label>
+                </div>
+                {err && <p className="mt-1.5 text-[11.5px] text-red-500">{err}</p>}
+                <button type="button" onClick={applyCustom}
+                  className="mt-3 w-full h-9 rounded-full bg-[#00A86B] hover:bg-[#00965F] text-white text-[12.5px] font-bold transition-colors">Apply range</button>
+              </div>
           </motion.div>
         )}
       </AnimatePresence>
+
     </div>
   );
 }
+
