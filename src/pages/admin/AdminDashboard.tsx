@@ -154,13 +154,19 @@ function MiniStatCard({ title, value, icon: Icon, to: toProp, className = '' }: 
   const to = useCardLinks() ? toProp : undefined;   // seller side: cards are not clickable
   // Duotone line icon (outline + soft tinted fill), one brand colour across all cards.
   const inner = (
-    <div className={`min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] px-3.5 py-3 md:px-4 md:py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] group ${to ? 'cursor-pointer hover:border-[#00A86B]/50 hover:shadow-md transition-all duration-150' : ''}`}>
+    <div className={`min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] px-3 py-2.5 md:px-4 md:py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] group ${to ? 'cursor-pointer hover:border-[#00A86B]/50 hover:shadow-md transition-all duration-150' : ''}`}>
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className={`text-[12px] md:text-[13px] font-medium leading-tight truncate transition-colors ${to ? 'text-[#64748B] group-hover:text-[#00A86B]' : 'text-[#64748B]'}`}>{title}</div>
-          <div className="mt-1.5 text-[18px] md:text-[22px] font-bold text-[#0F172A] tabular-nums leading-tight truncate">{value}</div>
+        <div className="min-w-0 flex-1">
+          {/* Phones: small icon + full title (wraps to 2 lines only when it must).
+              Desktop: title alone, icon on the right as before. */}
+          <div className="flex items-start gap-1.5">
+            {Icon && <Icon className="md:hidden w-4 h-4 mt-px shrink-0 text-[#00A86B]" strokeWidth={1.8} fill="currentColor" fillOpacity={0.12} />}
+            <div className={`text-[12px] md:text-[13px] font-medium leading-[1.3] md:leading-tight line-clamp-2 md:line-clamp-none md:truncate transition-colors ${to ? 'text-[#64748B] group-hover:text-[#00A86B]' : 'text-[#64748B]'}`}>{title}</div>
+          </div>
+          {/* amount always on one line, scaled to the card on phones */}
+          <div className="mt-0.5 md:mt-1.5 pl-[5px] md:pl-0 text-[clamp(14px,4.2vw,18px)] md:text-[22px] font-bold text-[#0F172A] tabular-nums tracking-[-0.01em] leading-tight whitespace-nowrap overflow-hidden text-ellipsis">{value}</div>
         </div>
-        {Icon && <Icon className={`${DASH_ICON} shrink-0`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />}
+        {Icon && <Icon className={`hidden md:block ${DASH_ICON} shrink-0`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />}
       </div>
     </div>
   );

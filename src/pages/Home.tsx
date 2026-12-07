@@ -5,6 +5,7 @@ import { Footer } from '../components/layout/Footer';
 import { HeroSection } from '../components/sections/HeroSection';
 import { TrustedBrands } from '../components/sections/TrustedBrands';
 import { AmbitionShowcase } from '../components/sections/AmbitionShowcase';
+import { SwitchStory } from '../components/sections/SwitchStory';
 import { Features } from '../components/sections/Features';
 import { ProfitsSection } from '../components/sections/ProfitsSection';
 import { HowItWorks } from '../components/sections/HowItWorks';
@@ -36,6 +37,8 @@ export function Home() {
         {/* desktop only (the section hides itself below lg) */}
         <AmbitionShowcase />
         <TrustedBrands />
+        {/* desktop only: brand film (renders nothing below lg, so the video never loads on phones) */}
+        <SwitchStory />
         <Features />
         <Suspense fallback={<div aria-hidden className="bg-[#F4F6F5] py-[48px] md:py-[80px]"><div className="max-w-[1320px] mx-auto px-4 md:px-8"><div className="min-h-[420px] lg:min-h-[480px]" /></div></div>}>
           <ShippingNetworkScene />

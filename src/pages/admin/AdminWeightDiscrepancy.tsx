@@ -1,3 +1,4 @@
+import { TabCountPill } from '../../components/ui/TabCountPill';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -66,6 +67,9 @@ const TAB_STATUS: Record<TabName, string> = {
   Complete: 'Accepted',
   Dispute:  'Discrepancy Raised',
 };
+
+/** which summary count each tab shows in its pill */
+const WD_COUNT_KEY: Record<TabName, string> = { All: 'all', Pending: 'pending', Complete: 'accepted', Dispute: 'discrepancy raised' };
 
 // Each tab gets its own URL sub-route (/admin/weight-discrepancy/:tabSlug) so refresh, back/forward and deep links work per-status.
 const TAB_SLUG_MAP: Record<TabName, string> = {
@@ -390,6 +394,7 @@ export function AdminWeightDiscrepancy() {
       else if (!isAdminView && currentUserId) userParams.userSearch = currentUserId;
 
       const statuses = [
+        { key: 'all',                 status: '' },
         { key: 'pending',             status: 'pending' },
         { key: 'accepted',            status: 'Accepted' },
         { key: 'discrepancy raised',  status: 'Discrepancy Raised' },
@@ -399,7 +404,7 @@ export function AdminWeightDiscrepancy() {
       const results = await Promise.all(
         statuses.map(({ status }) =>
           apiClient.get('/dispreancy/getAllDiscrepancy', {
-            params: { ...userParams, status, limit: 1, page: 1 },
+            params: { ...userParams, ...(status ? { status } : {}), limit: 1, page: 1 },
           })
         )
       );
@@ -710,8 +715,9 @@ export function AdminWeightDiscrepancy() {
                   ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
                   className={`relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full flex items-center gap-1.5 cursor-pointer ${
                     activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'
-                  }`}>
-                  {tab}
+                  } group`}>
+                  <span>{tab}</span>
+                  {!isAdminView && <TabCountPill value={counts[WD_COUNT_KEY[tab]]} active={activeTab === tab} />}
                 </button>
               ))}
             </div>

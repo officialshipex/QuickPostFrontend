@@ -1,4 +1,5 @@
 import { OrderRefId } from '../../components/ui/OrderRefId';
+import { TabCountPill } from '../../components/ui/TabCountPill';
 import { customerOrderIdOf, orderReferenceOf } from '../../utils/customerOrderId';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
@@ -759,6 +760,45 @@ export function AdminOrders() {
     }
   }, [buildOrderParams, page, rowsPerPage]);
 
+  // ── Tab counts (seller, desktop only): shipment totals per tab under the current filters.
+  // Same list endpoint with limit 1, so each number always agrees with what its tab lists. The main tabs refresh after
+  // every list load (shipping / cancelling an order moves the numbers right away); the More tabs load when that menu
+  // opens, so a normal page load stays at a handful of light requests.
+  const [tabCounts, setTabCounts] = useState<Partial<Record<string, number>>>({});
+  const countSeqRef = useRef<Record<string, number>>({});
+  const loadTabCounts = useCallback((tabs: string[], group: string) => {
+    if (isAdminView || !currentUserId) return;
+    if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) return;
+    const seq = (countSeqRef.current[group] = (countSeqRef.current[group] || 0) + 1);
+    const base = buildOrderParams(1, 1);
+    Promise.all(tabs.map(tab => {
+      const params: Record<string, any> = { ...base };
+      const st = STATUS_FOR_TAB[tab] || [];
+      if (st.length) params.status = st; else delete params.status;
+      return apiClient.get('/admin/filterEmployeeOrders', { params })
+        .then(r => [tab, Number(r.data?.totalOrders ?? r.data?.totalRecords ?? 0)] as const)
+        .catch(() => [tab, undefined] as const);
+    })).then(rows => {
+      if (seq !== countSeqRef.current[group]) return; // a newer count for this group is on its way
+      setTabCounts(prev => {
+        const next = { ...prev };
+        rows.forEach(([tab, n]) => { if (n !== undefined && Number.isFinite(n)) next[tab] = n; });
+        return next;
+      });
+    });
+  }, [buildOrderParams, isAdminView, currentUserId]);
+
+  useEffect(() => {
+    if (loading) return;
+    loadTabCounts(MAIN_TABS, 'main');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, loading, isAdminView, currentUserId]);
+
+  useEffect(() => {
+    if (showMore) loadTabCounts(MORE_TABS, 'more');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showMore]);
+
   // ── RTO risk history — fetch a bulk, unfiltered sample of this account's orders (all
   // statuses) once and aggregate real per-customer/pincode/courier RTO rates from it.
   // Re-runs whenever the account being viewed changes (admin switching users, or the
@@ -1442,9 +1482,13 @@ export function AdminOrders() {
                       key={tab}
                       onClick={() => handleTabChange(tab)}
                       ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
-                      className={`relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}
+                      className={`group relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer inline-flex items-center ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}
                     >
-                      {tab}
+                      <span>{tab}</span>
+                      {/* shipment count pill: seller, desktop only */}
+                      {!isAdminView && (
+                        <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1454,14 +1498,15 @@ export function AdminOrders() {
                     onClick={() => setShowMore(!showMore)}
                     className={`px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold flex items-center gap-1 transition-colors whitespace-nowrap rounded-full cursor-pointer ${MORE_TABS.includes(activeTab) ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}
                   >
-                    {MORE_TABS.includes(activeTab) ? activeTab : 'More'} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+                    {MORE_TABS.includes(activeTab) ? activeTab : 'More'}{!isAdminView && MORE_TABS.includes(activeTab) && <TabCountPill value={tabCounts[activeTab]} active />} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} />
                   </button>
                   {showMore && (
-                    <div className="absolute top-full right-0 md:left-0 md:right-auto mt-1 w-48 bg-white rounded-xl shadow-xl border border-[#E2E8F0] overflow-hidden z-[200] max-h-[60vh] overflow-y-auto">
+                    <div className="absolute top-full right-0 md:left-0 md:right-auto mt-1 w-48 md:w-56 bg-white rounded-xl shadow-xl border border-[#E2E8F0] overflow-hidden z-[200] max-h-[60vh] overflow-y-auto">
                       {MORE_TABS.map(tab => (
                         <button key={tab} onClick={() => handleTabChange(tab)}
-                          className={`w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-[#F8FAFC] transition-colors ${activeTab === tab ? 'text-[#00A86B] bg-[#00A86B]/5' : 'text-[#475569]'}`}>
-                          {tab}
+                          className={`group w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-[#F8FAFC] transition-colors flex items-center justify-between gap-2 ${activeTab === tab ? 'text-[#00A86B] bg-[#00A86B]/5' : 'text-[#475569]'}`}>
+                          <span className="truncate">{tab}</span>
+                          {!isAdminView && <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />}
                         </button>
                       ))}
                     </div>
@@ -3033,3 +3078,4 @@ export function AdminOrders() {
     </AdminLayout>
   );
 }
+

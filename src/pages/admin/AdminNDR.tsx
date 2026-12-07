@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
+import { TabCountPill } from '../../components/ui/TabCountPill';
 import { Toast } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { getToken } from '../../utils/session';
@@ -339,6 +340,30 @@ export function AdminNDR() {
     return params;
   }, [activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickups, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdminView, currentUserId]);
 
+  // ── Tab counts (seller, desktop only): NDR totals per tab under the current filters, from the same endpoint
+  // with limit 1 so each number agrees with its tab. Refreshed after every list load (actions move them right away).
+  const [tabCounts, setTabCounts] = useState<Partial<Record<string, number>>>({});
+  const countSeqRef = useRef(0);
+  const loadTabCounts = useCallback(() => {
+    if (isAdminView || !currentUserId) return;
+    if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) return;
+    const seq = ++countSeqRef.current;
+    const base = buildOrderParams(1, 1);
+    delete base.status; delete base.ndrStatus; delete base.tab;
+    Promise.all(TABS.map(tab =>
+      apiClient.get('/admin/filterNdrOrdersForEmployee', { params: { ...base, ...(TAB_PARAMS[tab] || {}) } })
+        .then(r => [tab, Number(r.data?.totalOrders ?? r.data?.totalRecords ?? 0)] as const)
+        .catch(() => [tab, undefined] as const),
+    )).then(rows => {
+      if (seq !== countSeqRef.current) return;
+      setTabCounts(prev => {
+        const next = { ...prev };
+        rows.forEach(([tab, n]) => { if (n !== undefined && Number.isFinite(n)) next[tab] = n; });
+        return next;
+      });
+    });
+  }, [buildOrderParams, isAdminView, currentUserId]);
+
   const fetchOrders = useCallback(async (pg = page) => {
     setLoading(true);
     try {
@@ -363,6 +388,11 @@ export function AdminNDR() {
       setLoading(false);
     }
   }, [buildOrderParams, page, rowsPerPage]);
+
+  useEffect(() => {
+    if (!loading) loadTabCounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, loading, isAdminView, currentUserId]);
 
   // ── Excel export handlers ──
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -531,8 +561,9 @@ export function AdminNDR() {
                   {TABS.map(tab => (
                     <button key={tab} onClick={() => handleTabChange(tab)}
                       ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
-                      className={`relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
-                      {tab}
+                      className={`group relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer inline-flex items-center ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
+                      <span>{tab}</span>
+                      {!isAdminView && <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />}
                     </button>
                   ))}
                 </div>
