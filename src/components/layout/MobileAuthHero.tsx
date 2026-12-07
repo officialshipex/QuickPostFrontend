@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
-import heroImg from '../../assets/hero-image.png';
+import heroImg from '../../assets/hero-image.webp';
 
 interface MobileAuthHeroProps {
   ctaLabel: string;

@@ -257,165 +257,165 @@ const queryClient = new QueryClient();
 function App() {
   return (
     <ThemeProvider>
-    <QueryClientProvider client={queryClient}>
-      <OfflineOverlay />
-      <Router basename={isCargoUrl() ? CARGO_BASE : undefined}>
-        <GlobalOrderClickInterceptor />
-        {/* OTP popup when a protected action is refused on this computer (backend SENSITIVE_OTP_ENABLED) */}
-        <SensitiveOtpListener />
-        <Routes>
-          {/* Dev-only: preview every transactional email template with sample data.
+      <QueryClientProvider client={queryClient}>
+        <OfflineOverlay />
+        <Router basename={isCargoUrl() ? CARGO_BASE : undefined}>
+          <GlobalOrderClickInterceptor />
+          {/* OTP popup when a protected action is refused on this computer (backend SENSITIVE_OTP_ENABLED) */}
+          <SensitiveOtpListener />
+          <Routes>
+            {/* Dev-only: preview every transactional email template with sample data.
               import.meta.env.DEV is statically replaced by Vite at build time, so this
               route (and the EmailPreview import) is dropped entirely from prod bundles. */}
-          {import.meta.env.DEV && <Route path="/dev/email-preview" element={<EmailPreview />} />}
-          <Route path="/" element={<AppRootHandler />} />
-          <Route path="/track" element={<Track />} />
-          <Route path="/track/:storeSlug" element={<BrandedTrackingPublicPage />} />
-          <Route path="/terms-and-conditions" element={<Terms />} />
-          <Route path="/refund-and-cancellation-policy" element={<RefundPolicy />} />
-          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
-          <Route path="/careers" element={<Careers />} />
-          <Route path="/contact-us" element={<Contact />} />
-          <Route path="/about-us" element={<About />} />
-          <Route path="/rate-calculator" element={<RateCalculator />} />
-          <Route path="/login" element={<AuthRedirect><Login /></AuthRedirect>} />
-          <Route path="/register" element={<AuthRedirect><Register /></AuthRedirect>} />
-          <Route path="/employee-login" element={<EmployeeAuthRedirect><EmployeeLogin /></EmployeeAuthRedirect>} />
-          {/* Forgot password is now a mail sent from the login form; an old link just lands there */}
-          <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
+            {import.meta.env.DEV && <Route path="/dev/email-preview" element={<EmailPreview />} />}
+            <Route path="/" element={<AppRootHandler />} />
+            <Route path="/track" element={<Track />} />
+            <Route path="/track/:storeSlug" element={<BrandedTrackingPublicPage />} />
+            <Route path="/terms-and-conditions" element={<Terms />} />
+            <Route path="/refund-and-cancellation-policy" element={<RefundPolicy />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+            <Route path="/careers" element={<Careers />} />
+            <Route path="/contact-us" element={<Contact />} />
+            <Route path="/about-us" element={<About />} />
+            <Route path="/rate-calculator" element={<RateCalculator />} />
+            <Route path="/login" element={<AuthRedirect><Login /></AuthRedirect>} />
+            <Route path="/register" element={<AuthRedirect><Register /></AuthRedirect>} />
+            <Route path="/employee-login" element={<EmployeeAuthRedirect><EmployeeLogin /></EmployeeAuthRedirect>} />
+            {/* Forgot password is now a mail sent from the login form; an old link just lands there */}
+            <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
 
-          {/* Protected Routes — auth check + context providers */}
-          <Route element={<AdminUserProvider><DashboardFilterProvider><NotificationListProvider><ProtectedRoute /><FeedbackPrompt /></NotificationListProvider></DashboardFilterProvider></AdminUserProvider>}>
+            {/* Protected Routes — auth check + context providers */}
+            <Route element={<AdminUserProvider><DashboardFilterProvider><NotificationListProvider><ProtectedRoute /><FeedbackPrompt /></NotificationListProvider></DashboardFilterProvider></AdminUserProvider>}>
 
-            {/* Standalone (no sidebar/header) — opens in its own tab from Home */}
-            <Route path="/user/book-session" element={<BookSession />} />
+              {/* Standalone (no sidebar/header) — opens in its own tab from Home */}
+              <Route path="/user/book-session" element={<BookSession />} />
 
-            {/* Persistent shell — sidebar + header mount once, only content area animates */}
-            <Route element={<AdminShell />}>
+              {/* Persistent shell — sidebar + header mount once, only content area animates */}
+              <Route element={<AdminShell />}>
 
-            {/* ── Admin-only routes (/admin/*, /internal-crm/*) ── */}
-            <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-              <Route path="/admin/dashboard" element={<ModeRoute b2c={<AdminDashboard />} cargo={<CargoDashboard />} />} />
-              <Route path="/admin/users" element={<SensitiveGate><AdminUsers /></SensitiveGate>} />
-              <Route path="/admin/roles" element={<SensitiveGate><AdminRoles /></SensitiveGate>} />
-              <Route path="/admin/allocate-sellers" element={<AdminAllocateSellers />} />
-              <Route path="/admin/status-map" element={<AdminStatusMap />} />
-              <Route path="/admin/edd-mapping" element={<AdminEDDMapping />} />
-              <Route path="/admin/epd-mapping" element={<AdminEPDMapping />} />
-              <Route path="/admin/vendors" element={<AdminVendors />} />
-              <Route path="/admin/couriers" element={<SensitiveGate><ModeRoute b2c={<AdminCouriers />} cargo={<CargoCouriers />} /></SensitiveGate>} />
-              <Route path="/admin/couriers/:tabSlug" element={<SensitiveGate><ModeRoute b2c={<AdminCouriers />} cargo={<CargoCouriers />} /></SensitiveGate>} />
-              <Route path="/admin/orders" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
-              <Route path="/admin/orders/:tabSlug" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
-              <Route path="/admin/shipments" element={<AdminShipments />} />
-              <Route path="/admin/ndr" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
-              <Route path="/admin/ndr/:tabSlug" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
-              <Route path="/admin/cod" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
-              <Route path="/admin/cod/:tabSlug" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
-              <Route path="/admin/wallet" element={<SensitiveGate><AdminWallet /></SensitiveGate>} />
-              <Route path="/admin/reports" element={<AdminReportsHub />} />
-              <Route path="/admin/performance" element={<AdminPerformance />} />
-              <Route path="/admin/support" element={<AdminSupport />} />
-              <Route path="/admin/support/:tabSlug" element={<AdminSupport />} />
-              {/* <Route path="/admin/settings" element={<AdminSettings />} /> */}
-              {/* Old "System → Admin Accounts" link: same page as Setup & Manage → Employees */}
-              <Route path="/admin/accounts" element={<Navigate to="/admin/roles" replace />} />
-              <Route path="/admin/companies" element={<SensitiveGate><AdminCompanies /></SensitiveGate>} />
-              <Route path="/admin/sales" element={<SalesDashboard />} />
-              <Route path="/admin/tasks" element={<SalesTasks />} />
-              <Route path="/admin/rate-comparison" element={<SensitiveGate><Suspense fallback={null}><RateComparison /></Suspense></SensitiveGate>} />
-              <Route path="/admin/sales-management" element={<SensitiveGate><SalesManagement /></SensitiveGate>} />
-              <Route path="/admin/audit" element={<SensitiveGate><AdminAuditLogs /></SensitiveGate>} />
-              <Route path="/admin/profile" element={<SensitiveGate><AdminProfile /></SensitiveGate>} />
-              <Route path="/admin/company" element={<AdminSettings />} />
-              <Route path="/admin/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
-              <Route path="/admin/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
-              <Route path="/admin/announcement" element={<ModeRoute b2c={<AdminAnnouncements />} cargo={<CargoAnnouncements />} />} />
-              <Route path="/admin/vas" element={<SensitiveGate><AdminManageVas /></SensitiveGate>} />
-              <Route path="/admin/notification" element={<AdminNotification />} />
-              <Route path="/admin/notification/:tabSlug" element={<AdminNotification />} />
-              <Route path="/admin/rate-calculator" element={<AdminRateCalculator />} />
-              <Route path="/admin/add-order" element={<AdminAddOrder />} />
-              <Route path="/admin/tracking" element={<AdminTracking />} />
-              <Route path="/admin/referral" element={<SensitiveGate><AdminReferral /></SensitiveGate>} />
-              <Route path="/admin/seller-feedback" element={<AdminSellerFeedback />} />
-              <Route path="/admin/callback-requests" element={<AdminCallbackRequests />} />
-              <Route path="/admin/system-logs" element={<SensitiveGate><AdminSystemLogs /></SensitiveGate>} />
-              <Route path="/admin/rate-card" element={<SensitiveGate><ModeRoute b2c={<AdminRateCard />} cargo={<CargoRateCard />} /></SensitiveGate>} />
-              <Route path="/admin/order-tracking" element={<AdminOrderTracking />} />
-              <Route path="/admin/kyc" element={<AdminKYC />} />
-              <Route path="/admin/kyc-review" element={<SensitiveGate><AdminKycReview /></SensitiveGate>} />
-              <Route path="/admin/agreement" element={<AdminAgreement />} />
-              <Route path="/admin/settings/pickup-address" element={<ModeRoute b2c={<AdminPickupAddress />} cargo={<CargoPickupAddress />} />} />
-              <Route path="/admin/pickup-manifest/:pickupId" element={<AdminPickupManifestDetails />} />
-              <Route path="/internal-crm/shipments" element={<ModeRoute b2c={<CRMShipmentListing />} cargo={<CargoCRMShipmentListing />} />} />
-              <Route path="/internal-crm/sellers" element={<ModeRoute b2c={<CRMSellerAccounts />} cargo={<CargoCRMSellerAccounts />} />} />
-              <Route path="/internal-crm/leads" element={<ModeRoute b2c={<CRMLeads />} cargo={<CargoCRMLeads />} />} />
-              <Route path="/internal-crm/couriers" element={<ModeRoute b2c={<CRMCourierPartners />} cargo={<CargoCRMCourierPartners />} />} />
-              <Route path="/internal-crm/escalations" element={<ModeRoute b2c={<CRMEscalations />} cargo={<CargoCRMEscalations />} />} />
-              <Route path="/internal-crm/metrics" element={<ModeRoute b2c={<CRMBusinessMetrics />} cargo={<CargoCRMBusinessMetrics />} />} />
+                {/* ── Admin-only routes (/admin/*, /internal-crm/*) ── */}
+                <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+                  <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+                  <Route path="/admin/dashboard" element={<ModeRoute b2c={<AdminDashboard />} cargo={<CargoDashboard />} />} />
+                  <Route path="/admin/users" element={<SensitiveGate><AdminUsers /></SensitiveGate>} />
+                  <Route path="/admin/roles" element={<SensitiveGate><AdminRoles /></SensitiveGate>} />
+                  <Route path="/admin/allocate-sellers" element={<AdminAllocateSellers />} />
+                  <Route path="/admin/status-map" element={<AdminStatusMap />} />
+                  <Route path="/admin/edd-mapping" element={<AdminEDDMapping />} />
+                  <Route path="/admin/epd-mapping" element={<AdminEPDMapping />} />
+                  <Route path="/admin/vendors" element={<AdminVendors />} />
+                  <Route path="/admin/couriers" element={<SensitiveGate><ModeRoute b2c={<AdminCouriers />} cargo={<CargoCouriers />} /></SensitiveGate>} />
+                  <Route path="/admin/couriers/:tabSlug" element={<SensitiveGate><ModeRoute b2c={<AdminCouriers />} cargo={<CargoCouriers />} /></SensitiveGate>} />
+                  <Route path="/admin/orders" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
+                  <Route path="/admin/orders/:tabSlug" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
+                  <Route path="/admin/shipments" element={<AdminShipments />} />
+                  <Route path="/admin/ndr" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
+                  <Route path="/admin/ndr/:tabSlug" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
+                  <Route path="/admin/cod" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
+                  <Route path="/admin/cod/:tabSlug" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
+                  <Route path="/admin/wallet" element={<SensitiveGate><AdminWallet /></SensitiveGate>} />
+                  <Route path="/admin/reports" element={<AdminReportsHub />} />
+                  <Route path="/admin/performance" element={<AdminPerformance />} />
+                  <Route path="/admin/support" element={<AdminSupport />} />
+                  <Route path="/admin/support/:tabSlug" element={<AdminSupport />} />
+                  {/* <Route path="/admin/settings" element={<AdminSettings />} /> */}
+                  {/* Old "System → Admin Accounts" link: same page as Setup & Manage → Employees */}
+                  <Route path="/admin/accounts" element={<Navigate to="/admin/roles" replace />} />
+                  <Route path="/admin/companies" element={<SensitiveGate><AdminCompanies /></SensitiveGate>} />
+                  <Route path="/admin/sales" element={<SalesDashboard />} />
+                  <Route path="/admin/tasks" element={<SalesTasks />} />
+                  <Route path="/admin/rate-comparison" element={<SensitiveGate><Suspense fallback={null}><RateComparison /></Suspense></SensitiveGate>} />
+                  <Route path="/admin/sales-management" element={<SensitiveGate><SalesManagement /></SensitiveGate>} />
+                  <Route path="/admin/audit" element={<SensitiveGate><AdminAuditLogs /></SensitiveGate>} />
+                  <Route path="/admin/profile" element={<SensitiveGate><AdminProfile /></SensitiveGate>} />
+                  <Route path="/admin/company" element={<AdminSettings />} />
+                  <Route path="/admin/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
+                  <Route path="/admin/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
+                  <Route path="/admin/announcement" element={<ModeRoute b2c={<AdminAnnouncements />} cargo={<CargoAnnouncements />} />} />
+                  <Route path="/admin/vas" element={<SensitiveGate><AdminManageVas /></SensitiveGate>} />
+                  <Route path="/admin/notification" element={<AdminNotification />} />
+                  <Route path="/admin/notification/:tabSlug" element={<AdminNotification />} />
+                  <Route path="/admin/rate-calculator" element={<AdminRateCalculator />} />
+                  <Route path="/admin/add-order" element={<AdminAddOrder />} />
+                  <Route path="/admin/tracking" element={<AdminTracking />} />
+                  <Route path="/admin/referral" element={<SensitiveGate><AdminReferral /></SensitiveGate>} />
+                  <Route path="/admin/seller-feedback" element={<AdminSellerFeedback />} />
+                  <Route path="/admin/callback-requests" element={<AdminCallbackRequests />} />
+                  <Route path="/admin/system-logs" element={<SensitiveGate><AdminSystemLogs /></SensitiveGate>} />
+                  <Route path="/admin/rate-card" element={<SensitiveGate><ModeRoute b2c={<AdminRateCard />} cargo={<CargoRateCard />} /></SensitiveGate>} />
+                  <Route path="/admin/order-tracking" element={<AdminOrderTracking />} />
+                  <Route path="/admin/kyc" element={<AdminKYC />} />
+                  <Route path="/admin/kyc-review" element={<SensitiveGate><AdminKycReview /></SensitiveGate>} />
+                  <Route path="/admin/agreement" element={<AdminAgreement />} />
+                  <Route path="/admin/settings/pickup-address" element={<ModeRoute b2c={<AdminPickupAddress />} cargo={<CargoPickupAddress />} />} />
+                  <Route path="/admin/pickup-manifest/:pickupId" element={<AdminPickupManifestDetails />} />
+                  <Route path="/internal-crm/shipments" element={<ModeRoute b2c={<CRMShipmentListing />} cargo={<CargoCRMShipmentListing />} />} />
+                  <Route path="/internal-crm/sellers" element={<ModeRoute b2c={<CRMSellerAccounts />} cargo={<CargoCRMSellerAccounts />} />} />
+                  <Route path="/internal-crm/leads" element={<ModeRoute b2c={<CRMLeads />} cargo={<CargoCRMLeads />} />} />
+                  <Route path="/internal-crm/couriers" element={<ModeRoute b2c={<CRMCourierPartners />} cargo={<CargoCRMCourierPartners />} />} />
+                  <Route path="/internal-crm/escalations" element={<ModeRoute b2c={<CRMEscalations />} cargo={<CargoCRMEscalations />} />} />
+                  <Route path="/internal-crm/metrics" element={<ModeRoute b2c={<CRMBusinessMetrics />} cargo={<CargoCRMBusinessMetrics />} />} />
+                </Route>
+
+                {/* ── User-only routes (/user/*) ── */}
+                <Route element={<ProtectedRoute allowedRoles={['user']} />}>
+                  <Route path="/user/home" element={<ModeRoute b2c={<UserHome />} cargo={<CargoHome />} />} />
+                  <Route path="/user/dashboard" element={<ModeRoute b2c={<AdminDashboard />} cargo={<CargoDashboard />} />} />
+                  <Route path="/user/orders" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
+                  <Route path="/user/orders/:tabSlug" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
+                  <Route path="/user/ndr" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
+                  <Route path="/user/ndr/:tabSlug" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
+                  <Route path="/user/wallet" element={<SensitiveGate><AdminWallet /></SensitiveGate>} />
+                  <Route path="/user/cod" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
+                  <Route path="/user/reports" element={<AdminReportsHub />} />
+                  <Route path="/user/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
+                  <Route path="/user/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
+                  <Route path="/user/notification" element={<AdminNotification />} />
+                  <Route path="/user/notification/:tabSlug" element={<AdminNotification />} />
+                  <Route path="/user/kyc" element={<Navigate to="/user/profile?tab=kyc" replace />} />
+                  <Route path="/user/referral" element={<SensitiveGate><UserReferral /></SensitiveGate>} />
+                  <Route path="/user/support" element={<AdminSupport />} />
+                  <Route path="/user/support/:tabSlug" element={<AdminSupport />} />
+                  <Route path="/user/rate-calculator" element={<ModeRoute b2c={<AdminRateCalculator />} cargo={<CargoRateCalculator />} />} />
+                  <Route path="/user/add-order" element={<AdminAddOrder />} />
+                  <Route path="/user/tracking" element={<AdminTracking />} />
+                  <Route path="/user/profile" element={<AdminProfile />} />
+                  <Route path="/user/order-tracking" element={<AdminOrderTracking />} />
+                  <Route path="/user/settings" element={<AdminSettingsHub />} />
+                  <Route path="/user/settings/change-password" element={<AdminChangePassword />} />
+                  <Route path="/user/settings/two-factor" element={<AdminTwoFactor />} />
+                  <Route path="/user/settings/label" element={<ModeRoute b2c={<AdminLabelSettings />} cargo={<CargoLabelSettings />} />} />
+                  <Route path="/user/settings/invoice" element={<AdminInvoiceSettings />} />
+                  {/* Cargo: B2B API key + B2B webhooks (separate from the B2C webhooks) */}
+                  <Route path="/user/settings/webhook" element={<ModeRoute b2c={<AdminWebhookSettings />} cargo={<CargoApiWebhooks />} />} />
+                  <Route path="/user/settings/agreement" element={<AdminAgreementSettings />} />
+                  <Route path="/user/settings/pickup-address" element={<ModeRoute b2c={<AdminPickupAddress />} cargo={<CargoPickupAddress />} />} />
+                  <Route path="/user/pickup-manifest/:pickupId" element={<AdminPickupManifestDetails />} />
+                  <Route path="/user/employees" element={<AdminRoles />} />
+                  <Route path="/user/channels" element={<AdminChannels />} />
+                  <Route path="/user/courier-setup" element={<SensitiveGate><AdminCourierSetup /></SensitiveGate>} />
+                  <Route path="/user/customers" element={<AdminCustomers />} />
+                  <Route path="/user/customers/new" element={<AddCustomer />} />
+                  <Route path="/user/customers/:id/edit" element={<AddCustomer />} />
+                  <Route path="/user/seller-remittance/early-cod" element={<SensitiveGate><AdminEarlyCodRemittance /></SensitiveGate>} />
+                  <Route path="/user/vas" element={<VasHub />} />
+                  <Route path="/user/vas/ndr-followups" element={<NdrFollowups />} />
+                  <Route path="/user/vas/auto-secure" element={<AdminAutoSecure />} />
+                  <Route path="/user/vas/rto-score" element={<AdminRtoScore />} />
+                  <Route path="/user/vas/delivery-boost" element={<AdminDeliveryBoost />} />
+                  {/* <Route path="/user/vas/secure-x" element={<AdminSecureX />} /> */}
+                  {/* <Route path="/user/vas/brand-boost" element={<AdminBrandBoost />} /> */}
+                  <Route path="/user/vas/notify" element={<AdminNotify />} />
+                  <Route path="/user/vas/shipsure" element={<AdminShipsure />} />
+                  <Route path="/user/vas/branded-tracking" element={<BrandedTrackingBuilder />} />
+                </Route>
+
+              </Route>{/* /AdminShell */}
             </Route>
-
-            {/* ── User-only routes (/user/*) ── */}
-            <Route element={<ProtectedRoute allowedRoles={['user']} />}>
-              <Route path="/user/home" element={<ModeRoute b2c={<UserHome />} cargo={<CargoHome />} />} />
-              <Route path="/user/dashboard" element={<ModeRoute b2c={<AdminDashboard />} cargo={<CargoDashboard />} />} />
-              <Route path="/user/orders" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
-              <Route path="/user/orders/:tabSlug" element={<ModeRoute b2c={<AdminOrders />} cargo={<CargoOrders />} />} />
-              <Route path="/user/ndr" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
-              <Route path="/user/ndr/:tabSlug" element={<ModeRoute b2c={<AdminNDR />} cargo={<CargoNDR />} />} />
-              <Route path="/user/wallet" element={<SensitiveGate><AdminWallet /></SensitiveGate>} />
-              <Route path="/user/cod" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
-              <Route path="/user/reports" element={<AdminReportsHub />} />
-              <Route path="/user/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
-              <Route path="/user/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
-              <Route path="/user/notification" element={<AdminNotification />} />
-              <Route path="/user/notification/:tabSlug" element={<AdminNotification />} />
-              <Route path="/user/kyc" element={<Navigate to="/user/profile?tab=kyc" replace />} />
-              <Route path="/user/referral" element={<SensitiveGate><UserReferral /></SensitiveGate>} />
-              <Route path="/user/support" element={<AdminSupport />} />
-              <Route path="/user/support/:tabSlug" element={<AdminSupport />} />
-              <Route path="/user/rate-calculator" element={<ModeRoute b2c={<AdminRateCalculator />} cargo={<CargoRateCalculator />} />} />
-              <Route path="/user/add-order" element={<AdminAddOrder />} />
-              <Route path="/user/tracking" element={<AdminTracking />} />
-              <Route path="/user/profile" element={<AdminProfile />} />
-              <Route path="/user/order-tracking" element={<AdminOrderTracking />} />
-              <Route path="/user/settings" element={<AdminSettingsHub />} />
-              <Route path="/user/settings/change-password" element={<AdminChangePassword />} />
-              <Route path="/user/settings/two-factor" element={<AdminTwoFactor />} />
-              <Route path="/user/settings/label" element={<ModeRoute b2c={<AdminLabelSettings />} cargo={<CargoLabelSettings />} />} />
-              <Route path="/user/settings/invoice" element={<AdminInvoiceSettings />} />
-              {/* Cargo: B2B API key + B2B webhooks (separate from the B2C webhooks) */}
-              <Route path="/user/settings/webhook" element={<ModeRoute b2c={<AdminWebhookSettings />} cargo={<CargoApiWebhooks />} />} />
-              <Route path="/user/settings/agreement" element={<AdminAgreementSettings />} />
-              <Route path="/user/settings/pickup-address" element={<ModeRoute b2c={<AdminPickupAddress />} cargo={<CargoPickupAddress />} />} />
-              <Route path="/user/pickup-manifest/:pickupId" element={<AdminPickupManifestDetails />} />
-              <Route path="/user/employees" element={<AdminRoles />} />
-              <Route path="/user/channels" element={<AdminChannels />} />
-              <Route path="/user/courier-setup" element={<SensitiveGate><AdminCourierSetup /></SensitiveGate>} />
-              <Route path="/user/customers" element={<AdminCustomers />} />
-              <Route path="/user/customers/new" element={<AddCustomer />} />
-              <Route path="/user/customers/:id/edit" element={<AddCustomer />} />
-              <Route path="/user/seller-remittance/early-cod" element={<SensitiveGate><AdminEarlyCodRemittance /></SensitiveGate>} />
-              <Route path="/user/vas" element={<VasHub />} />
-              <Route path="/user/vas/ndr-followups" element={<NdrFollowups />} />
-              <Route path="/user/vas/auto-secure" element={<AdminAutoSecure />} />
-              <Route path="/user/vas/rto-score" element={<AdminRtoScore />} />
-              <Route path="/user/vas/delivery-boost" element={<AdminDeliveryBoost />} />
-              {/* <Route path="/user/vas/secure-x" element={<AdminSecureX />} /> */}
-              {/* <Route path="/user/vas/brand-boost" element={<AdminBrandBoost />} /> */}
-              <Route path="/user/vas/notify" element={<AdminNotify />} />
-              <Route path="/user/vas/shipsure" element={<AdminShipsure />} />
-              <Route path="/user/vas/branded-tracking" element={<BrandedTrackingBuilder />} />
-            </Route>
-
-            </Route>{/* /AdminShell */}
-          </Route>
-        </Routes>
-      </Router>
-    </QueryClientProvider>
+          </Routes>
+        </Router>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

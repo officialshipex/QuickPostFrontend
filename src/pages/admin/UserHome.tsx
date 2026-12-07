@@ -17,11 +17,11 @@ import { useNotificationList } from '../../context/NotificationListContext';
 import { getNotificationHistory, type AppNotification } from '../../services/notificationService';
 import { JobDetailModal } from '../../components/admin/notifications/JobDetailModal';
 import { NotificationHistoryModal } from '../../components/admin/notifications/NotificationHistoryModal';
-import walletReferAdImg from '../../assets/wallet-refer-ad.png';
+import walletReferAdImg from '../../assets/wallet-refer-ad.webp';
 import { OfferFlagBanner } from '../../components/promo/OfferFlagBanner';
 import { WALLET_CASHBACK_OFFER } from '../../config/offers';
-import noPendingActionsImg from '../../assets/no-pending-actions.png';
-import noUpcomingPickupsImg from '../../assets/no-upcoming-pickups.png';
+import noPendingActionsImg from '../../assets/no-pending-actions.webp';
+import noUpcomingPickupsImg from '../../assets/no-upcoming-pickups.webp';
 
 const BACKEND_BASE = (import.meta.env.VITE_API_URL as string) || 'http://localhost:5000/v1';
 

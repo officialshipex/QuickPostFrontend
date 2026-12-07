@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useInView, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { Check, Home, LayoutDashboard, Bike, Store } from 'lucide-react';
 import shopifyLogo from '../../assets/shopify-logo-tight.png';
-import wooLogo from '../../assets/woo-commerce-logo.png';
+import wooLogo from '../../assets/woo-commerce-logo.webp';
 
 /* Landing page — shipping-channel network shown under "Take Full Control of Your Shipping".
    Lightweight 2.5D SVG scene (no WebGL): parcels travel along dotted routes from sales channels into the

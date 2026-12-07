@@ -52,7 +52,7 @@ import { CourierLogo } from '../../components/ui/CourierLogo';
 import { calculateRtoRisk, fetchBatchRtoRisk } from '../../services/rtoRisk';
 import type { RtoRiskResult } from '../../services/rtoRisk';
 import { RtoRiskBadge } from '../../components/ui/RtoRiskBadge';
-import cargoBannerImg from '../../assets/cargo-orders-banner.png';
+import cargoBannerImg from '../../assets/cargo-orders-banner.webp';
 import { ProtectedAdImage } from '../../components/ui/ProtectedAdImage';
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────

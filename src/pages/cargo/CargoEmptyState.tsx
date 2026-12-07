@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Plus } from 'lucide-react';
-import cargoEmptyImg from '../../assets/cargo-empty-orders.png';
+import cargoEmptyImg from '../../assets/cargo-empty-orders.webp';
 
 /* Empty state for Cargo listings — illustration, short headline, one supporting line and
    a single next step. Replaces the shared Lottie EmptyState on Cargo pages. */

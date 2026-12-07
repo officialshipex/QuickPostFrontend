@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence, useScroll, useMotionValueEvent } from 'framer-motion';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, ChevronRight } from 'lucide-react';
-import { appUrl } from '../../utils/domainUrl';
+import { appUrl, landingUrl } from '../../utils/domainUrl';
 import { FestiveOfferBar, FESTIVE_BAR_HEIGHT, FESTIVE_BAR_HEIGHT_DESKTOP } from './FestiveOfferBar';
 
 const navLinks = [
@@ -13,10 +13,19 @@ const navLinks = [
   { label: 'Track Order', href: '/track', badge: 'Live' },
 ];
 
-/** `alwaysFloating`: show the scrolled capsule bar from the top (pages without the landing hero, e.g. About / Contact). */
-export function Navbar({ alwaysFloating = false }: { alwaysFloating?: boolean } = {}) {
+/** `alwaysFloating` (default): the white capsule bar with dark text from the top, readable on any light page
+    (Track, Rate Calculator, policies…). Only the landing page passes `alwaysFloating={false}`: there the bar starts
+    transparent with WHITE text over the green hero and turns into the capsule after scrolling past it. On a light page
+    that white text would be invisible, so a new page gets the readable bar unless it has a dark hero of its own. */
+export function Navbar({ alwaysFloating = true }: { alwaysFloating?: boolean } = {}) {
   const { scrollY } = useScroll();
-  const [isScrolled, setIsScrolled] = useState(alwaysFloating);
+  // "#features" sections exist only on the landing page: from any other page (Track, Rate Calculator…) such a link
+  // must go to "/#features" (Home then scrolls to it), otherwise clicking it does nothing. On app.quickpost.in "/" only
+  // redirects to /login, so there landingUrl() makes it the full https://quickpost.in/#features (a plain <a>).
+  const onLanding = useLocation().pathname === '/';
+  const linkTarget = (href: string) => (href.startsWith('#') && !onLanding ? landingUrl(`/${href}`) : href);
+  // isScrolled only hides the offer strip once the page is scrolled; the bar's colours follow `floating` below
+  const [isScrolled, setIsScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   // Mobile festive strip above the navbar; closing it lasts for this visit
   const [offerClosed, setOfferClosed] = useState(() => { try { return sessionStorage.getItem('qp_festive_bar_closed') === '1'; } catch { return false; } });
@@ -25,7 +34,7 @@ export function Navbar({ alwaysFloating = false }: { alwaysFloating?: boolean } 
   // Desktop: once the hero is behind us the bar turns into a floating capsule
   const [floating, setFloating] = useState(alwaysFloating);
   useMotionValueEvent(scrollY, "change", (latest) => {
-    setIsScrolled(alwaysFloating || latest > 60);
+    setIsScrolled(latest > 60);
     setFloating(alwaysFloating || latest > window.innerHeight * 0.75);
   });
 
@@ -156,8 +165,9 @@ export function Navbar({ alwaysFloating = false }: { alwaysFloating?: boolean } 
               // always forces a full browser reload. Pure in-page hash
               // anchors (#features) stay as native <a> tags, which is what
               // gives free native browser scroll-to-anchor behavior.
-              return link.href.startsWith('/') ? (
-                <Link key={link.label} to={link.href} className={navLinkClass}>
+              const to = linkTarget(link.href);
+              return to.startsWith('/') ? (
+                <Link key={link.label} to={to} className={navLinkClass}>
                   {content}
                 </Link>
               ) : (
@@ -279,8 +289,8 @@ export function Navbar({ alwaysFloating = false }: { alwaysFloating?: boolean } 
                       transition={{ duration: 0.3, delay: 0.06 + i * 0.05, ease: [0.16, 1, 0.3, 1] }}
                     >
                       {/* Real routes use Link (no reload); hash anchors stay native <a> for scroll-to-anchor. */}
-                      {link.href.startsWith('/') ? (
-                        <Link to={link.href} onClick={() => setMobileOpen(false)} className={rowClass}>{content}</Link>
+                      {linkTarget(link.href).startsWith('/') ? (
+                        <Link to={linkTarget(link.href)} onClick={() => setMobileOpen(false)} className={rowClass}>{content}</Link>
                       ) : (
                         <a href={link.href} onClick={() => setMobileOpen(false)} className={rowClass}>{content}</a>
                       )}

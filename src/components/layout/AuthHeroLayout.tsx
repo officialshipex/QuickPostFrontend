@@ -1,14 +1,18 @@
 import React from 'react';
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import heroImg from '../../assets/hero-image.png';
+import heroImg from '../../assets/hero-image.webp';
+import { landingUrl } from '../../utils/domainUrl';
 
 interface AuthHeroLayoutProps {
   children: ReactNode;
   showInlineLogo?: boolean;
+  /** 'top': the form sits near the top of the section (Login) instead of centred against the tall left column,
+      so it is fully visible on a laptop screen without scrolling. */
+  formPosition?: 'center' | 'top';
 }
 
-export function AuthHeroLayout({ children, showInlineLogo = true }: AuthHeroLayoutProps) {
+export function AuthHeroLayout({ children, showInlineLogo = true, formPosition = 'center' }: AuthHeroLayoutProps) {
   return (
     <section className={`relative min-h-screen bg-[#00A86B] overflow-hidden pb-16 ${showInlineLogo ? 'pt-8' : 'pt-[88px]'}`}>
       <div className="container mx-auto px-6 md:px-12 max-w-7xl">
@@ -20,13 +24,17 @@ export function AuthHeroLayout({ children, showInlineLogo = true }: AuthHeroLayo
         {showInlineLogo && (
           <div className="flex items-center mb-8 md:mb-0">
             {/* Same base size + scale as the Navbar logo (64px, scaled 1.5x
-                to ~96px) — matching it exactly rather than guessing a size. */}
-            <img
-              src="/logo-white.png"
-              alt="Quickpost"
-              className="object-contain scale-[1.5] origin-left"
-              style={{ height: '88px', width: 'auto', filter: 'drop-shadow(0 1px 4px rgba(0,0,0,0.18)) brightness(1.1)' }}
-            />
+                to ~96px) — matching it exactly rather than guessing a size.
+                Clicking it opens the homepage (on app.quickpost.in that is the landing domain: "/" there only
+                redirects back to /login). */}
+            <a href={landingUrl('/')} aria-label="QuickPost home" className="inline-flex rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+              <img
+                src="/logo-white.png"
+                alt="Quickpost"
+                className="object-contain scale-[1.5] origin-left"
+                style={{ height: '88px', width: 'auto', filter: 'drop-shadow(0 1px 4px rgba(0,0,0,0.18)) brightness(1.1)' }}
+              />
+            </a>
           </div>
         )}
 
@@ -108,7 +116,7 @@ export function AuthHeroLayout({ children, showInlineLogo = true }: AuthHeroLayo
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2 }}
-            className="w-full max-w-[500px] lg:ml-auto"
+            className={`w-full max-w-[500px] lg:ml-auto ${formPosition === 'top' ? 'lg:self-start lg:mt-2' : ''}`}
           >
             {children}
           </motion.div>

@@ -12,8 +12,8 @@ import {
   ChevronDown, CheckCircle2, Clock, BadgeCheck, Wallet2,
   ArrowRight, AlertTriangle, ShieldOff, Lock, Loader2, Zap, LayoutList, AlertCircle,
 } from 'lucide-react';
-import autoSecureHowItWorks from '../../assets/auto-secure-how-it-works.png';
-import rtoScoreHowItWorks from '../../assets/rto-score-how-it-works.png';
+import autoSecureHowItWorks from '../../assets/auto-secure-how-it-works.webp';
+import rtoScoreHowItWorks from '../../assets/rto-score-how-it-works.webp';
 import comingSoonIllustration from '../../assets/coming-soon.webp';
 import { PlanModal } from './vas/PlanModal';
 import { invalidateRtoScoreAccess } from '../../services/rtoScoreAccess';

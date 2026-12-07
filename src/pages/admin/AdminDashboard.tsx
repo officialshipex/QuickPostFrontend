@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
-import walletRechargeAdImg from '../../assets/wallet-recharge-ad.png';
+import walletRechargeAdImg from '../../assets/wallet-recharge-ad.webp';
 
 /* ─── helpers ─────────────────────────────────────────────────────── */
 const fmt = (v: number) =>

@@ -305,7 +305,7 @@ export function ProfitsSection() {
                   {activeIndex === 0 && (
                     <div className="absolute inset-0 w-full h-full animate-fade-in">
                       <img 
-                        src="/brands/post_ndr_follow_ups.png" 
+                        src="/brands/post_ndr_follow_ups.webp" 
                         alt="Post-NDR Follow Ups" 
                         className="w-full h-full object-cover rounded-[24px]"
                       />
@@ -315,7 +315,7 @@ export function ProfitsSection() {
                   {activeIndex === 1 && (
                     <div className="absolute inset-0 w-full h-full animate-fade-in">
                       <img 
-                        src="/brands/express_day_delivery.png" 
+                        src="/brands/express_day_delivery.webp" 
                         alt="Same/Next-day Delivery" 
                         className="w-full h-full object-cover rounded-[24px]"
                       />
@@ -325,7 +325,7 @@ export function ProfitsSection() {
                   {activeIndex === 2 && (
                     <div className="absolute inset-0 w-full h-full animate-fade-in">
                       <img 
-                        src="/brands/rto_reduction_suite.png" 
+                        src="/brands/rto_reduction_suite.webp" 
                         alt="RTO Reduction Suite" 
                         className="w-full h-full object-cover rounded-[24px]"
                       />
@@ -335,7 +335,7 @@ export function ProfitsSection() {
                   {activeIndex === 3 && (
                     <div className="absolute inset-0 w-full h-full animate-fade-in">
                       <img 
-                        src="/brands/early_cod_payout.png" 
+                        src="/brands/early_cod_payout.webp" 
                         alt="Early COD Payout Options" 
                         className="w-full h-full object-cover rounded-[24px]"
                       />

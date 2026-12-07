@@ -13,8 +13,8 @@ import { useAdminTab } from '../../context/AdminUserContext';
 import { BulkUploadModal } from '../../components/ui/BulkUploadModal';
 import { TableLoader } from '../../components/ui/TableLoader';
 import { AddressAccuracyGauge } from '../../components/ui/AddressAccuracy';
-import packingGuidelinesImg from '../../assets/packing-guidelines.png';
-import pickupAddressBannerImg from '../../assets/pickup-address-banner.png';
+import packingGuidelinesImg from '../../assets/packing-guidelines.webp';
+import pickupAddressBannerImg from '../../assets/pickup-address-banner.webp';
 import { ORDER_PREFILL_KEY } from './customers/customersStore';
 
 // ─── Types ────────────────────────────────────────────────────────────────────

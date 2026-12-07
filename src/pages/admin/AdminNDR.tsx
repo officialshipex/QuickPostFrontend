@@ -352,7 +352,8 @@ export function AdminNDR() {
     delete base.status; delete base.ndrStatus; delete base.tab;
     Promise.all(TABS.map(tab =>
       apiClient.get('/admin/filterNdrOrdersForEmployee', { params: { ...base, ...(TAB_PARAMS[tab] || {}) } })
-        .then(r => [tab, Number(r.data?.totalOrders ?? r.data?.totalRecords ?? 0)] as const)
+        // the endpoint sends `totalCount` (totalOrders / totalRecords never existed, so every count read 0)
+        .then(r => [tab, Number(r.data?.totalCount ?? r.data?.totalOrders ?? r.data?.totalRecords ?? 0)] as const)
         .catch(() => [tab, undefined] as const),
     )).then(rows => {
       if (seq !== countSeqRef.current) return;
@@ -372,7 +373,7 @@ export function AdminNDR() {
       const raw: any[] = res.data?.orders || [];
       setOrders(raw.map(mapOrder));
       setTotalPages(res.data?.totalPages || 1);
-      setTotalRecords(res.data?.totalOrders || raw.length);
+      setTotalRecords(res.data?.totalCount ?? res.data?.totalOrders ?? raw.length);
       if (res.data?.courierServices?.length) setCourierOptions(res.data.courierServices.map((c: any) => {
         const v = typeof c === 'string' ? c : String(c?.name || c?.courierServiceName || '');
         return { label: v, value: v };
@@ -408,7 +409,8 @@ export function AdminNDR() {
         const PAGE_SIZE = 500;
         const first = await apiClient.get('/admin/filterNdrOrdersForEmployee', { params: buildOrderParams(1, PAGE_SIZE) });
         let allRaw: any[] = first.data?.orders || [];
-        const total = first.data?.totalOrders || first.data?.totalRecords || allRaw.length;
+        // (reading a field that does not exist made "Export all" stop after the first 500 orders)
+        const total = first.data?.totalCount ?? first.data?.totalOrders ?? first.data?.totalRecords ?? allRaw.length;
         const pagesNeeded = Math.max(1, Math.ceil(total / PAGE_SIZE));
         for (let p = 2; p <= pagesNeeded; p++) {
           const res = await apiClient.get('/admin/filterNdrOrdersForEmployee', { params: buildOrderParams(p, PAGE_SIZE) });

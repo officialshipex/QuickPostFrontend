@@ -23,9 +23,9 @@ import { useNotificationList } from '../../context/NotificationListContext';
 import { getNotificationHistory, type AppNotification } from '../../services/notificationService';
 import { JobDetailModal } from '../../components/admin/notifications/JobDetailModal';
 import { NotificationHistoryModal } from '../../components/admin/notifications/NotificationHistoryModal';
-import walletReferAdImg from '../../assets/wallet-refer-ad.png';
-import noPendingActionsImg from '../../assets/no-pending-actions.png';
-import noUpcomingPickupsImg from '../../assets/no-upcoming-pickups.png';
+import walletReferAdImg from '../../assets/wallet-refer-ad.webp';
+import noPendingActionsImg from '../../assets/no-pending-actions.webp';
+import noUpcomingPickupsImg from '../../assets/no-upcoming-pickups.webp';
 import { CargoTruckBanner } from '../../components/promo/CargoTruckBanner';
 
 // Account-level endpoints (offers/announcements) stay on the main API; shipment data uses Cargo.

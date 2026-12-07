@@ -28,7 +28,7 @@ import { TransferWalletModal } from '../../components/ui/TransferWalletModal';
 import { isCargoUrl } from '../../utils/shippingMode';
 import { StatusRibbon } from '../../components/ui/StatusRibbon';
 import { ProtectedAdImage } from '../../components/ui/ProtectedAdImage';
-import walletReferAdImg from '../../assets/wallet-refer-ad.png';
+import walletReferAdImg from '../../assets/wallet-refer-ad.webp';
 
 const UPB_CATEGORY_OPTIONS = [
   { label: 'Wallet Recharge', value: 'recharge' },

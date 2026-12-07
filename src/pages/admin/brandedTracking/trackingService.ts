@@ -118,13 +118,15 @@ const EXCEPTION_STATUSES = ['undelivered', 'rto', 'cancelled', 'lost', 'not pick
 
 export function milestoneFromStatus(status: string): { index: number; isException: boolean } {
   const s = status.toLowerCase().trim();
-  const isException = EXCEPTION_STATUSES.some((x) => s.includes(x));
+  // Action_Requested = an NDR the seller already acted on: still the failed-delivery step, not "Order Confirmed"
+  const isNdrAction = /action[\s_]*(requested|required)/.test(s) || s === 'ndr';
+  const isException = isNdrAction || EXCEPTION_STATUSES.some((x) => s.includes(x));
   if (s.includes('rto')) return { index: 2, isException };
-  if (s.includes('undelivered')) return { index: 3, isException };
+  if (s.includes('undelivered') || isNdrAction) return { index: 3, isException };
   if (s === 'delivered') return { index: 4, isException };
   if (s.includes('out for delivery')) return { index: 3, isException };
   if (s.includes('transit') || s.includes('reached') || s.includes('hub') || s.includes('shipped')) return { index: 2, isException };
-  if (s.includes('picked up') || s === 'picked') return { index: 1, isException };
+  if (s.includes('picked up') || s === 'picked' || s.includes('pickup completed')) return { index: 1, isException };
   return { index: 0, isException };
 }
 

@@ -7,7 +7,7 @@ import {
   Plus, Download, Pencil, Trash2, Star, Loader2, X, MapPin, Phone, Mail, AlertCircle, Search,
   User, Hash, CheckCircle2, Settings, Filter, AlertTriangle, ChevronDown, ChevronUp,
 } from 'lucide-react';
-import pickupAddressBannerImg from '../../assets/pickup-address-banner.png';
+import pickupAddressBannerImg from '../../assets/pickup-address-banner.webp';
 import { useUserSearchFilter } from '../../hooks/filters/useUserSearchFilter';
 import { useTableLoader } from '../../hooks/useTableLoader';
 import { TableLoader } from '../../components/ui/TableLoader';

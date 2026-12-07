@@ -6,7 +6,7 @@
 export function NoResultsIllustration({ className = '' }: { className?: string }) {
   return (
     <img
-      src="/illustrations/no-results.png"
+      src="/illustrations/no-results.webp"
       alt=""
       aria-hidden
       className={`w-full max-w-[460px] mx-auto object-contain ${className}`}

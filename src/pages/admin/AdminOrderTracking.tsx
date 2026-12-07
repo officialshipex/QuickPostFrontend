@@ -228,7 +228,7 @@ const getMilestonesFromStatus = (rawStatus: string, order?: OrderData) => {
 
   // RTO flow – 4-step timeline
   if (s.startsWith('rto')) {
-    const isRTOTransit   = s === 'rto in transit';
+    const isRTOTransit   = s === 'rto in transit' || s === 'rto in-transit';
     const isRTODelivered = s === 'rto delivered';
     const isRTOLost      = s === 'rto lost';
     const isRTODamaged   = s === 'rto damaged';
@@ -268,7 +268,9 @@ const getMilestonesFromStatus = (rawStatus: string, order?: OrderData) => {
   // something went wrong rather than looking like it's still en route.
   // Previously fell through to the standard flow's default activeIdx = 0,
   // incorrectly showing "Ready to Ship" as the active step.
-  if (s === 'undelivered') {
+  // Action_Requested = an NDR the seller has already acted on (re-attempt / new address asked): still the
+  // failed-delivery step, not back to "Ready to Ship".
+  if (s === 'undelivered' || /^action[\s_]*(requested|required)$/.test(s) || s === 'ndr') {
     return [
       { name: 'Order Placed',     date: created,  status: 'completed', icon: 'check' },
       { name: 'Picked Up',        date: pickedUp, status: 'completed', icon: 'check' },
@@ -283,7 +285,7 @@ const getMilestonesFromStatus = (rawStatus: string, order?: OrderData) => {
   // 2 = Out for Delivery       → Out for Delivery
   // 3 = Delivered              → Delivered
   let activeIdx = 0;
-  if (s === 'pickup & manifest' || s === 'in-transit' || s === 'in transit') activeIdx = 1;
+  if (s === 'pickup & manifest' || s === 'pickup completed' || s === 'picked up' || s === 'in-transit' || s === 'in transit') activeIdx = 1;
   else if (s === 'out for delivery')                                        activeIdx = 2;
   else if (s === 'delivered')                                               activeIdx = 3;
 

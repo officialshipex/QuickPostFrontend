@@ -7,17 +7,21 @@ import { TrustedBrands } from '../components/sections/TrustedBrands';
 import { Features } from '../components/sections/Features';
 import { StatsSection } from '../components/sections/StatsSection';
 import { Footer } from '../components/layout/Footer';
+import { landingUrl } from '../utils/domainUrl';
 
 export function Login() {
   const navigate = useNavigate();
 
-  // Pressing the browser back button from /login should land on the sign-up
-  // form instead of wherever history would otherwise send the user — push a
-  // marker entry so back navigation triggers our own redirect via popstate.
+  // Pressing the browser back button from /login goes to the homepage (landing page) instead of wherever history
+  // would otherwise send the user — push a marker entry so back navigation triggers our own redirect via popstate.
+  // On app.quickpost.in the homepage is on the landing domain ("/" there only redirects back to /login, which
+  // used to trap people on this page), so it is a full page load there.
   useEffect(() => {
     window.history.pushState({ quickpostLoginGuard: true }, '', window.location.href);
     const handlePopState = () => {
-      navigate('/#signup', { replace: true });
+      const home = landingUrl('/');
+      if (/^https?:\/\//.test(home)) window.location.replace(home);
+      else navigate('/#signup', { replace: true });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -33,7 +37,7 @@ export function Login() {
         />
 
         <div className="hidden md:block">
-          <AuthHeroLayout>
+          <AuthHeroLayout formPosition="top">
             <LoginCard />
           </AuthHeroLayout>
         </div>

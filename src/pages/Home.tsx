@@ -27,9 +27,21 @@ export function Home() {
     if (openSignup) heroRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [openSignup]);
 
+  // Arriving from another page via a section link (navbar "Platform"/"Pricing" → /#features): scroll to that section
+  // once it is on the page. The browser does not do this itself for in-app navigation.
+  const sectionHash = location.hash && location.hash !== '#signup' ? location.hash.slice(1) : '';
+  useEffect(() => {
+    if (!sectionHash) return;
+    const t = window.setTimeout(() => {
+      document.getElementById(decodeURIComponent(sectionHash))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [sectionHash, location.key]);
+
   return (
     <div className="min-h-screen flex flex-col bg-background font-sans text-secondary selection:bg-[#00A86B]/20 selection:text-[#00A86B]">
-      <Navbar />
+      {/* transparent bar with white text over the green hero */}
+      <Navbar alwaysFloating={false} />
       <main className="flex-1">
         <div ref={heroRef}>
           <HeroSection openSignupOnMount={openSignup} />

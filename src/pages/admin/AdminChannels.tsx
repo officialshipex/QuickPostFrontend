@@ -9,7 +9,7 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import { apiClient } from '../../services/apiClient';
 import { ShineButton } from '../../components/ui/ShineButton';
-import wooCommerceLogo from '../../assets/woo-commerce-logo.png';
+import wooCommerceLogo from '../../assets/woo-commerce-logo.webp';
 import shopifyLogo from '../../assets/shopify-logo.png';
 
 type ChannelView = 'list' | 'add' | 'woocommerce' | 'shopify';

@@ -9,7 +9,7 @@ import { apiClient } from '../../services/apiClient';
 import { TableLoader } from '../../components/ui/TableLoader';
 import { ShineButton } from '../../components/ui/ShineButton';
 import { Zap, ChevronDown, CheckCircle2, Clock, Info, RefreshCcw, Check, Power, Ban, TrendingUp, AlertTriangle, ShieldCheck } from 'lucide-react';
-import turnoffIllustration from '../../assets/postpaid-turnoff.png';
+import turnoffIllustration from '../../assets/postpaid-turnoff.webp';
 
 type SubTab = 'bank-details' | 'early-cod' | 'postpaid-plan';
 

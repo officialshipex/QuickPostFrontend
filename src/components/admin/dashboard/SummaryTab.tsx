@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Code2, FileSpreadsheet, MapPin, PieChart as PieIcon, Search, Store, Trophy, Truck, Users } from 'lucide-react';
 import shopifyLogo from '../../../assets/shopify-logo-tight.png';
-import wooLogo from '../../../assets/woo-commerce-logo.png';
+import wooLogo from '../../../assets/woo-commerce-logo.webp';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 
 /* Dashboard → Summary tab: Top Performing Sellers (admin view) + Couriers Summary.

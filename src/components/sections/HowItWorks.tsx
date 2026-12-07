@@ -54,7 +54,7 @@ export function HowItWorks() {
         "Bulk import for existing order backlogs"
       ],
       btnLabel: "Connect Store",
-      img: "/store_sync.png"
+      img: "/store_sync.webp"
     },
     {
       num: "02",
@@ -67,7 +67,7 @@ export function HowItWorks() {
         "RTO risk scoring before dispatch"
       ],
       btnLabel: "View Couriers",
-      img: "/routing_boxes.png"
+      img: "/routing_boxes.webp"
     },
     {
       num: "03",
@@ -80,7 +80,7 @@ export function HowItWorks() {
         "Re-attempt scheduling within 2 hours"
       ],
       btnLabel: "See NDR Flow",
-      img: "/phone_ndr.png"
+      img: "/phone_ndr.webp"
     },
     {
       num: "04",
@@ -93,7 +93,7 @@ export function HowItWorks() {
         "Instant withdrawals to any bank account"
       ],
       btnLabel: "View Wallet",
-      img: "/payout_ledger.png"
+      img: "/payout_ledger.webp"
     }
   ];
 

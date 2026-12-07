@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "prebuild": "node scripts/check-image-sizes.mjs",
     "build": "tsc -b && vite build",
+    "check:images": "node scripts/check-image-sizes.mjs",
+    "optimize:images": "node scripts/optimize-images.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:rate-comparison": "rolldown tests/rateComparison/engine.test.ts --file node_modules/.cache/rc.test.mjs --platform node --format esm --log-level warn && node node_modules/.cache/rc.test.mjs",
@@ -43,6 +46,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
+    "sharp": "^0.34.5",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
     "vite": "^8.0.12"

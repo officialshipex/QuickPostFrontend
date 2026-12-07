@@ -311,11 +311,12 @@ const STEP_LABELS = ['Booked', 'Picked up', 'In transit', 'Out for delivery', 'D
 function stepOf(status: string): { step: number; exception: boolean } {
   const s = (status || '').toLowerCase();
   if (s.includes('rto') || s.includes('cancel') || s.includes('lost')) return { step: 2, exception: true };
-  if (s.includes('undelivered')) return { step: 3, exception: true };
+  // Action_Requested = an NDR the seller already acted on: still the failed-delivery step, not "Booked"
+  if (s.includes('undelivered') || /action[\s_]*(requested|required)/.test(s) || s === 'ndr') return { step: 3, exception: true };
   if (s.includes('delivered')) return { step: 4, exception: false };
   if (s.includes('out for delivery')) return { step: 3, exception: false };
   if (s.includes('transit') || s.includes('hub') || s.includes('dispatch')) return { step: 2, exception: false };
-  if (s.includes('picked')) return { step: 1, exception: false };
+  if (s.includes('picked') || s.includes('pickup completed')) return { step: 1, exception: false };
   return { step: 0, exception: false };
 }
 /** "Shadowfax 1KG" / "Delhivery Surface 5KG" → the courier's name only. */

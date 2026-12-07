@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Truck, Boxes, ChevronLeft, ChevronRight } from 'lucide-react';
 import shopifyLogo from '../../assets/shopify-logo-tight.png';
-import wooLogo from '../../assets/woo-commerce-logo.png';
+import wooLogo from '../../assets/woo-commerce-logo.webp';
 import heroCourier from '../../assets/hero/hero-courier.webp';
 import heroChannels from '../../assets/hero/hero-channels.webp';
 import introPhoto from '../../assets/hero/hero-intro.webp';

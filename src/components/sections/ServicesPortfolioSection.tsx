@@ -258,7 +258,7 @@ export function ServicesPortfolioSection() {
         <div className="sp-block grid grid-cols-1 md:grid-cols-[46%_46%] gap-[40px] md:gap-[8%] items-center min-h-[420px]">
           {/* Image */}
           <div className="sp-image-panel relative rounded-[20px] bg-[#E8F5F0] p-4 md:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.10)] w-full h-[240px] md:h-[320px] md:order-1 order-1" id="qp-sol-img-1">
-            <img src="/brands/integration.png" alt="Integrations" className="w-full h-full object-contain rounded-[16px]" />
+            <img src="/brands/integration.webp" alt="Integrations" className="w-full h-full object-contain rounded-[16px]" />
           </div>
           
           {/* Text */}
@@ -305,7 +305,7 @@ export function ServicesPortfolioSection() {
 
           {/* Image */}
           <div className="sp-image-panel relative rounded-[20px] bg-[#FFF8E8] p-4 md:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.10)] w-full h-[240px] md:h-[320px] md:order-2 order-1" id="qp-sol-img-2">
-            <img src="/brands/state 2.png" alt="NDR Recovery" className="w-full h-full object-contain rounded-[16px]" />
+            <img src="/brands/state-2.webp" alt="NDR Recovery" className="w-full h-full object-contain rounded-[16px]" />
           </div>
         </div>
 
@@ -316,7 +316,7 @@ export function ServicesPortfolioSection() {
         <div className="sp-block grid grid-cols-1 md:grid-cols-[46%_46%] gap-[40px] md:gap-[8%] items-center min-h-[420px]">
           {/* Image */}
           <div className="sp-image-panel relative rounded-[20px] bg-[#EEF4FF] p-4 md:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.10)] w-full h-[240px] md:h-[320px] md:order-1 order-1" id="qp-sol-img-3">
-            <img src="/brands/image 4.png" alt="COD & Payments" className="w-full h-full object-contain rounded-[16px]" />
+            <img src="/brands/image-4.webp" alt="COD & Payments" className="w-full h-full object-contain rounded-[16px]" />
           </div>
           
           {/* Text */}
@@ -363,7 +363,7 @@ export function ServicesPortfolioSection() {
 
           {/* Image */}
           <div className="sp-image-panel relative rounded-[20px] bg-[#F0FAF5] p-4 md:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.10)] w-full h-[240px] md:h-[320px] md:order-2 order-1" id="qp-sol-img-4">
-            <img src="/brands/state 3.png" alt="Analytics and Intelligence" className="w-full h-full object-contain rounded-[16px]" />
+            <img src="/brands/state-3.webp" alt="Analytics and Intelligence" className="w-full h-full object-contain rounded-[16px]" />
           </div>
         </div>
 

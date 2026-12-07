@@ -47,7 +47,7 @@ import { CourierLogo } from '../../components/ui/CourierLogo';
 import { calculateRtoRisk, fetchBatchRtoRisk } from '../../services/rtoRisk';
 import type { RtoRiskResult } from '../../services/rtoRisk';
 import { RtoRiskBadge } from '../../components/ui/RtoRiskBadge';
-import flatRateAdImg from '../../assets/flat-rate-ad.png';
+import flatRateAdImg from '../../assets/flat-rate-ad.webp';
 import { ProtectedAdImage } from '../../components/ui/ProtectedAdImage';
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
@@ -739,7 +739,8 @@ export function AdminOrders() {
       setOrders(mapped);
       setBulkNotFound(res.data?.bulkSearch?.notFound || []);
       setTotalPages(res.data?.totalPages || 1);
-      setTotalRecords(res.data?.totalOrders || res.data?.totalRecords || raw.length);
+      // the list endpoint sends the total as `totalCount` (totalOrders / totalRecords never existed: every tab count read 0)
+      setTotalRecords(res.data?.totalCount ?? res.data?.totalOrders ?? res.data?.totalRecords ?? raw.length);
       if (res.data?.courierServices) setCourierOptions(res.data.courierServices.map((s: any) => {
         const v = typeof s === 'string' ? s : String(s?.name || s?.courierServiceName || '');
         return { label: v, value: v };
@@ -776,7 +777,7 @@ export function AdminOrders() {
       const st = STATUS_FOR_TAB[tab] || [];
       if (st.length) params.status = st; else delete params.status;
       return apiClient.get('/admin/filterEmployeeOrders', { params })
-        .then(r => [tab, Number(r.data?.totalOrders ?? r.data?.totalRecords ?? 0)] as const)
+        .then(r => [tab, Number(r.data?.totalCount ?? r.data?.totalOrders ?? r.data?.totalRecords ?? 0)] as const)
         .catch(() => [tab, undefined] as const);
     })).then(rows => {
       if (seq !== countSeqRef.current[group]) return; // a newer count for this group is on its way
@@ -904,7 +905,8 @@ export function AdminOrders() {
         const PAGE_SIZE = 500;
         const first = await apiClient.get('/admin/filterEmployeeOrders', { params: buildOrderParams(1, PAGE_SIZE) });
         let allRaw: any[] = first.data?.orders || [];
-        const total = first.data?.totalOrders || first.data?.totalRecords || allRaw.length;
+        // (reading a field that does not exist made "Export all" stop after the first 500 orders)
+        const total = first.data?.totalCount ?? first.data?.totalOrders ?? first.data?.totalRecords ?? allRaw.length;
         const pagesNeeded = Math.max(1, Math.ceil(total / PAGE_SIZE));
         for (let p = 2; p <= pagesNeeded; p++) {
           const res = await apiClient.get('/admin/filterEmployeeOrders', { params: buildOrderParams(p, PAGE_SIZE) });

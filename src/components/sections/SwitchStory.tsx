@@ -48,16 +48,18 @@ function SwitchStoryDesktop() {
   const stickyRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  /* play only while the scene is on screen */
+  /* play only while the scene is on screen. Also with "reduced motion" on (Windows: Settings > Accessibility >
+     Animation effects off — common on office PCs): that setting only drops the 3D / scroll effects below; the film
+     itself still plays (it used to stay on its poster for those visitors). */
   useEffect(() => {
-    const v = videoRef.current, el = stickyRef.current; if (!v || !el || reduced) return;
+    const v = videoRef.current, el = stickyRef.current; if (!v || !el) return;
     const io = new IntersectionObserver(([e]) => {
       if (e.isIntersecting) v.play().catch(() => { /* autoplay blocked: poster stays */ });
       else v.pause();
     }, { threshold: 0.15 });
     io.observe(el);
     return () => io.disconnect();
-  }, [reduced]);
+  }, []);
 
   /* scroll progress through the pinned scene */
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] });
@@ -128,7 +130,7 @@ function SwitchStoryDesktop() {
               ref={videoRef}
               src="/video/quickpost-story.mp4"
               poster="/video/quickpost-story-poster.jpg"
-              muted loop playsInline autoPlay={!reduced} preload="auto"
+              muted loop playsInline autoPlay preload="auto"
               disablePictureInPicture disableRemotePlayback controls={false}
               controlsList="nodownload nofullscreen noremoteplayback noplaybackrate"
               aria-label="QuickPost brand film: some breakups are good for business. Time to move on."
