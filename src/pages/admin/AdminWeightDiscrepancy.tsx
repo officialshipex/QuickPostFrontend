@@ -314,6 +314,15 @@ export function AdminWeightDiscrepancy() {
 
   // ── Filters
   const [searchInput, setSearchInput] = useState('');
+  // what the table is actually searched by: set only by Apply Filters / Enter (typing used to search on every key)
+  const [appliedSearch, setAppliedSearch] = useState('');
+  // a changed search re-fetches through fetchDiscrepancy's dependencies; an unchanged one is fetched again directly
+  // (only one request either way — calling both raced an answer for the old text against the new one)
+  const applySearch = () => {
+    setPage(1);
+    if (searchInput.trim() !== appliedSearch) setAppliedSearch(searchInput.trim());
+    else fetchDiscrepancy();
+  };
   const [searchBy, setSearchBy] = useState('awbNumber');
   const [selectedCouriers, setSelectedCouriers] = useState<string[]>([]);
   const { dateStart, dateEnd, setDateStart, setDateEnd, onDateChange, defStart, defEnd } = useDateRangeFilter(new URLSearchParams(window.location.search).get('startDate') || undefined, new URLSearchParams(window.location.search).get('endDate') || undefined);
@@ -430,10 +439,10 @@ export function AdminWeightDiscrepancy() {
 
     if (dateStart) params.fromDate = new Date(dateStart).toISOString();
     if (dateEnd) params.toDate = new Date(dateEnd).toISOString();
-    if (searchInput.trim()) params[searchBy] = searchInput.trim();
+    if (appliedSearch) params[searchBy] = appliedSearch;
     if (globalSearchQuery) params.searchQuery = globalSearchQuery;
     return params;
-  }, [activeTab, selectedCouriers, isAdminView, userMongoId, currentUserId, dateStart, dateEnd, searchInput, searchBy, globalSearchQuery]);
+  }, [activeTab, selectedCouriers, isAdminView, userMongoId, currentUserId, dateStart, dateEnd, appliedSearch, searchBy, globalSearchQuery]);
 
   const fetchDiscrepancy = useCallback(async () => {
     setLoading(true);
@@ -584,6 +593,7 @@ export function AdminWeightDiscrepancy() {
   // ── Clear filters
   const clearFilters = () => {
     setSearchInput('');
+    setAppliedSearch('');
     setSelectedCouriers([]);
     setDateStart(defStart);
     setDateEnd(defEnd);
@@ -650,7 +660,8 @@ export function AdminWeightDiscrepancy() {
                 type="text"
                 placeholder="AWB/Order ID tracking"
                 value={searchInput}
-                onChange={e => { setSearchInput(e.target.value); setPage(1); }}
+                onChange={e => setSearchInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') applySearch(); }}
                 className="w-full h-9 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-2 focus:ring-[#00A86B]/10 transition-all"
               />
             </div>
@@ -865,7 +876,8 @@ export function AdminWeightDiscrepancy() {
 
             {/* AWB search */}
             <input type="text" placeholder="Search AWB..."
-              value={searchInput} onChange={e => { setSearchInput(e.target.value); setPage(1); }}
+              value={searchInput} onChange={e => setSearchInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') applySearch(); }}
               className="glass-search-input w-[160px] shrink-0" />
 
             {/* Courier filter */}
@@ -890,7 +902,7 @@ export function AdminWeightDiscrepancy() {
 
             {/* Seller side: "Apply Filters" while changes are pending, then "Clear All" once applied */}
             {(isAdminView || hasFiltersUi.showApply) && (
-              <button onClick={() => { (() => { setPage(1); fetchDiscrepancy(); })(); hasFiltersUi.markApplied(); }}
+              <button onClick={() => { applySearch(); hasFiltersUi.markApplied(); }}
                 className="py-2 px-4 shrink-0 rounded-[32px] bg-[#009D64] border border-[#009D64] text-white text-xs font-medium leading-[18px] hover:bg-[#008a57] transition-colors cursor-pointer">
                 Apply Filters
               </button>
@@ -1491,7 +1503,8 @@ export function AdminWeightDiscrepancy() {
                       type="text"
                       placeholder="Search AWB Number"
                       value={searchInput}
-                      onChange={e => { setSearchInput(e.target.value); setPage(1); }}
+                      onChange={e => setSearchInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') applySearch(); }}
                       className="w-full h-12 px-4 rounded-full border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-[#00A86B] placeholder:text-slate-400"
                     />
 
@@ -1541,7 +1554,7 @@ export function AdminWeightDiscrepancy() {
                   Reset All
                 </button>
                 <button
-                  onClick={() => { setPage(1); fetchDiscrepancy(); setIsMobileFiltersOpen(false); }}
+                  onClick={() => { applySearch(); setIsMobileFiltersOpen(false); }}
                   className="flex-1 h-11 rounded-full bg-[#009D64] text-white text-sm font-bold hover:bg-[#009B63] transition-colors shadow-sm"
                 >
                   Apply Filters

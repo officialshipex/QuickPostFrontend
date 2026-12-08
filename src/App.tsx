@@ -4,18 +4,18 @@ import { getToken, isTokenExpired, getRoleFromToken, isEmployeeToken } from './u
 import { isLandingDomain } from './utils/domainUrl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Home } from './pages/Home';
-import { Track } from './pages/Track';
-import { Terms } from './pages/Terms';
-import { RefundPolicy } from './pages/RefundPolicy';
-import { PrivacyPolicy } from './pages/PrivacyPolicy';
-import { Careers } from './pages/Careers';
-import { Contact } from './pages/Contact';
-import { About } from './pages/About';
-import { RateCalculator } from './pages/RateCalculator';
-import { ResetPassword } from './pages/ResetPassword';
+const Track = lazy(() => import('./pages/Track').then(m => ({ default: m.Track })));
+const Terms = lazy(() => import('./pages/Terms').then(m => ({ default: m.Terms })));
+const RefundPolicy = lazy(() => import('./pages/RefundPolicy').then(m => ({ default: m.RefundPolicy })));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
+const Careers = lazy(() => import('./pages/Careers').then(m => ({ default: m.Careers })));
+const Contact = lazy(() => import('./pages/Contact').then(m => ({ default: m.Contact })));
+const About = lazy(() => import('./pages/About').then(m => ({ default: m.About })));
+const RateCalculator = lazy(() => import('./pages/RateCalculator').then(m => ({ default: m.RateCalculator })));
+const ResetPassword = lazy(() => import('./pages/ResetPassword').then(m => ({ default: m.ResetPassword })));
 import { Login } from './pages/Login';
-import { Register } from './pages/Register';
-import { EmployeeLogin } from './pages/EmployeeLogin';
+const Register = lazy(() => import('./pages/Register').then(m => ({ default: m.Register })));
+const EmployeeLogin = lazy(() => import('./pages/EmployeeLogin').then(m => ({ default: m.EmployeeLogin })));
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { AdminUserProvider } from './context/AdminUserContext';
 import { FeedbackPrompt } from './components/feedback/FeedbackPrompt';
@@ -28,108 +28,104 @@ import { EmailPreview } from './pages/dev/EmailPreview';
 
 
 // Internal CRM Pages
-import { CRMShipmentListing } from './pages/admin/CRMShipmentListing';
-import { CRMSellerAccounts } from './pages/admin/CRMSellerAccounts';
-import { CRMLeads } from './pages/admin/CRMLeads';
-import { CRMCourierPartners } from './pages/admin/CRMCourierPartners';
-import { CRMEscalations } from './pages/admin/CRMEscalations';
-import { CRMBusinessMetrics } from './pages/admin/CRMBusinessMetrics';
+const CRMShipmentListing = lazy(() => import('./pages/admin/CRMShipmentListing').then(m => ({ default: m.CRMShipmentListing })));
+const CRMSellerAccounts = lazy(() => import('./pages/admin/CRMSellerAccounts').then(m => ({ default: m.CRMSellerAccounts })));
+const CRMLeads = lazy(() => import('./pages/admin/CRMLeads').then(m => ({ default: m.CRMLeads })));
+const CRMCourierPartners = lazy(() => import('./pages/admin/CRMCourierPartners').then(m => ({ default: m.CRMCourierPartners })));
+const CRMEscalations = lazy(() => import('./pages/admin/CRMEscalations').then(m => ({ default: m.CRMEscalations })));
+const CRMBusinessMetrics = lazy(() => import('./pages/admin/CRMBusinessMetrics').then(m => ({ default: m.CRMBusinessMetrics })));
 
 // Admin Pages
-import { AdminDashboard } from './pages/admin/AdminDashboard';
-import { AdminOrders } from './pages/admin/AdminOrders';
-import { AdminShipments } from './pages/admin/AdminShipments';
-import { AdminNDR } from './pages/admin/AdminNDR';
-import { AdminWallet } from './pages/admin/AdminWallet';
-import { AdminUsers } from './pages/admin/AdminUsers';
-import { AdminVendors } from './pages/admin/AdminVendors';
-import { AdminCouriers } from './pages/admin/AdminCouriers';
-import { AdminSupport } from './pages/admin/AdminSupport';
-import { AdminReportsHub } from './pages/admin/AdminReportsHub';
-import { AdminPerformance } from './pages/admin/AdminPerformance';
-import { AdminCOD } from './pages/admin/AdminCOD';
-import { AdminSettings } from './pages/admin/AdminSettings';
-import { AdminCompanies } from './pages/admin/companies/AdminCompanies';
-import { AdminAuditLogs } from './pages/admin/AdminAuditLogs';
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AdminOrders = lazy(() => import('./pages/admin/AdminOrders').then(m => ({ default: m.AdminOrders })));
+const AdminShipments = lazy(() => import('./pages/admin/AdminShipments').then(m => ({ default: m.AdminShipments })));
+const AdminNDR = lazy(() => import('./pages/admin/AdminNDR').then(m => ({ default: m.AdminNDR })));
+const AdminWallet = lazy(() => import('./pages/admin/AdminWallet').then(m => ({ default: m.AdminWallet })));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers').then(m => ({ default: m.AdminUsers })));
+const AdminVendors = lazy(() => import('./pages/admin/AdminVendors').then(m => ({ default: m.AdminVendors })));
+const AdminCouriers = lazy(() => import('./pages/admin/AdminCouriers').then(m => ({ default: m.AdminCouriers })));
+const AdminSupport = lazy(() => import('./pages/admin/AdminSupport').then(m => ({ default: m.AdminSupport })));
+const AdminReportsHub = lazy(() => import('./pages/admin/AdminReportsHub').then(m => ({ default: m.AdminReportsHub })));
+const AdminPerformance = lazy(() => import('./pages/admin/AdminPerformance').then(m => ({ default: m.AdminPerformance })));
+const AdminCOD = lazy(() => import('./pages/admin/AdminCOD').then(m => ({ default: m.AdminCOD })));
+const AdminSettings = lazy(() => import('./pages/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
+const AdminCompanies = lazy(() => import('./pages/admin/companies/AdminCompanies').then(m => ({ default: m.AdminCompanies })));
+const AdminAuditLogs = lazy(() => import('./pages/admin/AdminAuditLogs').then(m => ({ default: m.AdminAuditLogs })));
 import { SensitiveGate } from './components/security/SensitiveGate';
 import { SensitiveOtpListener } from './components/security/SensitiveOtpListener';
-import { AdminWeightDiscrepancy } from './pages/admin/AdminWeightDiscrepancy';
-import { AdminAnnouncements } from './pages/admin/AdminAnnouncements';
-import { AdminManageVas } from './pages/admin/AdminManageVas';
-import { AdminNotification } from './pages/admin/AdminNotification';
-import { AdminRoles } from './pages/admin/AdminRoles';
-import { AdminAllocateSellers } from './pages/admin/AdminAllocateSellers';
-import { AdminStatusMap } from './pages/admin/AdminStatusMap';
-import { AdminEDDMapping } from './pages/admin/AdminEDDMapping';
-import { AdminEPDMapping } from './pages/admin/AdminEPDMapping';
-import { AdminReferral } from './pages/admin/AdminReferral';
-import { AdminSellerFeedback } from './pages/admin/AdminSellerFeedback';
-import { AdminCallbackRequests } from './pages/admin/AdminCallbackRequests';
-import { AdminSystemLogs } from './pages/admin/AdminSystemLogs';
-import { UserReferral } from './pages/admin/UserReferral';
-import { AdminRateCard } from './pages/admin/AdminRateCard';
-import { AdminRateCalculator } from './pages/admin/AdminRateCalculator';
-import { AdminAddOrder } from './pages/admin/AdminAddOrder';
-import { AdminTracking } from './pages/admin/AdminTracking';
-import { AdminProfile } from './pages/admin/AdminProfile';
-import { AdminOrderTracking } from './pages/admin/AdminOrderTracking';
+const AdminWeightDiscrepancy = lazy(() => import('./pages/admin/AdminWeightDiscrepancy').then(m => ({ default: m.AdminWeightDiscrepancy })));
+const AdminAnnouncements = lazy(() => import('./pages/admin/AdminAnnouncements').then(m => ({ default: m.AdminAnnouncements })));
+const AdminManageVas = lazy(() => import('./pages/admin/AdminManageVas').then(m => ({ default: m.AdminManageVas })));
+const AdminNotification = lazy(() => import('./pages/admin/AdminNotification').then(m => ({ default: m.AdminNotification })));
+const AdminRoles = lazy(() => import('./pages/admin/AdminRoles').then(m => ({ default: m.AdminRoles })));
+const AdminAllocateSellers = lazy(() => import('./pages/admin/AdminAllocateSellers').then(m => ({ default: m.AdminAllocateSellers })));
+const AdminStatusMap = lazy(() => import('./pages/admin/AdminStatusMap').then(m => ({ default: m.AdminStatusMap })));
+const AdminEDDMapping = lazy(() => import('./pages/admin/AdminEDDMapping').then(m => ({ default: m.AdminEDDMapping })));
+const AdminEPDMapping = lazy(() => import('./pages/admin/AdminEPDMapping').then(m => ({ default: m.AdminEPDMapping })));
+const AdminReferral = lazy(() => import('./pages/admin/AdminReferral').then(m => ({ default: m.AdminReferral })));
+const AdminSellerFeedback = lazy(() => import('./pages/admin/AdminSellerFeedback').then(m => ({ default: m.AdminSellerFeedback })));
+const AdminCallbackRequests = lazy(() => import('./pages/admin/AdminCallbackRequests').then(m => ({ default: m.AdminCallbackRequests })));
+const AdminSystemLogs = lazy(() => import('./pages/admin/AdminSystemLogs').then(m => ({ default: m.AdminSystemLogs })));
+const UserReferral = lazy(() => import('./pages/admin/UserReferral').then(m => ({ default: m.UserReferral })));
+const AdminRateCard = lazy(() => import('./pages/admin/AdminRateCard').then(m => ({ default: m.AdminRateCard })));
+const AdminRateCalculator = lazy(() => import('./pages/admin/AdminRateCalculator').then(m => ({ default: m.AdminRateCalculator })));
+const AdminAddOrder = lazy(() => import('./pages/admin/AdminAddOrder').then(m => ({ default: m.AdminAddOrder })));
+const AdminTracking = lazy(() => import('./pages/admin/AdminTracking').then(m => ({ default: m.AdminTracking })));
+const AdminProfile = lazy(() => import('./pages/admin/AdminProfile').then(m => ({ default: m.AdminProfile })));
+const AdminOrderTracking = lazy(() => import('./pages/admin/AdminOrderTracking').then(m => ({ default: m.AdminOrderTracking })));
 import { CARGO_BASE, appPathname, isCargoUrl } from './utils/shippingMode';
-import { BookSession } from './pages/BookSession';
-import { SalesDashboard } from './pages/admin/sales/SalesDashboard';
-import { SalesTasks } from './pages/admin/sales/SalesTasks';
-import { SalesManagement } from './pages/admin/sales/SalesManagement';
-import { VasHub } from './pages/admin/vas/VasHub';
-import { NdrFollowups } from './pages/admin/vas/NdrFollowups';
-import { ModeRoute } from './pages/cargo/ModeRoute';
-import { CargoHome } from './pages/cargo/CargoHome';
-import { CargoRateCalculator } from './pages/cargo/CargoRateCalculator';
-import { CargoAnnouncements } from './pages/cargo/CargoAnnouncements';
-import { CargoCRMBusinessMetrics } from './pages/cargo/CargoCRMBusinessMetrics';
-import { CargoCRMCourierPartners } from './pages/cargo/CargoCRMCourierPartners';
-import { CargoCRMEscalations } from './pages/cargo/CargoCRMEscalations';
-import { CargoCRMLeads } from './pages/cargo/CargoCRMLeads';
-import { CargoCRMSellerAccounts } from './pages/cargo/CargoCRMSellerAccounts';
-import { CargoCRMShipmentListing } from './pages/cargo/CargoCRMShipmentListing';
-import { CargoCouriers } from './pages/cargo/CargoCouriers';
-import { CargoPickupAddress } from './pages/cargo/CargoPickupAddress';
-import { CargoRateCard } from './pages/cargo/CargoRateCard';
-import { CargoDashboard } from './pages/cargo/CargoDashboard';
-import { CargoOrders } from './pages/cargo/CargoOrders';
-import { CargoNDR } from './pages/cargo/CargoNDR';
-import { CargoWeightDiscrepancy } from './pages/cargo/CargoWeightDiscrepancy';
-import { CargoLabelSettings } from './pages/cargo/CargoLabelSettings';
-import { CargoApiWebhooks } from './pages/cargo/CargoApiWebhooks';
-import { AdminSettingsHub } from './pages/admin/AdminSettingsHub';
-import { AdminChannels } from './pages/admin/AdminChannels';
-import { AdminEarlyCodRemittance } from './pages/admin/AdminSellerRemittance';
-import {
-  AdminAutoSecure,
-  AdminRtoScore,
-  AdminDeliveryBoost,
-  // AdminSecureX, // commented out for now — re-enable when Secure X ships
-  // AdminBrandBoost, // commented out for now — re-enable when Brand Boost ships
-  AdminNotify,
-  AdminShipsure,
-} from './pages/admin/AdminValueAddedServices';
-import { AdminCourierSetup } from './pages/admin/AdminCourierSetup';
-import { AdminTwoFactor } from './pages/admin/AdminTwoFactor';
-import { AdminWebhookSettings } from './pages/admin/AdminWebhookSettings';
-import { AdminLabelSettings } from './pages/admin/AdminLabelSettings';
-import { AdminInvoiceSettings } from './pages/admin/AdminInvoiceSettings';
-import { AdminChangePassword } from './pages/admin/AdminChangePassword';
-import { AdminKYC } from './pages/admin/AdminKYC';
-import { AdminKycReview } from './pages/admin/AdminKycReview';
-import { AdminAgreement } from './pages/admin/AdminAgreement';
-import { AdminAgreementSettings } from './pages/admin/AdminAgreementSettings';
-import { AdminPickupAddress } from './pages/admin/AdminPickupAddress';
+const BookSession = lazy(() => import('./pages/BookSession').then(m => ({ default: m.BookSession })));
+const SalesDashboard = lazy(() => import('./pages/admin/sales/SalesDashboard').then(m => ({ default: m.SalesDashboard })));
+const SalesTasks = lazy(() => import('./pages/admin/sales/SalesTasks').then(m => ({ default: m.SalesTasks })));
+const SalesManagement = lazy(() => import('./pages/admin/sales/SalesManagement').then(m => ({ default: m.SalesManagement })));
+const VasHub = lazy(() => import('./pages/admin/vas/VasHub').then(m => ({ default: m.VasHub })));
+const NdrFollowups = lazy(() => import('./pages/admin/vas/NdrFollowups').then(m => ({ default: m.NdrFollowups })));
+const ModeRoute = lazy(() => import('./pages/cargo/ModeRoute').then(m => ({ default: m.ModeRoute })));
+const CargoHome = lazy(() => import('./pages/cargo/CargoHome').then(m => ({ default: m.CargoHome })));
+const CargoRateCalculator = lazy(() => import('./pages/cargo/CargoRateCalculator').then(m => ({ default: m.CargoRateCalculator })));
+const CargoAnnouncements = lazy(() => import('./pages/cargo/CargoAnnouncements').then(m => ({ default: m.CargoAnnouncements })));
+const CargoCRMBusinessMetrics = lazy(() => import('./pages/cargo/CargoCRMBusinessMetrics').then(m => ({ default: m.CargoCRMBusinessMetrics })));
+const CargoCRMCourierPartners = lazy(() => import('./pages/cargo/CargoCRMCourierPartners').then(m => ({ default: m.CargoCRMCourierPartners })));
+const CargoCRMEscalations = lazy(() => import('./pages/cargo/CargoCRMEscalations').then(m => ({ default: m.CargoCRMEscalations })));
+const CargoCRMLeads = lazy(() => import('./pages/cargo/CargoCRMLeads').then(m => ({ default: m.CargoCRMLeads })));
+const CargoCRMSellerAccounts = lazy(() => import('./pages/cargo/CargoCRMSellerAccounts').then(m => ({ default: m.CargoCRMSellerAccounts })));
+const CargoCRMShipmentListing = lazy(() => import('./pages/cargo/CargoCRMShipmentListing').then(m => ({ default: m.CargoCRMShipmentListing })));
+const CargoCouriers = lazy(() => import('./pages/cargo/CargoCouriers').then(m => ({ default: m.CargoCouriers })));
+const CargoPickupAddress = lazy(() => import('./pages/cargo/CargoPickupAddress').then(m => ({ default: m.CargoPickupAddress })));
+const CargoRateCard = lazy(() => import('./pages/cargo/CargoRateCard').then(m => ({ default: m.CargoRateCard })));
+const CargoDashboard = lazy(() => import('./pages/cargo/CargoDashboard').then(m => ({ default: m.CargoDashboard })));
+const CargoOrders = lazy(() => import('./pages/cargo/CargoOrders').then(m => ({ default: m.CargoOrders })));
+const CargoNDR = lazy(() => import('./pages/cargo/CargoNDR').then(m => ({ default: m.CargoNDR })));
+const CargoWeightDiscrepancy = lazy(() => import('./pages/cargo/CargoWeightDiscrepancy').then(m => ({ default: m.CargoWeightDiscrepancy })));
+const CargoLabelSettings = lazy(() => import('./pages/cargo/CargoLabelSettings').then(m => ({ default: m.CargoLabelSettings })));
+const CargoApiWebhooks = lazy(() => import('./pages/cargo/CargoApiWebhooks').then(m => ({ default: m.CargoApiWebhooks })));
+const AdminSettingsHub = lazy(() => import('./pages/admin/AdminSettingsHub').then(m => ({ default: m.AdminSettingsHub })));
+const AdminChannels = lazy(() => import('./pages/admin/AdminChannels').then(m => ({ default: m.AdminChannels })));
+const AdminEarlyCodRemittance = lazy(() => import('./pages/admin/AdminSellerRemittance').then(m => ({ default: m.AdminEarlyCodRemittance })));
+const AdminAutoSecure = lazy(() => import('./pages/admin/AdminValueAddedServices').then(m => ({ default: m.AdminAutoSecure })));
+const AdminRtoScore = lazy(() => import('./pages/admin/AdminValueAddedServices').then(m => ({ default: m.AdminRtoScore })));
+const AdminDeliveryBoost = lazy(() => import('./pages/admin/AdminValueAddedServices').then(m => ({ default: m.AdminDeliveryBoost })));
+const AdminNotify = lazy(() => import('./pages/admin/AdminValueAddedServices').then(m => ({ default: m.AdminNotify })));
+const AdminShipsure = lazy(() => import('./pages/admin/AdminValueAddedServices').then(m => ({ default: m.AdminShipsure })));
+const AdminCourierSetup = lazy(() => import('./pages/admin/AdminCourierSetup').then(m => ({ default: m.AdminCourierSetup })));
+const AdminTwoFactor = lazy(() => import('./pages/admin/AdminTwoFactor').then(m => ({ default: m.AdminTwoFactor })));
+const AdminWebhookSettings = lazy(() => import('./pages/admin/AdminWebhookSettings').then(m => ({ default: m.AdminWebhookSettings })));
+const AdminLabelSettings = lazy(() => import('./pages/admin/AdminLabelSettings').then(m => ({ default: m.AdminLabelSettings })));
+const AdminInvoiceSettings = lazy(() => import('./pages/admin/AdminInvoiceSettings').then(m => ({ default: m.AdminInvoiceSettings })));
+const AdminChangePassword = lazy(() => import('./pages/admin/AdminChangePassword').then(m => ({ default: m.AdminChangePassword })));
+const AdminKYC = lazy(() => import('./pages/admin/AdminKYC').then(m => ({ default: m.AdminKYC })));
+const AdminKycReview = lazy(() => import('./pages/admin/AdminKycReview').then(m => ({ default: m.AdminKycReview })));
+const AdminAgreement = lazy(() => import('./pages/admin/AdminAgreement').then(m => ({ default: m.AdminAgreement })));
+const AdminAgreementSettings = lazy(() => import('./pages/admin/AdminAgreementSettings').then(m => ({ default: m.AdminAgreementSettings })));
+const AdminPickupAddress = lazy(() => import('./pages/admin/AdminPickupAddress').then(m => ({ default: m.AdminPickupAddress })));
 const RateComparison = lazy(() => import('./pages/admin/rateComparison/RateComparison').then(m => ({ default: m.RateComparison })));
-import { AdminCustomers } from './pages/admin/customers/AdminCustomers';
-import { AddCustomer } from './pages/admin/customers/AddCustomer';
-import { AdminPickupManifestDetails } from './pages/admin/AdminPickupManifestDetails';
+const AdminCustomers = lazy(() => import('./pages/admin/customers/AdminCustomers').then(m => ({ default: m.AdminCustomers })));
+const AddCustomer = lazy(() => import('./pages/admin/customers/AddCustomer').then(m => ({ default: m.AddCustomer })));
+const AdminPickupManifestDetails = lazy(() => import('./pages/admin/AdminPickupManifestDetails').then(m => ({ default: m.AdminPickupManifestDetails })));
 import { AdminShell } from './components/admin/layout/AdminShell';
-import { UserHome } from './pages/admin/UserHome';
-import { BrandedTrackingBuilder } from './pages/admin/brandedTracking/builder/BrandedTrackingBuilder';
-import { BrandedTrackingPublicPage } from './pages/admin/brandedTracking/BrandedTrackingPublicPage';
+const UserHome = lazy(() => import('./pages/admin/UserHome').then(m => ({ default: m.UserHome })));
+const BrandedTrackingBuilder = lazy(() => import('./pages/admin/brandedTracking/builder/BrandedTrackingBuilder').then(m => ({ default: m.BrandedTrackingBuilder })));
+const BrandedTrackingPublicPage = lazy(() => import('./pages/admin/brandedTracking/BrandedTrackingPublicPage').then(m => ({ default: m.BrandedTrackingPublicPage })));
 
 function GlobalOrderClickInterceptor() {
   const navigate = useNavigate();
@@ -263,6 +259,9 @@ function App() {
           <GlobalOrderClickInterceptor />
           {/* OTP popup when a protected action is refused on this computer (backend SENSITIVE_OTP_ENABLED) */}
           <SensitiveOtpListener />
+          {/* Every page except the landing page and login is loaded on demand (lazy imports above), so a visitor
+              downloads only the pages they open instead of the whole app. */}
+          <Suspense fallback={<div className="min-h-screen" />}>
           <Routes>
             {/* Dev-only: preview every transactional email template with sample data.
               import.meta.env.DEV is statically replaced by Vite at build time, so this
@@ -414,6 +413,7 @@ function App() {
               </Route>{/* /AdminShell */}
             </Route>
           </Routes>
+          </Suspense>
         </Router>
       </QueryClientProvider>
     </ThemeProvider>

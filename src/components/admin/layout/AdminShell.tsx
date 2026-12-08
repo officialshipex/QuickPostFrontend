@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { AdminSidebar } from './AdminSidebar';
@@ -49,7 +49,8 @@ function CargoRouteGuard() {
   if (isCargo && isAdminPanelPath(pathname) && !isCargoAllowedPath(pathname)) {
     return <Navigate to="/admin/dashboard" replace />;
   }
-  return <Outlet />;
+  // Pages are loaded on demand (App.tsx lazy imports): the sidebar/header stay put while a page's code arrives.
+  return <Suspense fallback={<TableLoader />}><Outlet /></Suspense>;
 }
 
 export function AdminShell() {
