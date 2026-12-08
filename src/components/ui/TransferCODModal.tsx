@@ -92,29 +92,14 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
     return { needed, topUpIds: chosen.map((s: any) => String(s.remittanceId || s._id)), topUpAmount: sum };
   }, [balance, remittanceEntries, holdResolved]);
 
-  // "Adjust only negative balance": exactly the negative goes to the wallet and only the rest is paid, so nothing is
-  // paid while the wallet would still be negative. One remittance big enough -> the negative is cut from it (partial).
-  // Otherwise the largest are used in full (fullIds) and only the last one is cut (sourceId / partialAmount).
   const walletNegativeOnly = useMemo(() => {
-    const none = { needed: 0, fullIds: [] as string[], sourceId: null as string | null, partialAmount: 0, uncovered: 0 };
-    if (balance >= 0) return none;
-    const needed = Number(Math.abs(balance).toFixed(2));
-    const idOf = (r: any) => String(r.remittanceId || r._id);
-    const available = remittanceEntries.filter((r: any) => !holdResolved.heldIds.includes(idOf(r)) && r.remittanceAmount > 0);
-    const single = [...available].sort((a, b) => a.remittanceAmount - b.remittanceAmount).find((r: any) => r.remittanceAmount >= needed);
-    if (single) return { needed, fullIds: [], sourceId: idOf(single), partialAmount: needed, uncovered: 0 };
-    const fullIds: string[] = [];
-    let left = needed;
-    let sourceId: string | null = null;
-    let partialAmount = 0;
-    for (const r of [...available].sort((a, b) => b.remittanceAmount - a.remittanceAmount)) {
-      if (left <= 0) break;
-      if (r.remittanceAmount <= left) { fullIds.push(idOf(r)); left = Number((left - r.remittanceAmount).toFixed(2)); }
-      else { sourceId = idOf(r); partialAmount = left; left = 0; }
-    }
-    return { needed, fullIds, sourceId, partialAmount, uncovered: left };
+    if (balance >= 0) return { needed: 0, sourceId: null as string | null };
+    const needed = Math.abs(balance);
+    const available = remittanceEntries.filter((r: any) => !holdResolved.heldIds.includes(String(r.remittanceId || r._id)));
+    const sorted = [...available].sort((a, b) => a.remittanceAmount - b.remittanceAmount);
+    const source = sorted.find((r: any) => r.remittanceAmount >= needed) || sorted[sorted.length - 1];
+    return { needed, sourceId: source ? String(source.remittanceId || source._id) : null };
   }, [balance, remittanceEntries, holdResolved]);
-  const canAdjustNegativeOnly = walletNegativeOnly.fullIds.length > 0 || !!walletNegativeOnly.sourceId;
 
   const frozenIds = useMemo(() => adjustMode === null ? [...walletTopUp.topUpIds] : [], [adjustMode, walletTopUp]);
 
@@ -127,13 +112,12 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
       if (heldSet.has(id)) return false;
       if (frozenSet.has(id)) return false;
       if (adjustMode === 'full' && topUpSet.has(id)) return false;
-      if (adjustMode === 'negative_only' && walletNegativeOnly.fullIds.includes(id)) return false;
       return true;
     });
     const total = payable.reduce((sum: number, r: any) => {
       const idStr = String(r.remittanceId || r._id);
       if (adjustMode === 'negative_only' && idStr === walletNegativeOnly.sourceId)
-        return sum + Math.max(0, (r.remittanceAmount || 0) - walletNegativeOnly.partialAmount);
+        return sum + Math.max(0, (r.remittanceAmount || 0) - walletNegativeOnly.needed);
       return sum + (r.remittanceAmount || 0);
     }, 0);
     return { payable, payableIds: payable.map((p: any) => String(p.remittanceId || p._id)), payableTotal: Number(total.toFixed(2)) };
@@ -147,10 +131,10 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
         utr: utr || null,
         selectedRemittanceIds: remittanceEntries.map((r: any) => String(r.remittanceId || r._id)),
         payableRemittanceIds: payableInfo.payableIds,
-        topUpRemittanceIds: adjustMode === 'full' ? walletTopUp.topUpIds : adjustMode === 'negative_only' ? walletNegativeOnly.fullIds : [],
+        topUpRemittanceIds: adjustMode === 'full' ? walletTopUp.topUpIds : [],
         frozenRemittanceIds: frozenIds,
         negativeOnlyAdjust: adjustMode === 'negative_only' && walletNegativeOnly.sourceId
-          ? { remittanceId: walletNegativeOnly.sourceId, amount: walletNegativeOnly.partialAmount }
+          ? { remittanceId: walletNegativeOnly.sourceId, amount: walletNegativeOnly.needed }
           : null,
       };
       const res = await apiClient.post(`/cod/transferCOD/${userId}`, payload);
@@ -294,13 +278,13 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
                         Adjust full remittance amount into wallet ({fmt(walletTopUp.topUpAmount)})
                       </span>
                     </label>
-                    <label className={`flex items-start gap-2 ${!canAdjustNegativeOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                    <label className={`flex items-start gap-2 ${!walletNegativeOnly.sourceId ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                       <input
                         type="checkbox"
                         className="w-4 h-4 accent-[#00A86B] mt-0.5 shrink-0"
                         checked={adjustMode === 'negative_only'}
                         onChange={() => setAdjustMode(adjustMode === 'negative_only' ? null : 'negative_only')}
-                        disabled={!canAdjustNegativeOnly}
+                        disabled={!walletNegativeOnly.sourceId}
                       />
                       <span className="text-[12px] sm:text-[13px] font-semibold text-[#0F172A]">
                         Adjust only negative balance ({fmt(walletNegativeOnly.needed)})
@@ -312,11 +296,9 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
                       These remittances will be Frozen (not paid + not adjusted)
                     </div>
                   )}
-                  {adjustMode === 'negative_only' && canAdjustNegativeOnly && (
+                  {adjustMode === 'negative_only' && walletNegativeOnly.sourceId && (
                     <div className="mt-2 text-[11px] sm:text-[12px] text-blue-600 font-medium break-words">
-                      {walletNegativeOnly.fullIds.length > 0 && <>Full amount to wallet from Remittance ID: {walletNegativeOnly.fullIds.join(', ')}. </>}
-                      {walletNegativeOnly.sourceId && <>{fmt(walletNegativeOnly.partialAmount)} will be deducted from Remittance ID: {walletNegativeOnly.sourceId}</>}
-                      {walletNegativeOnly.uncovered > 0 && <>The COD does not cover the whole negative: {fmt(walletNegativeOnly.uncovered)} stays negative.</>}
+                      {fmt(walletNegativeOnly.needed)} will be deducted from Remittance ID: {walletNegativeOnly.sourceId}
                     </div>
                   )}
                 </div>
@@ -425,10 +407,10 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
                             noteEl = <span className="inline-block px-3 py-1 rounded-lg text-[11px] font-bold text-red-600 bg-red-50 border border-red-200">Held</span>;
                           } else if (isFrozen) {
                             noteEl = <span className="inline-block px-3 py-1 rounded-lg text-[11px] font-bold text-purple-600 bg-purple-50 border border-purple-200">Frozen</span>;
-                          } else if ((isTopUp && adjustMode === 'full') || (adjustMode === 'negative_only' && walletNegativeOnly.fullIds.includes(idStr))) {
+                          } else if (isTopUp && adjustMode === 'full') {
                             noteEl = <span className="inline-block px-3 py-1 rounded-lg text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-200">TopUp</span>;
                           } else if (adjustMode === 'negative_only' && idStr === walletNegativeOnly.sourceId) {
-                            noteEl = <span className="inline-block px-3 py-1 rounded-lg text-[11px] font-bold text-orange-500 bg-orange-50 border border-orange-200">Partial TopUp ({fmt(walletNegativeOnly.partialAmount)})</span>;
+                            noteEl = <span className="inline-block px-3 py-1 rounded-lg text-[11px] font-bold text-orange-500 bg-orange-50 border border-orange-200">Partial TopUp ({fmt(walletNegativeOnly.needed)})</span>;
                           } else {
                             noteEl = <span className="inline-block px-3 py-1 rounded-lg text-[11px] font-bold text-[#00A86B] bg-[#F0FDF4] border border-[#BBF7D0]">Payable</span>;
                           }
@@ -475,10 +457,10 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
                       noteEl = <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold text-red-600 bg-red-50 border border-red-200">Held</span>;
                     } else if (isFrozen) {
                       noteEl = <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold text-purple-600 bg-purple-50 border border-purple-200">Frozen</span>;
-                    } else if ((isTopUp && adjustMode === 'full') || (adjustMode === 'negative_only' && walletNegativeOnly.fullIds.includes(idStr))) {
+                    } else if (isTopUp && adjustMode === 'full') {
                       noteEl = <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200">TopUp</span>;
                     } else if (adjustMode === 'negative_only' && idStr === walletNegativeOnly.sourceId) {
-                      noteEl = <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold text-orange-500 bg-orange-50 border border-orange-200">Partial TopUp ({fmt(walletNegativeOnly.partialAmount)})</span>;
+                      noteEl = <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold text-orange-500 bg-orange-50 border border-orange-200">Partial TopUp ({fmt(walletNegativeOnly.needed)})</span>;
                     } else {
                       noteEl = <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold text-[#00A86B] bg-[#F0FDF4] border border-[#BBF7D0]">Payable</span>;
                     }

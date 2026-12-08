@@ -567,20 +567,24 @@ export function AdminCOD() {
       selectedCodOrders.forEach(id => params.append('selectedRemittanceIds', id));
       const res = await apiClient.get(`/cod/exportBankTemplate?${params.toString()}`);
       const rows = res.data.rows || [];
-      // Remittances kept OUT of the file (negative wallet / hold amount) and sellers skipped: they stay Pending,
-      // so say which and why — a popup, so it is not missed like a 3-second toast.
+      // Negative wallets adjusted from COD, remittances kept OUT of the file (hold amount) and sellers skipped:
+      // say which and why — a popup, so it is not missed like a 3-second toast.
       const leftOut: { remittanceId: string; seller: string; reason: string }[] = res.data.leftOut || [];
+      const adjusted: { remittanceId: string; seller: string; toWallet: number; toBank: number; walletBefore: number }[] = res.data.adjusted || [];
       const userErrors: string[] = res.data.userErrors || [];
       const skippedPaid = Number(res.data.skippedPaid || 0);
-      if (leftOut.length || userErrors.length || skippedPaid) {
+      const inr = (n: number) => `₹${Number(n || 0).toFixed(2)}`;
+      if (adjusted.length) fetchSellerRemittance(sellerPage); // the adjusted remittances changed: show their new amounts
+      if (leftOut.length || adjusted.length || userErrors.length || skippedPaid) {
         const lines = [
+          ...(adjusted.length ? ['Negative wallet adjusted from COD (already credited to the wallet):', ...adjusted.slice(0, 15).map((a) => `• ${a.remittanceId} — ${a.seller}: wallet was ${inr(a.walletBefore)}, ${inr(a.toWallet)} to wallet, ${a.toBank > 0 ? `${inr(a.toBank)} in the bank file` : 'nothing to the bank (fully adjusted)'}`), ...(adjusted.length > 15 ? [`• …and ${adjusted.length - 15} more`] : []), ''] : []),
           ...(leftOut.length ? ['Not in the bank file (still Pending):', ...leftOut.slice(0, 15).map((l) => `• ${l.remittanceId} — ${l.seller}: ${l.reason}`), ...(leftOut.length > 15 ? [`• …and ${leftOut.length - 15} more`] : [])] : []),
           ...(userErrors.length ? ['', 'Skipped sellers:', ...userErrors.slice(0, 10).map((e) => `• ${e}`)] : []),
           ...(skippedPaid ? ['', `${skippedPaid} remittance(s) already Paid — skipped.`] : []),
         ];
         window.alert(`${rows.length ? `Bank file: ${rows.length} record(s).` : 'No bank file made — nothing payable.'}\n\n${lines.join('\n')}`);
       }
-      if (!rows.length) { showToast('error', 'No payable remittances to export.'); return; }
+      if (!rows.length) { showToast(adjusted.length ? 'info' : 'error', adjusted.length ? 'Negative wallet adjusted — nothing left to pay by bank.' : 'No payable remittances to export.'); return; }
       const HEADERS = ['Debit Account Number', 'Payment mode', 'Amount', 'Beneficiary Name', 'Beneficiary Account', 'Beneficiary Bank IFSC', 'Remarks', 'Beneficiary LEI'];
       const csv = [HEADERS.join(','), ...rows.map((r: any) => HEADERS.map(h => `"${r[h] ?? ''}"`).join(','))].join('\n');
       const a = document.createElement('a');
