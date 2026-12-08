@@ -614,41 +614,71 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
     }
   };
 
-  // Parse and submit bank response Excel
-  const handleCODUpload = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          const text = new TextDecoder().decode(e.target?.result as ArrayBuffer);
-          const lines = text.trim().split('\n');
-          const headers = lines[0].split(',').map((h: string) => h.replace(/"/g, '').trim());
-          const rows = lines.slice(1).map((line: string) => {
-            const vals = line.split(',').map((v: string) => v.replace(/"/g, '').trim());
-            return Object.fromEntries(headers.map((h: string, i: number) => [h, vals[i] ?? '']));
-          });
-          const mappedRows = rows.map((r: any) => ({
-            remarks: r['Remarks'] || '',
-            referenceNumber: r['Reference Number'] || '',
-            utrNumber: r['UTR Number'] || r['UTR'] || '',
-            beneficiaryName: r['Beneficiary Name'] || '',
-            beneficiaryAccount: r['Beneficiary Account'] || '',
-            amount: Number(r['Amount'] || 0),
-            status: r['Status'] || '',
-            reason: r['Reason of failure/return'] || '',
-          }));
-          const res = await apiClient.post('/cod/uploadBankResponse', { rows: mappedRows, selectedRemittanceIds: selectedCodOrders });
-          const { successCount = 0, failedCount = 0, skippedCount = 0, errorCount = 0, results = [] } = res.data;
-          fetchSellerRemittance(sellerPage);
-          // why rows were not paid (wrong amount, unknown remittance, still pending at the bank ...), first few
-          const notes = results.filter((r: any) => r.status !== 'success' && r.reason).slice(0, 3).map((r: any) => `${r.remittanceId || r.beneficiaryAccount}: ${r.reason}`);
-          resolve(`Processed: ${successCount} paid, ${failedCount} failed at the bank (can be paid again), ${skippedCount} skipped, ${errorCount} errors${notes.length ? ` — ${notes.join(' | ')}` : ''}`);
-        } catch (err: any) {
-          reject(new Error(err?.response?.data?.message || 'Failed to process bank response'));
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    });
+  // Parse and submit the bank response file (.xlsx / .xls / .csv — the bank sends Excel).
+  // It used to be split as CSV text, so an Excel file reached the server as garbage and every row failed.
+  const handleCODUpload = async (file: File): Promise<string> => {
+    const XLSX = await import('xlsx');
+    let table: any[][];
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', raw: true });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      table = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, raw: true, defval: '', blankrows: false });
+    } catch {
+      throw new Error('Could not read this file. Upload the bank response as .xlsx, .xls or .csv.');
+    }
+    // header row = first row that has Amount + Status (a bank file may start with a title line)
+    const norm = (h: any) => String(h ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const headerIdx = table.findIndex((r) => r.map(norm).includes('amount') && r.map(norm).includes('status'));
+    if (headerIdx < 0) throw new Error('Columns "Amount" and "Status" were not found in the file. Is this the bank response file?');
+    const headers = table[headerIdx].map(norm);
+    const col = (...names: string[]) => headers.findIndex((h) => names.includes(h));
+    const c = {
+      remarks: col('remarks', 'remark', 'narration'),
+      reference: col('referencenumber', 'referenceno', 'reference', 'refno'),
+      utr: col('utrnumber', 'utr', 'utrno'),
+      name: col('beneficiaryname'),
+      account: col('beneficiaryaccount', 'beneficiaryaccountnumber', 'accountnumber'),
+      amount: col('amount'),
+      status: col('status'),
+      reason: col('reasonoffailurereturn', 'reasonoffailure', 'reason', 'failurereason'),
+    };
+    if (c.remarks < 0 && c.account < 0) throw new Error('The file needs a "Remarks" or a "Beneficiary Account" column to match payments.');
+    // account numbers / UTRs typed as numbers in Excel: keep every digit (no 1.1E+11)
+    const text = (v: any) => (typeof v === 'number' ? (Number.isInteger(v) ? v.toFixed(0) : String(v)) : String(v ?? '')).trim();
+    const cell = (r: any[], i: number) => (i < 0 ? '' : text(r[i]));
+    const mappedRows = table
+      .slice(headerIdx + 1)
+      .filter((r) => r.some((v) => text(v) !== ''))
+      .map((r) => ({
+        remarks: cell(r, c.remarks),
+        referenceNumber: cell(r, c.reference),
+        utrNumber: cell(r, c.utr),
+        beneficiaryName: cell(r, c.name),
+        beneficiaryAccount: cell(r, c.account),
+        amount: Number(cell(r, c.amount).replace(/[₹,\s]/g, '')) || 0,
+        status: cell(r, c.status),
+        reason: cell(r, c.reason),
+      }));
+    if (!mappedRows.length) throw new Error('The file has no payment rows under the header.');
+
+    let data: any;
+    try {
+      data = (await apiClient.post('/cod/uploadBankResponse', { rows: mappedRows, selectedRemittanceIds: selectedCodOrders })).data;
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.message || 'Failed to process bank response');
+    }
+    const { successCount = 0, failedCount = 0, skippedCount = 0, errorCount = 0, results = [] } = data || {};
+    fetchSellerRemittance(sellerPage);
+    // why rows were not paid (wrong amount, not selected, still pending at the bank ...)
+    const notes = results
+      .filter((r: any) => r.status !== 'success' && r.reason)
+      .slice(0, 3)
+      .map((r: any) => `${r.remittanceId ? 'Remittance ' + r.remittanceId : 'Account ' + (r.beneficiaryAccount || '-')}: ${r.reason}`);
+    const summary = `${successCount} paid, ${failedCount} failed at the bank (can be paid again), ${skippedCount} skipped, ${errorCount} errors`;
+    // nothing paid and something went wrong: show it as an error and keep the window open
+    if (successCount === 0 && errorCount > 0) throw new Error(`Nothing was marked paid (${summary}). ${notes.join(' | ')}`);
+    return `Processed: ${summary}${notes.length ? ` — ${notes.join(' | ')}` : ''}`;
+  };
 
   const handleCourierCodDownloadSample = async () => {
     const res = await apiClient.get('/cod/download-excel-courier', { responseType: 'blob' });
@@ -1944,9 +1974,9 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
           <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-[11px] text-blue-700">
             <p className="font-bold mb-1">How it works:</p>
             <ul className="list-disc list-inside space-y-0.5">
-              <li>Only rows with <strong>Status = "Successful"</strong> are processed.</li>
-              <li>Matched by <strong>Beneficiary Account + Amount</strong>.</li>
-              <li>Matched items are automatically marked as <strong>Paid</strong>.</li>
+              <li>Select the remittances of this bank file first.</li>
+              <li>Matched by the <strong>COD Payment &lt;id&gt;</strong> remark, else by <strong>Beneficiary Account + exact Amount</strong>.</li>
+              <li><strong>Success</strong> + UTR → marked <strong>Paid</strong>; failed / returned → can be paid again; pending → stays in the bank file.</li>
             </ul>
           </div>
         }
