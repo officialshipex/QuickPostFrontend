@@ -346,6 +346,19 @@ export function OrderDetailsMobile(p: OrderDetailsMobileProps) {
               </span>
               <span className="font-medium text-[#0F172A] tabular-nums shrink-0">{money(productTotal)}</span>
             </button>
+            {/* order-level charges (shipping etc., e.g. sent through the API) and discount — part of the Order Total */}
+            {!!Number(order?.paymentDetails?.otherCharges) && (
+              <div className="flex items-center justify-between gap-3 py-1 text-[13px]">
+                <span className="text-[#64748B]">Other Charges (shipping etc.)</span>
+                <span className="font-medium text-[#0F172A] tabular-nums">+{money(Number(order?.paymentDetails?.otherCharges))}</span>
+              </div>
+            )}
+            {!!Number(order?.paymentDetails?.totalDiscount) && (
+              <div className="flex items-center justify-between gap-3 py-1 text-[13px]">
+                <span className="text-[#64748B]">Discount</span>
+                <span className="font-medium text-[#0F172A] tabular-nums">−{money(Number(order?.paymentDetails?.totalDiscount))}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between pt-1.5">
               <span className="text-[15px] font-bold">Order Total:</span>
               <span className="text-[15px] font-bold tabular-nums">{money(orderTotal)}</span>

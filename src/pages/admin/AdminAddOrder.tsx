@@ -284,6 +284,35 @@ export function AdminAddOrder() {
 
         setPaymentMode(order.paymentDetails?.method || '');
 
+        // Other charges / discount stored on the order (e.g. shipping sent through the API) go back into the form, so
+        // the Total Order Value shown is the order's and saving doesn't drop them. Older orders that only stored the
+        // amount: the difference from the products total becomes Shipping Charges (or Discounts).
+        {
+          const pd = order.paymentDetails || {};
+          const productsTotal = (Array.isArray(order.productDetails) ? order.productDetails : [])
+            .reduce((sum: number, p: any) => sum + (Number(p.unitPrice) || 0) * (Number(p.quantity) || 1), 0);
+          const r2 = (n: number) => Math.round(n * 100) / 100;
+          let other = r2(Number(pd.otherCharges) || 0);
+          let disc = r2(Number(pd.totalDiscount) || 0);
+          // Stored charges are used when they add up to the amount, and always for API orders (what the client sent).
+          // Otherwise (no charges stored, or older manual orders that saved product Tax % here although the amount
+          // never included it) the charges are taken from the amount, so the total stays the order's amount.
+          const addsUp = pd.amount == null || Math.abs(r2(productsTotal - disc + other) - r2(Number(pd.amount))) <= 0.01;
+          if (!(addsUp || String(order.channel || '').toLowerCase() === 'api')) {
+            other = 0; disc = 0;
+            const diff = r2(Number(pd.amount) - productsTotal);
+            if (diff > 0) other = diff; else if (diff < 0) disc = -diff;
+          } else if (!other && !disc && pd.amount != null) {
+            const diff = r2(Number(pd.amount) - productsTotal);
+            if (diff > 0) other = diff; else if (diff < 0) disc = -diff;
+          }
+          setShippingCharges(other ? String(other) : '');
+          setGiftWrap('');
+          setTransactionFee('');
+          setDiscounts(disc ? String(disc) : '');
+          if (other || disc) setShowExtraFees(true);
+        }
+
         const od = order.otherDetails || {};
         setCustomerOrderId(order.clientOrderId || '');
         setSavedCustomerOrderId(String(order.clientOrderId ?? ''));
@@ -666,7 +695,13 @@ export function AdminAddOrder() {
         discount: p.discount,
         tax: p.tax,
       })),
-      paymentDetails: { method: paymentMode, amount: totalOrderValue },
+      // order-level charges travel with the amount (amount = products - totalDiscount + otherCharges, as the API)
+      paymentDetails: {
+        method: paymentMode,
+        amount: Math.round(totalOrderValue * 100) / 100,
+        otherCharges: Math.round((Number(shippingCharges || 0) + Number(giftWrap || 0) + Number(transactionFee || 0)) * 100) / 100,
+        totalDiscount: Math.round(Number(discounts || 0) * 100) / 100,
+      },
       otherDetails: { resellerName, gstin, ewaybill },
       // optional Customer Order ID (saved as the order's clientOrderId)
       clientOrderId: customerOrderId.trim(),

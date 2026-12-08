@@ -86,6 +86,9 @@ export interface OrderData {
   paymentDetails?: {
     method?: string;
     amount?: number;
+    // order-level charges (shipping, gift wrap, fees) and discount: amount = products - totalDiscount + otherCharges
+    otherCharges?: number;
+    totalDiscount?: number;
   };
   // B2B (Cargo) orders
   orderType?: 'B2C' | 'B2B';
@@ -948,6 +951,19 @@ export function AdminOrderTracking() {
                   <div className="text-[12px] leading-[18px] font-normal text-[#0F172A] mt-0.5">
                     {order?.paymentDetails?.amount != null ? `₹${order.paymentDetails.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
                   </div>
+                  {/* what the amount is made of, when the order carries other charges (e.g. shipping sent through the API) or a discount */}
+                  {(() => {
+                    const other = Number(order?.paymentDetails?.otherCharges) || 0;
+                    const disc = Number(order?.paymentDetails?.totalDiscount) || 0;
+                    if (!other && !disc) return null;
+                    const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    const productsTotal = (order?.productDetails || []).reduce((s, p) => s + (Number(p.unitPrice) || 0) * (Number(p.quantity) || 1), 0);
+                    return (
+                      <div className="text-[11px] leading-[16px] text-[#64748B] mt-0.5">
+                        Products {fmt(productsTotal)}{other ? <> + Other charges {fmt(other)}</> : null}{disc ? <> − Discount {fmt(disc)}</> : null}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block text-[12px] leading-[18px] font-medium text-[#94A3B8] uppercase tracking-wider">Payment Method</label>
