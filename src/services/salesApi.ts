@@ -106,6 +106,7 @@ export interface SalesPoolTicket {
 export type SalesNoticeType =
   | 'ticket_handback' | 'ticket_reply' | 'ticket_note' | 'ticket_seller_reply' | 'ticket_tech' | 'ticket_closed'
   | 'ticket_pool' | 'ticket_assigned' | 'ticket_taken'
+  | 'seller_link_approved' | 'seller_link_rejected' | 'seller_moved_away'
   | 'leads_assigned' | 'seller_signup' | 'kyc_approved' | 'kyc_rejected' | 'bonus_earned' | 'payout_paid';
 export interface SalesNotice { _id: string; type: SalesNoticeType; title: string; body?: string; link?: string; readAt: string | null; createdAt: string; ticket?: string }
 

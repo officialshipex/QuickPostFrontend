@@ -11,16 +11,23 @@ import { salesApiClient, apiError } from '../../../services/salesApi';
    Compact: a short form, phone number required, a few rows at a time.
    Expanded: the same window grows into a spreadsheet: arrow keys / Enter move between cells, paste a block straight
    from Excel or Google Sheets, invalid and duplicate numbers are flagged as you type.
-   Save: posts the leads, then shows a report: how many were added, and how many of those numbers have already
-   signed up, completed KYC or fully registered.
-
-   BACKEND (to build): POST /sales/leads/bulk  { leads: LeadInput[] }
-     -> { results: { phone, status: LeadResultStatus, sellerName?, message? }[] }
-   Until it exists, development builds fall back to clearly labelled sample results; production shows an error. */
+   Draft: what is typed is saved on the server as a draft (GET / PUT /sales/leads/draft) — the sheet can be filled
+   during the day, closed, and finished later or on another device.
+   Submit: POST /sales/leads/bulk (backend sales/salesLeadsBulk.js) — replaces the daily Excel sent to the admin for
+   "Link existing sellers". A number that is a registered seller is linked to the sales person (one who is with
+   another sales person goes to the admin to approve); any other number is saved as their lead. The report shows
+   where each number stands: not signed up / signed up / KYC done / registered, and what happened to the link. */
 
 export interface LeadInput { phone: string; name?: string; business?: string; city?: string; source?: string; notes?: string }
 export type LeadResultStatus = 'added' | 'signed_up' | 'kyc_done' | 'registered' | 'duplicate' | 'invalid';
-export interface LeadResult { phone: string; name?: string; status: LeadResultStatus; sellerName?: string; message?: string }
+/** A registered seller: linked to you now · already yours · with another sales person, sent to the admin */
+export type LeadLink = 'linked' | 'yours' | 'pending_admin';
+export interface LeadResult { phone: string; name?: string; status: LeadResultStatus; link?: LeadLink; sellerName?: string; message?: string }
+const LINK_META: Record<LeadLink, { label: string; cls: string }> = {
+  linked: { label: 'Linked to you', cls: 'bg-[#ECFDF5] text-[#047857]' },
+  yours: { label: 'Already yours', cls: 'bg-[#F1F5F9] text-[#475569]' },
+  pending_admin: { label: 'Sent to admin', cls: 'bg-amber-50 text-amber-700' },
+};
 
 const SOURCES = ['Cold call', 'Referral', 'Event', 'Social media', 'Walk-in', 'Website', 'Other'];
 
@@ -50,29 +57,21 @@ const isEmpty = (r: Row) => !COLS.some(c => String(r[c.key] || '').trim());
 
 type RowState = 'empty' | 'ok' | 'invalid' | 'duplicate';
 
-/* ── save (backend stub) ────────────────────────────────────────────────────────────────────────── */
+/* ── submit + draft ─────────────────────────────────────────────────────────────────────────────── */
 
 async function submitLeads(leads: LeadInput[]): Promise<{ results: LeadResult[]; sample: boolean }> {
   try {
     const r = await salesApiClient.post<{ results: LeadResult[] }>('/leads/bulk', { leads });
     return { results: r.data?.results || [], sample: false };
-  } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-    const missing = !e?.response || e.response.status === 404;
-    if (import.meta.env.DEV && missing) {
-      // DEV ONLY: sample outcome per number (stable for the same number) until the endpoint exists
-      const pick: LeadResultStatus[] = ['added', 'added', 'added', 'signed_up', 'signed_up', 'kyc_done', 'registered', 'duplicate'];
-      const results = leads.map(l => {
-        const h = [...l.phone].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
-        const status = pick[h % pick.length];
-        return { phone: l.phone, name: l.name, status, sellerName: status !== 'added' && status !== 'duplicate' ? (l.business || l.name || undefined) : undefined,
-          message: status === 'duplicate' ? 'Already assigned to another sales person' : undefined };
-      });
-      await new Promise(res => setTimeout(res, 900));
-      return { results, sample: true };
-    }
-    throw new Error(missing ? "Saving leads isn't live yet. Please try again once it is switched on." : apiError(e, "Couldn't save these leads."));
+  } catch (e) {
+    throw new Error(apiError(e, "Couldn't submit these leads. Your rows are still saved as a draft."), { cause: e });
   }
 }
+
+const DRAFT_KEYS: (keyof LeadInput)[] = ['phone', 'name', 'business', 'city', 'source', 'notes'];
+const draftRows = (rows: Row[]) => rows.filter(r => !isEmpty(r)).map(r => Object.fromEntries(DRAFT_KEYS.map(k => [k, String(r[k] || '')])) as unknown as LeadInput);
+const timeOf = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) : '');
+type DraftState = { state: 'loading' | 'idle' | 'saving' | 'saved' | 'error'; at?: string | null; restored?: number };
 
 /* ── dialog ─────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -84,21 +83,62 @@ export function AddLeadsDialog({ open, onClose, onSaved }: { open: boolean; onCl
   const [report, setReport] = useState<{ results: LeadResult[]; sample: boolean; skipped: number } | null>(null);
   const [showIssues, setShowIssues] = useState(false);
   const cells = useRef(new Map<string, HTMLInputElement>());
+  // the server draft: loaded when the sheet opens, saved a moment after each change
+  const [draft, setDraft] = useState<DraftState>({ state: 'loading' });
+  const draftReady = useRef(false); // nothing is saved before the draft is loaded (it would overwrite it)
+  const lastSent = useRef('');      // what the server already has
 
-  /* reset when reopened */
+  /* reset when reopened, then bring back the draft */
   useEffect(() => {
     if (!open) return;
     setRows([blank(), blank(), blank()]); setExpanded(false); setSaving(false); setError(''); setReport(null); setShowIssues(false);
+    setDraft({ state: 'loading' });
+    draftReady.current = false;
+    let alive = true;
+    salesApiClient.get<{ rows: LeadInput[]; updatedAt: string | null }>('/leads/draft')
+      .then(r => {
+        if (!alive) return;
+        const saved = (r.data?.rows || []).map(s => ({ ...blank(), ...s }));
+        lastSent.current = JSON.stringify(draftRows(saved));
+        // anything typed while it was loading is kept after the saved rows
+        if (saved.length) setRows(rs => [...saved, ...rs.filter(x => !isEmpty(x)), blank()]);
+        setDraft({ state: 'idle', at: r.data?.updatedAt, restored: saved.length });
+      })
+      .catch(() => { if (alive) setDraft({ state: 'idle' }); })
+      .finally(() => { if (alive) draftReady.current = true; });
+    return () => { alive = false; };
   }, [open]);
+
+  const saveDraft = useCallback((list: Row[]) => {
+    const payload = JSON.stringify(draftRows(list));
+    if (payload === lastSent.current) return Promise.resolve();
+    setDraft(d => ({ ...d, state: 'saving' }));
+    return salesApiClient.put<{ updatedAt: string }>('/leads/draft', { rows: JSON.parse(payload) })
+      .then(r => { lastSent.current = payload; setDraft({ state: 'saved', at: r.data?.updatedAt }); })
+      .catch(() => setDraft(d => ({ ...d, state: 'error' })));
+  }, []);
+
+  /* autosave a moment after typing stops */
+  useEffect(() => {
+    if (!open || report || !draftReady.current) return;
+    const t = setTimeout(() => { saveDraft(rows); }, 1200);
+    return () => clearTimeout(t);
+  }, [rows, open, report, saveDraft]);
+
+  // closing never loses the last few seconds of typing
+  const close = useCallback(() => {
+    if (draftReady.current && !report) saveDraft(rows);
+    onClose();
+  }, [rows, report, saveDraft, onClose]);
 
   /* Esc closes (shrinks first when expanded); page doesn't scroll behind */
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) { if (expanded && !report) setExpanded(false); else onClose(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) { if (expanded && !report) setExpanded(false); else close(); } };
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, [open, expanded, report, saving, onClose]);
+  }, [open, expanded, report, saving, close]);
 
   /* row checks: phone validity and duplicates inside this batch */
   const states = useMemo(() => {
@@ -181,6 +221,8 @@ export function AddLeadsDialog({ open, onClose, onSaved }: { open: boolean; onCl
     setSaving(true);
     try {
       const res = await submitLeads(leads);
+      lastSent.current = '[]'; // the server emptied the draft
+      setDraft({ state: 'idle' });
       setReport({ ...res, skipped: 0 });
       setExpanded(true);
       onSaved?.();
@@ -195,7 +237,7 @@ export function AddLeadsDialog({ open, onClose, onSaved }: { open: boolean; onCl
       {open && (
         <motion.div key="add-leads" className={`fixed inset-0 z-[1000] flex ${expanded ? 'items-stretch justify-stretch p-0 md:p-4' : 'items-end md:items-center justify-center p-0 md:p-6'}`}
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-          <div className="absolute inset-0 bg-[#0F172A]/45 backdrop-blur-[2px]" onClick={() => !saving && onClose()} />
+          <div className="absolute inset-0 bg-[#0F172A]/45 backdrop-blur-[2px]" onClick={() => !saving && close()} />
 
           <motion.div layout role="dialog" aria-modal="true" aria-label={report ? 'Lead report' : 'Add leads'}
             transition={{ layout: { type: 'spring', stiffness: 260, damping: 32 } }}
@@ -215,16 +257,22 @@ export function AddLeadsDialog({ open, onClose, onSaved }: { open: boolean; onCl
                   <div className="min-w-0 flex-1">
                     <h2 className="text-[16px] font-bold text-[#0F172A]">{expanded ? 'Add leads — sheet' : 'Add leads'}</h2>
                     <p className="text-[12px] text-[#64748B] truncate">
-                      {expanded ? 'Type or paste rows from Excel / Google Sheets. Enter moves down, arrows move between cells.' : 'Only the phone number is required.'}
+                      {expanded ? 'Type or paste rows from Excel / Google Sheets. Enter moves down, arrows move between cells.' : 'Only the phone number is required. Saved as a draft as you type — submit when you are done.'}
                     </p>
                   </div>
+                  <DraftBadge draft={draft} />
                   <button type="button" onClick={() => setExpanded(x => !x)} title={expanded ? 'Collapse' : 'Expand to sheet'}
                     className="hidden md:inline-flex h-9 px-3 rounded-full border border-[#E2E8F0] text-[12.5px] font-semibold text-[#475569] hover:border-[#00A86B]/40 hover:text-[#00A86B] items-center gap-1.5">
                     {expanded ? <><Minimize2 className="w-4 h-4" />Collapse</> : <><Maximize2 className="w-4 h-4" />Expand to sheet</>}
                   </button>
-                  <button type="button" onClick={onClose} aria-label="Close" disabled={saving}
+                  <button type="button" onClick={close} aria-label="Close" disabled={saving}
                     className="w-9 h-9 rounded-full hover:bg-[#F1F5F9] flex items-center justify-center text-[#64748B]"><X className="w-4.5 h-4.5" /></button>
                 </motion.div>
+                {!!draft.restored && draft.state !== 'loading' && (
+                  <div className="px-5 py-2 border-b border-[#EEF2F6] bg-[#F0FDF4] text-[12px] text-[#047857]">
+                    Your draft is back: {draft.restored} row{draft.restored === 1 ? '' : 's'} saved {timeOf(draft.at) ? `at ${timeOf(draft.at)}` : 'earlier'}. Add more, then submit.
+                  </div>
+                )}
 
                 {/* sheet toolbar */}
                 {expanded && (
@@ -310,10 +358,10 @@ export function AddLeadsDialog({ open, onClose, onSaved }: { open: boolean; onCl
                     )}
                   <div className="ml-auto flex items-center gap-2">
                     {!expanded && <span className="hidden sm:inline text-[12px] text-[#64748B] tabular-nums mr-1">{counts.ok} ready</span>}
-                    <button type="button" onClick={onClose} disabled={saving} className="h-10 px-4 rounded-full border border-[#E2E8F0] text-[13px] font-semibold text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50">Cancel</button>
+                    <button type="button" onClick={close} disabled={saving} title="Your rows stay saved as a draft" className="h-10 px-4 rounded-full border border-[#E2E8F0] text-[13px] font-semibold text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50">Close</button>
                     <button type="button" onClick={save} disabled={saving || counts.ok === 0}
                       className="h-10 px-5 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[13px] font-semibold disabled:opacity-50 inline-flex items-center gap-2 min-w-[132px] justify-center">
-                      {saving ? <><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />Saving…</> : <>Save {counts.ok > 0 ? counts.ok : ''} lead{counts.ok === 1 ? '' : 's'}</>}
+                      {saving ? <><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />Submitting…</> : <>Submit {counts.ok > 0 ? counts.ok : ''} lead{counts.ok === 1 ? '' : 's'}</>}
                     </button>
                   </div>
                 </div>
@@ -325,6 +373,15 @@ export function AddLeadsDialog({ open, onClose, onSaved }: { open: boolean; onCl
     </AnimatePresence>,
     document.body,
   );
+}
+
+/** "Draft saved 4:31 PM" — so the sales person knows they can close the sheet and come back */
+function DraftBadge({ draft }: { draft: DraftState }) {
+  if (draft.state === 'loading') return <span className="hidden sm:inline text-[11.5px] text-[#94A3B8] whitespace-nowrap">Loading draft…</span>;
+  if (draft.state === 'saving') return <span className="hidden sm:inline text-[11.5px] text-[#94A3B8] whitespace-nowrap">Saving draft…</span>;
+  if (draft.state === 'error') return <span className="text-[11.5px] font-semibold text-red-600 whitespace-nowrap" title="Check your connection — your rows are still on this screen">Draft not saved</span>;
+  if (draft.state === 'saved' || (draft.at && draft.restored)) return <span className="hidden sm:inline-flex items-center gap-1 text-[11.5px] text-[#047857] whitespace-nowrap"><Check className="w-3.5 h-3.5" />Draft saved {timeOf(draft.at)}</span>;
+  return null;
 }
 
 function Count({ tone, n, label }: { tone: 'ok' | 'dup' | 'bad'; n: number; label: string }) {
@@ -353,14 +410,16 @@ function LeadReport({ report, onBack, onClose }: { report: { results: LeadResult
     const by = (s: LeadResultStatus) => results.filter(r => r.status === s).length;
     const registered = by('registered'), kyc = by('kyc_done') + registered, signed = by('signed_up') + kyc;
     const saved = results.filter(r => r.status !== 'duplicate' && r.status !== 'invalid').length;
-    return { total: results.length, saved, signed, kyc, registered, duplicate: by('duplicate'), invalid: by('invalid'), fresh: by('added') };
+    const link = (l: LeadLink) => results.filter(r => r.link === l).length;
+    return { total: results.length, saved, signed, kyc, registered, duplicate: by('duplicate'), invalid: by('invalid'), fresh: by('added'),
+      linked: link('linked'), yours: link('yours'), pendingAdmin: link('pending_admin') };
   }, [results]);
 
   const rows = filter === 'all' ? results : results.filter(r => r.status === filter);
 
   const exportCsv = useCallback(() => {
     const esc = (v: string) => `"${(v || '').replace(/"/g, '""')}"`;
-    const csv = ['Phone,Name,Status,Seller,Note', ...results.map(r => [r.phone, r.name || '', STATUS_META[r.status].label, r.sellerName || '', r.message || ''].map(esc).join(','))].join('\n');
+    const csv = ['Phone,Name,Status,Seller link,Seller,Note', ...results.map(r => [r.phone, r.name || '', STATUS_META[r.status].label, r.link ? LINK_META[r.link].label : '', r.sellerName || '', r.message || ''].map(esc).join(','))].join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `lead-report-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     URL.revokeObjectURL(url);
@@ -389,7 +448,7 @@ function LeadReport({ report, onBack, onClose }: { report: { results: LeadResult
         <motion.span initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 380, damping: 18 }}
           className="w-10 h-10 rounded-xl bg-[#00A86B] text-white flex items-center justify-center shrink-0"><CheckCircle2 className="w-5 h-5" /></motion.span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] font-bold text-[#0F172A]">{c.saved} lead{c.saved === 1 ? '' : 's'} saved</h2>
+          <h2 className="text-[16px] font-bold text-[#0F172A]">{c.saved} number{c.saved === 1 ? '' : 's'} submitted</h2>
           <p className="text-[12px] text-[#64748B] truncate">Here's where these numbers stand on QuickPost right now.</p>
         </div>
         <button type="button" onClick={exportCsv} className="hidden sm:inline-flex h-9 px-3 rounded-full border border-[#E2E8F0] text-[12.5px] font-semibold text-[#475569] hover:border-[#00A86B]/40 hover:text-[#00A86B] items-center gap-1.5"><Download className="w-4 h-4" />Export</button>
@@ -401,6 +460,16 @@ function LeadReport({ report, onBack, onClose }: { report: { results: LeadResult
           {sample && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] text-amber-800 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 mt-px shrink-0" />Sample results (development only). The leads endpoint isn't connected yet, so these statuses are placeholders.
+            </div>
+          )}
+
+          {/* registered sellers: what happened to the link */}
+          {(c.linked + c.yours + c.pendingAdmin) > 0 && (
+            <div className="bg-white rounded-2xl border border-[#EEF2F6] px-4 py-3 flex flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-semibold text-[#0F172A] mr-1">Registered sellers:</span>
+              {c.linked > 0 && <span className={`h-7 px-2.5 rounded-full inline-flex items-center font-semibold ${LINK_META.linked.cls}`}>{c.linked} linked to you</span>}
+              {c.yours > 0 && <span className={`h-7 px-2.5 rounded-full inline-flex items-center font-semibold ${LINK_META.yours.cls}`}>{c.yours} already yours</span>}
+              {c.pendingAdmin > 0 && <span className={`h-7 px-2.5 rounded-full inline-flex items-center font-semibold ${LINK_META.pending_admin.cls}`}>{c.pendingAdmin} with another sales person — sent to the admin</span>}
             </div>
           )}
 
@@ -458,6 +527,7 @@ function LeadReport({ report, onBack, onClose }: { report: { results: LeadResult
                     <th className="text-left px-4 py-2.5">Phone</th>
                     <th className="text-left px-4 py-2.5">Name</th>
                     <th className="text-left px-4 py-2.5">Status</th>
+                    <th className="text-left px-4 py-2.5">Seller link</th>
                     <th className="text-left px-4 py-2.5 hidden md:table-cell">Seller account</th>
                   </tr>
                 </thead>
@@ -469,10 +539,14 @@ function LeadReport({ report, onBack, onClose }: { report: { results: LeadResult
                       <td className="px-4 py-2.5">
                         <span className={`h-6 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center ${STATUS_META[r.status].cls}`} title={r.message}>{STATUS_META[r.status].label}</span>
                       </td>
+                      <td className="px-4 py-2.5">
+                        {r.link ? <span className={`h-6 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center whitespace-nowrap ${LINK_META[r.link].cls}`} title={r.message}>{LINK_META[r.link].label}</span>
+                          : <span className="text-[#CBD5E1]">—</span>}
+                      </td>
                       <td className="px-4 py-2.5 text-[#475569] hidden md:table-cell">{r.sellerName || r.message || <span className="text-[#CBD5E1]">—</span>}</td>
                     </motion.tr>
                   ))}
-                  {!rows.length && <tr><td colSpan={4} className="px-4 py-8 text-center text-[12.5px] text-[#94A3B8]">No leads in this group.</td></tr>}
+                  {!rows.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-[12.5px] text-[#94A3B8]">No leads in this group.</td></tr>}
                 </tbody>
               </table>
             </div>

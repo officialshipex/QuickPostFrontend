@@ -48,6 +48,7 @@ const AdminSupport = lazy(() => import('./pages/admin/AdminSupport').then(m => (
 const AdminReportsHub = lazy(() => import('./pages/admin/AdminReportsHub').then(m => ({ default: m.AdminReportsHub })));
 const AdminPerformance = lazy(() => import('./pages/admin/AdminPerformance').then(m => ({ default: m.AdminPerformance })));
 const AdminCOD = lazy(() => import('./pages/admin/AdminCOD').then(m => ({ default: m.AdminCOD })));
+const AdminWalletRecovery = lazy(() => import('./pages/admin/AdminWalletRecovery').then(m => ({ default: m.AdminWalletRecovery })));
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
 const AdminCompanies = lazy(() => import('./pages/admin/companies/AdminCompanies').then(m => ({ default: m.AdminCompanies })));
 const AdminAuditLogs = lazy(() => import('./pages/admin/AdminAuditLogs').then(m => ({ default: m.AdminAuditLogs })));
@@ -314,6 +315,7 @@ function App() {
                   <Route path="/admin/cod" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
                   <Route path="/admin/cod/:tabSlug" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
                   <Route path="/admin/wallet" element={<SensitiveGate><AdminWallet /></SensitiveGate>} />
+                  <Route path="/admin/wallet-recovery" element={<SensitiveGate><AdminWalletRecovery /></SensitiveGate>} />
                   <Route path="/admin/reports" element={<AdminReportsHub />} />
                   <Route path="/admin/performance" element={<AdminPerformance />} />
                   <Route path="/admin/support" element={<AdminSupport />} />

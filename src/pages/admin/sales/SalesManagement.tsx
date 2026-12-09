@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, X, ArrowLeft, Users, ShieldCheck, Award, BadgePercent, Receipt, Settings2, Lock, type LucideIcon } from 'lucide-react';
+import { Search, X, ArrowLeft, Users, ShieldCheck, Award, BadgePercent, Receipt, Settings2, Lock, Link2, type LucideIcon } from 'lucide-react';
 import { AdminLayout } from '../../../components/admin/layout/AdminLayout';
 import { Toast } from '../../../components/ui/Toast';
 import { TableLoader } from '../../../components/ui/TableLoader';
@@ -12,15 +12,18 @@ import type { SalesAccess } from './salesUi';
 import { SalesDashboard } from './SalesDashboard';
 import { SalesPersonPanel } from './SalesPersonPanel';
 import { TeamTab, KycTab, PlansTab, OffersTab, PayoutsTab, SettingsTab, type SalesCandidate } from './SalesManagementTabs';
+import { LinkRequestsTab } from './SalesLinkRequests';
 
 /* System → Sales Management. The whole sales programme in one place: the team, KYC review, commission plans and
    badges, commitment rates, payouts with UTR, and letter / rate settings. Picking a sales person (search or the team
    table) opens their panel and their own Sales Dashboard, read-only. The owner sees everything; an employee given
    "Team" and / or "KYC review" (e.g. HR) sees only those tabs (backend /sales/admin/access). */
 
-type Section = 'team' | 'kyc' | 'plans' | 'rates' | 'payouts' | 'settings';
+type Section = 'team' | 'requests' | 'kyc' | 'plans' | 'rates' | 'payouts' | 'settings';
 const SECTIONS: { key: Section; label: string; icon: LucideIcon }[] = [
   { key: 'team', label: 'Team', icon: Users },
+  // sellers submitted from Add leads who are with another sales person (part of "Team")
+  { key: 'requests', label: 'Seller requests', icon: Link2 },
   { key: 'kyc', label: 'KYC review', icon: ShieldCheck },
   { key: 'plans', label: 'Commission plans', icon: Award },
   { key: 'rates', label: 'Rates', icon: BadgePercent },
@@ -44,7 +47,14 @@ export function SalesManagement() {
       .then(r => setAccess({ owner: r.data?.owner === true, team: r.data?.team || { view: false, edit: false }, kyc: r.data?.kyc || { view: false, edit: false } }))
       .catch(e => setAccessError(apiError(e, 'Could not open Sales Management.')));
   }, []);
-  const allowed = useMemo(() => SECTIONS.filter(s => access && (access.owner || (s.key === 'team' && access.team.view) || (s.key === 'kyc' && access.kyc.view))), [access]);
+  const allowed = useMemo(() => SECTIONS.filter(s => access && (access.owner || ((s.key === 'team' || s.key === 'requests') && access.team.view) || (s.key === 'kyc' && access.kyc.view))), [access]);
+  // waiting seller requests (badge on the tab)
+  const [pendingRequests, setPendingRequests] = useState(0);
+  useEffect(() => {
+    if (!access || !(access.owner || access.team.view)) return;
+    salesApiClient.get('/admin/link-requests', { params: { status: 'pending' } })
+      .then(r => setPendingRequests(Number(r.data?.pending) || 0)).catch(() => {});
+  }, [access]);
   const section = (allowed.find(s => s.key === params.get('tab'))?.key || allowed[0]?.key || 'team') as Section;
 
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -156,11 +166,13 @@ export function SalesManagement() {
                   className={`relative h-10 px-3.5 inline-flex items-center gap-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors ${section === s.key ? 'text-[#00A86B]' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
                   <s.icon className="w-4 h-4" />{s.label}
                   {s.key === 'kyc' && pendingKyc > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">{pendingKyc}</span>}
+                  {s.key === 'requests' && pendingRequests > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">{pendingRequests}</span>}
                   {section === s.key && <span className="absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-[#00A86B]" />}
                 </button>
               ))}
             </div>
             {section === 'team' && <TeamTab members={members} loading={loading} onOpen={m => pick(m._id)} candidates={candidates} notify={notify} onMoved={loadTeam} canEdit={access.owner || access.team.edit} canAddPeople={canAddPeople} />}
+            {section === 'requests' && <LinkRequestsTab canEdit={access.owner || access.team.edit} notify={(ok, msg) => { notify(ok, msg); if (ok) loadTeam(); }} onCount={setPendingRequests} />}
             {section === 'kyc' && <KycTab notify={(ok, msg) => { notify(ok, msg); loadTeam(); }} />}
             {section === 'plans' && <PlansTab people={members} notify={(ok, msg) => { notify(ok, msg); loadTeam(); }} />}
             {section === 'rates' && <OffersTab people={members} notify={notify} autoAdjust={autoAdjust} />}

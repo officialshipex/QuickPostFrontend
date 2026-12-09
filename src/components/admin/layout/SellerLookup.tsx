@@ -35,8 +35,8 @@ const fmtDate = (d?: string | null, withTime = false) =>
 
 /** Only admin-panel EMPLOYEES see it (the team that calls sellers), sales people included. Not the admin, not
     sellers, not a seller's own employees (their token role is 'user': parentType 'user').
-    A sales-only person finds only their own sellers (the backend scopes it) and has no "Open full profile"
-    (the admin profile page is outside the Sales panel they are locked to). */
+    Everyone finds any seller. A sales-only person has no "Open full profile" (the admin profile page is outside
+    the Sales panel they are locked to). */
 function useLookupAccess() {
   const { isEmployee, isSalesEmployee, salesHasAdminAccess } = useAdminTab();
   const token = getToken();
@@ -60,13 +60,13 @@ export function SellerLookupButton({ compact = false }: { compact?: boolean }) {
       >
         <UserSearch className={compact ? 'w-[18px] h-[18px]' : 'w-5 h-5'} />
       </button>
-      {open && <SellerSearchPanel salesOnly={access.salesOnly} onClose={() => setOpen(false)} onPick={(id) => { setOpen(false); setSelected(id); }} />}
+      {open && <SellerSearchPanel onClose={() => setOpen(false)} onPick={(id) => { setOpen(false); setSelected(id); }} />}
       {selected && <SellerSummaryModal id={selected} canOpenProfile={!access.salesOnly} onClose={() => setSelected(null)} />}
     </>
   );
 }
 
-function SellerSearchPanel({ salesOnly = false, onClose, onPick }: { salesOnly?: boolean; onClose: () => void; onPick: (id: string) => void }) {
+function SellerSearchPanel({ onClose, onPick }: { onClose: () => void; onPick: (id: string) => void }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -114,7 +114,7 @@ function SellerSearchPanel({ salesOnly = false, onClose, onPick }: { salesOnly?:
             ref={inputRef}
             value={q}
             onChange={e => setQ(e.target.value)}
-            placeholder={salesOnly ? "Find one of your sellers by User ID, email or mobile" : "Find seller by User ID, email or mobile"}
+            placeholder="Find seller by User ID, email or mobile"
             className="flex-1 min-w-0 text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] outline-none bg-transparent py-1"
           />
           {loading && <Loader2 className="w-4 h-4 text-[#94A3B8] animate-spin shrink-0" />}
@@ -123,7 +123,7 @@ function SellerSearchPanel({ salesOnly = false, onClose, onPick }: { salesOnly?:
         <div className="max-h-[60vh] overflow-y-auto">
           {q.trim().length < 2 && <p className="px-4 py-5 text-[12.5px] text-[#94A3B8] text-center">Type at least 2 characters: User ID (e.g. 59855), email or mobile number.</p>}
           {error && <p className="px-4 py-4 text-[12.5px] text-red-600">{error}</p>}
-          {q.trim().length >= 2 && !loading && !error && hits.length === 0 && <p className="px-4 py-5 text-[12.5px] text-[#94A3B8] text-center">{salesOnly ? "None of your sellers matches." : "No seller found."}</p>}
+          {q.trim().length >= 2 && !loading && !error && hits.length === 0 && <p className="px-4 py-5 text-[12.5px] text-[#94A3B8] text-center">No seller found.</p>}
           {hits.map((h, i) => (
             <button key={h._id} onClick={() => onPick(h._id)} onMouseEnter={() => setActive(i)}
               className={`w-full text-left px-4 py-2.5 flex items-start gap-3 border-b border-[#F8FAFC] last:border-0 ${i === active ? 'bg-[#F0FDF4]' : ''}`}>

@@ -9,6 +9,7 @@ import { useAdminTab } from '../../../context/AdminUserContext';
 import { adminEmployeeLanding, canAccessRoute, canOpenSalesPanel, hasPermission, NO_ACCESS_MESSAGE, SALES_PANEL_PATHS } from '../../../utils/permissions';
 import { AdminLayoutShellProvider } from './AdminLayoutContext';
 import { WhatsNewCard } from '../../ui/WhatsNewCard';
+import { SellerDuesBanner } from './SellerDuesBanner';
 import { ShippingModeProvider } from '../../../context/ShippingModeProvider';
 import { useShippingMode } from '../../../context/shippingMode';
 import { isAdminPanelPath, isCargoAllowedPath } from '../../../config/cargo';
@@ -112,6 +113,8 @@ export function AdminShell() {
           )}
           {/* Dashboard: tighter top padding so the page title sits close to the navbar */}
           <main className={`flex-1 p-4 md:p-6 w-full min-w-0 overflow-x-hidden ${/^\/(admin|user)\/dashboard\/?$/.test(location.pathname) ? '!pt-0' : ''}`}>
+            {/* seller panel only: unpaid wallet dues (Wallet Recovery) */}
+            {location.pathname.startsWith('/user/') && !loadingAdminTab && <SellerDuesBanner />}
             <motion.div
               key={animKey}
               initial={{ opacity: 0, y: 10 }}

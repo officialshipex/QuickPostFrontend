@@ -811,13 +811,17 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
   const urlTicket = viewAs ? null : params.get('ticket');
   const [openTicket, setOpenTicket] = useState<string | null>(null);
   const [raising, setRaising] = useState<string | null>(null); // seller id ('' = choose in the dialog)
+  const [addingLeads, setAddingLeads] = useState(false);
+  // ?addLeads=1: the bell's "rows waiting in your Add leads draft" reminder opens the sheet
+  const urlAddLeads = viewAs ? null : params.get('addLeads');
   // follow the URL when it changes (a bell link clicked while already on this page)
-  const urlKey = `${urlTab || ''}|${urlTicket || ''}`;
+  const urlKey = `${urlTab || ''}|${urlTicket || ''}|${urlAddLeads || ''}`;
   const [seenUrl, setSeenUrl] = useState('');
   if (urlKey !== seenUrl) {
     setSeenUrl(urlKey);
     if (urlTab && (URL_TABS as string[]).includes(urlTab)) setTab(urlTab as Tab);
     if (urlTicket) { setTab('tickets'); setOpenTicket(urlTicket); }
+    if (urlAddLeads) setAddingLeads(true);
   }
   const openTicketChange = (id: string | null) => {
     setOpenTicket(id);
@@ -864,7 +868,6 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
   // Bump to refetch (Refresh button, after saving a call).
   const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(() => { setLoading(true); setReloadKey(k => k + 1); }, []);
-  const [addingLeads, setAddingLeads] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -939,7 +942,10 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
   return (
     <>
       <Toast toast={toast} onClose={closeToast} />
-      <AddLeadsDialog open={addingLeads} onClose={() => setAddingLeads(false)} onSaved={load} />
+      <AddLeadsDialog open={addingLeads} onSaved={load} onClose={() => {
+        setAddingLeads(false);
+        if (urlAddLeads) setParams(p => { const next = new URLSearchParams(p); next.delete('addLeads'); return next; }, { replace: true });
+      }} />
       <div className="flex flex-col h-[calc(100vh-72px)] -m-4 md:-m-6 bg-[#F8FAFC] overflow-y-auto">
         <div className="px-4 md:px-6 pt-5 pb-8 flex flex-col gap-5">
           {/* Title */}

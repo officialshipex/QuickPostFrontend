@@ -44,6 +44,8 @@ export const ADMIN_MODULES: PermModule[] = [
   { key: 'sales', label: 'Sales Dashboard', desc: 'Calls, referred sellers, follow-ups and targets', section: 'Sales' },
   { key: 'wallet', label: 'Wallet', desc: 'Seller wallets and transactions', section: 'Finance', group: 'finance' },
   { key: 'cod', label: 'COD', desc: 'COD remittance', section: 'Finance', group: 'finance' },
+  // Given on its own (no group: a Wallet / COD right does not open it). Backend walletRecovery/recovery.controller.js
+  { key: 'walletRecovery', label: 'Wallet Recovery', desc: 'Sellers with unpaid wallet dues: see the queue (View); send reminders, assign, add notes, close cases (Edit)', section: 'Finance', noDelete: true },
   { key: 'reportsHub', label: 'Reports', desc: 'View and download reports', section: 'Reports', group: 'reports' },
   { key: 'performance', label: 'Performance', desc: 'Courier and business performance', section: 'Reports', group: 'reports' },
   { key: 'weightDiscrepancy', label: 'Weight Discrepancy', desc: 'Review and resolve weight disputes', section: 'Tools', group: 'tools' },
@@ -183,6 +185,7 @@ const ROUTE_MODULES: [string, string | null][] = [
   ['/ndr', 'ndr'],
   ['/wallet', 'wallet'],
   ['/cod', 'cod'],
+  ['/wallet-recovery', 'walletRecovery'],
   ['/seller-remittance', 'sellerRemittance'],
   ['/reports', 'reportsHub'],
   ['/performance', 'performance'],
@@ -256,7 +259,8 @@ export function canAccessRoute(accessRights: Record<string, any> | undefined | n
  *  Sales panel"). Sales people are sent to it by their own rule (AdminShell). */
 const ADMIN_LANDING: [string, string][] = [
   ['dashboard', '/admin/dashboard'], ['orders', '/admin/orders'], ['ndr', '/admin/ndr'],
-  ['internalCrm', '/internal-crm/shipments'], ['wallet', '/admin/wallet'], ['cod', '/admin/cod'], ['reportsHub', '/admin/reports'],
+  ['internalCrm', '/internal-crm/shipments'], ['wallet', '/admin/wallet'], ['cod', '/admin/cod'],
+  ['walletRecovery', '/admin/wallet-recovery'], ['reportsHub', '/admin/reports'],
   ['weightDiscrepancy', '/admin/weight-discrepancy'], ['users', '/admin/users'], ['couriers', '/admin/couriers'],
   ['rateCard', '/admin/rate-card'], ['support', '/admin/support'],
   ['employees', '/admin/roles'], ['salesTeam|salesKyc', '/admin/sales-management'],

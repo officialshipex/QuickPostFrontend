@@ -4,6 +4,7 @@ import { useAdminTab } from '../../../context/AdminUserContext';
 import { useShippingMode } from '../../../context/shippingMode';
 import { isAdminPanelPath, isCargoAllowedPath } from '../../../config/cargo';
 import { ModeSwitch } from './ModeSwitch';
+import { useWalletRecoveryEnabled } from '../../../hooks/useWalletRecoveryEnabled';
 import { AdminCargoSwitch } from './AdminCargoSwitch';
 import { hasPermission, hasAnyView, showAccessDenied } from '../../../utils/permissions';
 import {
@@ -18,6 +19,7 @@ import {
   ShoppingCart,
   FileText,
   Banknote,
+  HandCoins,
   Scale,
   Bell,
   AlertCircle,
@@ -137,6 +139,9 @@ const MENU_GROUPS: MenuGroup[] = [
     items: [
       { name: 'Wallet', path: '/admin/wallet', icon: Wallet, permission: 'wallet' },
       { name: 'COD', path: '/admin/cod', icon: Banknote, permission: 'cod' },
+      // admin panel only: sellers see their own dues in the banner, never this queue (without adminOnly the seller
+      // panel showed it as /user/wallet-recovery, a page that does not exist: blank screen)
+      { name: 'Wallet Recovery', path: '/admin/wallet-recovery', icon: HandCoins, adminOnly: true, permission: 'walletRecovery' },
     ]
   },
   {
@@ -247,6 +252,8 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
   const isImpersonating = !!localStorage.getItem('admin_token_backup');
   const { isCargo } = useShippingMode();
   const cargoView = isCargo;
+  // Wallet Recovery only while the backend has it switched on (WALLET_RECOVERY_ENABLED=true)
+  const walletRecoveryOn = useWalletRecoveryEnabled();
 
   // Replace /admin/ prefix with /user/ when in user mode
   const resolvePath = (path: string) => {
@@ -270,6 +277,7 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
     (items || []).filter(item => {
       if (item.adminOnly && !isAdminView) return false;
       if (item.userOnly && isAdminView) return false;
+      if (item.path === '/admin/wallet-recovery' && !walletRecoveryOn) return false;
       if (cargoView && !isCargoAllowedPath(resolvePath(item.path))) return false;
       if (isEmployee && item.noEmployee) return false;
       if (hideLocked && isLocked(item.permission)) return false;

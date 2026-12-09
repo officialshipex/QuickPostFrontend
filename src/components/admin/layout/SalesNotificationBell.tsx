@@ -31,6 +31,9 @@ const NOTICE_STYLE: Record<SalesNoticeType, { icon: typeof Bell; tone: string }>
   ticket_pool: { icon: Inbox, tone: 'bg-[#ECFDF5] text-[#047857]' },
   ticket_assigned: { icon: Undo2, tone: 'bg-[#ECFDF5] text-[#047857]' },
   ticket_taken: { icon: CheckCircle2, tone: 'bg-slate-100 text-slate-500' },
+  seller_link_approved: { icon: UserPlus, tone: 'bg-[#F0FDF4] text-[#00A86B]' },
+  seller_link_rejected: { icon: ShieldAlert, tone: 'bg-slate-100 text-slate-600' },
+  seller_moved_away: { icon: Users, tone: 'bg-amber-50 text-amber-600' },
   leads_assigned: { icon: Users, tone: 'bg-sky-50 text-sky-600' },
   seller_signup: { icon: UserPlus, tone: 'bg-[#F0FDF4] text-[#00A86B]' },
   kyc_approved: { icon: ShieldCheck, tone: 'bg-[#F0FDF4] text-[#00A86B]' },
@@ -118,10 +121,14 @@ export function SalesNotificationBell() {
     return () => window.removeEventListener(TASKS_CHANGED_EVENT, sync);
   }, [owner]);
 
-  // Follow-ups due (refused until the person's KYC is verified — then simply none)
+  // Follow-ups due + rows waiting in the Add leads draft (refused until the person's KYC is verified — then none)
+  const [draftRows, setDraftRows] = useState(0);
   useEffect(() => {
     let alive = true;
-    const load = () => salesApiClient.get('/overview').then(res => { if (alive) setFollowUps(res.data?.followUpList || []); }).catch(() => {});
+    const load = () => {
+      salesApiClient.get('/overview').then(res => { if (alive) setFollowUps(res.data?.followUpList || []); }).catch(() => {});
+      salesApiClient.get('/leads/draft').then(res => { if (alive) setDraftRows((res.data?.rows || []).length); }).catch(() => {});
+    };
     load();
     const id = window.setInterval(load, FOLLOW_UPS_MS);
     return () => { alive = false; window.clearInterval(id); };
@@ -201,6 +208,7 @@ export function SalesNotificationBell() {
 
   const today = todayStr();
   const reminders: Reminder[] = [
+    ...(draftRows > 0 ? [{ id: 'lead-draft', tone: 'bg-[#ECFDF5] text-[#047857]', icon: UserPlus, title: `${draftRows} row${draftRows === 1 ? '' : 's'} waiting in your Add leads draft`, meta: 'Submit them before you finish for the day', to: '/admin/sales?addLeads=1' }] : []),
     ...tasks.filter(t => !t.done && t.due && t.due < today).map(t => ({ id: `o-${t.id}`, tone: 'bg-red-50 text-red-500', icon: AlertCircle, title: t.title, meta: `Task overdue${t.relatedTo ? ` · ${t.relatedTo}` : ''}`, to: '/admin/tasks' })),
     ...tasks.filter(t => !t.done && t.due === today).map(t => ({ id: `d-${t.id}`, tone: 'bg-sky-50 text-sky-600', icon: CalendarDays, title: t.title, meta: `Task due today${t.relatedTo ? ` · ${t.relatedTo}` : ''}`, to: '/admin/tasks' })),
     ...followUps.map(c => ({ id: `f-${c._id}`, tone: 'bg-amber-50 text-amber-600', icon: PhoneCall, title: `Follow up with ${c.leadName}`, meta: c.followUpAt ? new Date(c.followUpAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : 'Follow-up due', to: '/admin/sales?tab=calls' })),

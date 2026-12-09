@@ -960,6 +960,10 @@ function UploadRateCardModal({ userId, planName, onClose, onSuccess }: {
   );
 }
 
+// The message the server sent with a refused request, if any
+const serverMessage = (err: unknown): string =>
+  (err as { response?: { data?: { message?: string } } })?.response?.data?.message || '';
+
 // ─── Credit Limit Modal ──────────────────────────────────────────────────────
 function CreditLimitModal({ userId, currentValue, onClose, onSuccess }: {
   userId: string; currentValue: string; onClose: () => void; onSuccess: () => void;
@@ -975,8 +979,9 @@ function CreditLimitModal({ userId, currentValue, onClose, onSuccess }: {
       showToast('success', 'Credit limit updated!');
       onSuccess();
       onClose();
-    } catch {
-      showToast('error', 'Failed to update credit limit');
+    } catch (err) {
+      // e.g. a prepaid seller: the server says why
+      showToast('error', serverMessage(err) || 'Failed to update credit limit');
     } finally {
       setSaving(false);
     }
@@ -990,6 +995,59 @@ function CreditLimitModal({ userId, currentValue, onClose, onSuccess }: {
         <ModalInput label="Credit Limit (₹)" type="number" min="0" value={value} onChange={e => setValue(e.target.value)} placeholder="Enter credit limit" />
       </div>
       <ModalActions onClose={onClose} onSave={handleSave} saving={saving} />
+    </ModalWrap>
+  );
+}
+
+// ─── Account Type Modal (prepaid / postpaid) ─────────────────────────────────
+// Backend PUT /user/updateAccountType. Prepaid = no credit limit (it is removed from every wallet of the seller);
+// postpaid = a credit limit can be given. The seller's Wallet Recovery dues follow the type.
+function AccountTypeModal({ userId, current, creditLimit, onClose, onSuccess }: {
+  userId: string; current: string; creditLimit: string; onClose: () => void; onSuccess: () => void;
+}) {
+  const [value, setValue] = useState<'prepaid' | 'postpaid'>(current === 'postpaid' ? 'postpaid' : 'prepaid');
+  const [saving, setSaving] = useState(false);
+  const { toast: _t, showToast } = useToast();
+  const limit = Number(creditLimit) || 0;
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await apiClient.put('/user/updateAccountType', { userId, accountType: value });
+      showToast('success', res.data?.message || 'Account type updated');
+      onSuccess();
+      onClose();
+    } catch (err) {
+      showToast('error', serverMessage(err) || 'Failed to update the account type');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const option = (key: 'prepaid' | 'postpaid', title: string, desc: string) => (
+    <label className={`flex gap-3 p-3 rounded-[10px] border cursor-pointer transition-colors ${value === key ? 'border-[#00A86B] bg-[#F0FDF4]' : 'border-[#E2E8F0] hover:border-[#CBD5E1]'}`}>
+      <input type="radio" name="accountType" checked={value === key} onChange={() => setValue(key)} className="mt-0.5 accent-[#00A86B]" />
+      <div>
+        <div className={`${TXT.value} text-[#0F172A] font-semibold`}>{title}</div>
+        <div className={`${TXT.meta} text-[#64748B] mt-0.5`}>{desc}</div>
+      </div>
+    </label>
+  );
+
+  return (
+    <ModalWrap onClose={onClose}>
+      <Toast toast={_t} onClose={() => {}} />
+      <ModalHeader title="Account Type" onClose={onClose} />
+      <div className="px-5 py-4 overflow-y-auto min-h-0 flex flex-col gap-2.5">
+        {option('prepaid', 'Prepaid', 'Pays before shipping. No credit limit. If the wallet goes negative, the whole negative balance is due.')}
+        {option('postpaid', 'Postpaid', 'Can be given a credit limit. Only what goes beyond the credit limit is due.')}
+        {value === 'prepaid' && current === 'postpaid' && limit > 0 && (
+          <div className={`${TXT.meta} rounded-[8px] bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] px-3 py-2`}>
+            The seller's credit limit of ₹{money2(limit)} (and any Cargo wallet credit limit) will be removed.
+          </div>
+        )}
+      </div>
+      <ModalActions onClose={onClose} onSave={value === current ? undefined : handleSave} saving={saving} />
     </ModalWrap>
   );
 }
@@ -1148,6 +1206,7 @@ export function AdminProfile() {
   const [showEditRateModal, setShowEditRateModal] = useState(false);
   const [editingRateCard, setEditingRateCard] = useState<any>(null);
   const [showCreditModal, setShowCreditModal] = useState(false);
+  const [showAccountTypeModal, setShowAccountTypeModal] = useState(false);
   const [showReferralModal, setShowReferralModal] = useState(false);
   const [showUpgradePlan, setShowUpgradePlan] = useState(false);
   const [showAutoPlan, setShowAutoPlan] = useState(false); // admin: the seller's automatic plan + commitment
@@ -1210,6 +1269,7 @@ export function AdminProfile() {
         panRefId: apiUser.panDetails?.referenceId || '—',
         lastLogin: fmtProfileDateTime(apiUser.lastLogin),
         creditLimit: String(apiUser.creditLimit || 0),
+        accountType: String(apiUser.accountType || ''),
         orderCount: apiUser.orderCount || 0,
         referralCode: apiUser.referralCode || '—',
         referralCommission: apiUser.referralCommissionPercentage ? `${apiUser.referralCommissionPercentage}%` : 'Company default',
@@ -1226,7 +1286,7 @@ export function AdminProfile() {
       phone: '—', address: '—', city: '—', state: '—', country: 'India', pincode: '—', gstin: '—',
       beneficiaryName: '—', bankName: '—', accountNumber: '—', ifsc: '—', branchName: '—',
       panNumber: '—', panName: '—', panType: '—', panRefId: '—',
-      lastLogin: '—', creditLimit: '0', orderCount: 0, referralCode: '—', referralCommission: '—',
+      lastLogin: '—', creditLimit: '0', accountType: '', orderCount: 0, referralCode: '—', referralCommission: '—',
       kamName: '—', kamEmail: '—', kamPhone: '—', publicKey: '—',
     };
   };
@@ -1399,6 +1459,7 @@ export function AdminProfile() {
           b2bRateCard: fresh.b2bRateCard || prev.b2bRateCard,
           codPlan: fresh.codPlan || prev.codPlan,
           creditLimit: String(fresh.creditLimit ?? prev.creditLimit),
+          accountType: String(fresh.accountType || prev.accountType || ''),
           orderCount: fresh.orderCount ?? prev.orderCount,
           lastLogin: fmtProfileDateTime(fresh.lastLogin) || prev.lastLogin,
           referralCode: fresh.referralCode || prev.referralCode,
@@ -1589,6 +1650,7 @@ export function AdminProfile() {
       {showUploadModal && <UploadRateCardModal userId={effectiveId} planName={userPlanName} onClose={() => setShowUploadModal(false)} onSuccess={() => fetchRates(effectiveId)} />}
       {showEditRateModal && editingRateCard && <EditRateCardModal card={editingRateCard} userId={effectiveId} onClose={() => { setShowEditRateModal(false); setEditingRateCard(null); }} onSuccess={() => { showToast('success', 'Rate updated and marked as custom for this seller.'); fetchRates(effectiveId); }} />}
       {showCreditModal && <CreditLimitModal userId={effectiveId} currentValue={userData.creditLimit} onClose={() => setShowCreditModal(false)} onSuccess={refreshUser} />}
+      {showAccountTypeModal && <AccountTypeModal userId={effectiveId} current={userData.accountType} creditLimit={userData.creditLimit} onClose={() => setShowAccountTypeModal(false)} onSuccess={refreshUser} />}
       {showReferralModal && <UserPlanDialog userId={effectiveId} onClose={() => setShowReferralModal(false)} onSaved={name => setReferralPlanName(name)} />}
       {showKAMModal && <KAMModal userId={effectiveId} onClose={() => setShowKAMModal(false)} onSuccess={refreshUser} />}
       {showUpgradePlan && <UpgradePlanDialog onClose={() => setShowUpgradePlan(false)} />}
@@ -1866,10 +1928,21 @@ export function AdminProfile() {
                       action={isAdminView ? <EditBtn onClick={() => { setAssignRateCardType('B2B'); setShowAssignModal(true); }} /> : undefined}
                     />
 
+                    {/* only sent by the backend while Wallet Recovery is switched on */}
+                    {isAdminView && !!userData.accountType && (
+                      <Field
+                        label="Account Type"
+                        value={userData.accountType === 'postpaid' ? 'Postpaid' : userData.accountType === 'prepaid' ? 'Prepaid' : '—'}
+                        action={userData.accountType ? <EditBtn onClick={() => setShowAccountTypeModal(true)} /> : undefined}
+                      />
+                    )}
+
                     <Field
                       label="Credit Limit"
-                      value={`₹${money2(userData.creditLimit)}`}
-                      action={isAdminView ? <EditBtn onClick={() => setShowCreditModal(true)} /> : undefined}
+                      value={isAdminView && userData.accountType === 'prepaid'
+                        ? <span>₹{money2(userData.creditLimit)} <span className="text-[#94A3B8] font-normal">(Prepaid: no credit limit)</span></span>
+                        : `₹${money2(userData.creditLimit)}`}
+                      action={isAdminView && userData.accountType !== 'prepaid' ? <EditBtn onClick={() => setShowCreditModal(true)} /> : undefined}
                     />
 
                     <Field label="Referral Code" value={userData.referralCode} />
