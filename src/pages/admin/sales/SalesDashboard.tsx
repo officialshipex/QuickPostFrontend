@@ -24,6 +24,7 @@ import { SalesKycGate, OfferLetterCard } from './SalesKycGate';
 import { SalesEarningsTab, BadgeChip } from './SalesEarningsTab';
 import { SalesRatesTab, AssignRateDialog, SellerDetailDialog, TargetBar } from './SalesRatesTab';
 import { SalesTicketsTab, RaiseTicketDialog } from './SalesTickets';
+import { AddLeadsDialog } from './SalesAddLeads';
 
 /* Sales module — one page, tabbed: Overview · My Leads · My Sellers · Tickets · Earnings · Rates · Performance (+ Team for the owner).
    ?tab=<tab>&ticket=<id> (the navbar bell's links) opens a tab / a ticket.
@@ -863,6 +864,7 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
   // Bump to refetch (Refresh button, after saving a call).
   const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(() => { setLoading(true); setReloadKey(k => k + 1); }, []);
+  const [addingLeads, setAddingLeads] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -937,6 +939,7 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
   return (
     <>
       <Toast toast={toast} onClose={closeToast} />
+      <AddLeadsDialog open={addingLeads} onClose={() => setAddingLeads(false)} onSaved={load} />
       <div className="flex flex-col h-[calc(100vh-72px)] -m-4 md:-m-6 bg-[#F8FAFC] overflow-y-auto">
         <div className="px-4 md:px-6 pt-5 pb-8 flex flex-col gap-5">
           {/* Title */}
@@ -949,6 +952,11 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {canAct && (
+                <button onClick={() => setAddingLeads(true)} className="h-10 px-4 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_16px_-8px_rgba(0,168,107,0.8)]">
+                  <UserPlus className="w-4 h-4" />Add leads
+                </button>
+              )}
               {canAct && (
                 <button onClick={() => setRaising('')} className="h-10 px-4 rounded-full border border-[#00A86B]/40 bg-white text-[#00A86B] hover:bg-[#F0FDF4] text-[12.5px] font-semibold inline-flex items-center gap-1.5">
                   <LifeBuoy className="w-4 h-4" />Create ticket
