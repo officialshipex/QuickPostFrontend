@@ -90,6 +90,7 @@ const BADGE: Record<string, string> = {
   'discrepancy raised': 'bg-orange-50 text-orange-700 border-orange-200',
   escalated:          'bg-rose-50 text-rose-700 border-rose-200',
   declined:           'bg-red-50 text-red-700 border-red-200',
+  'discrepancy declined': 'bg-red-50 text-red-700 border-red-200',
 };
 const badge = (s: string) =>
   `${BADGE[(s || '').toLowerCase()] ?? 'bg-gray-50 text-gray-700 border-gray-200'} px-2.5 py-0.5 rounded-full border text-[10px] leading-4 font-semibold uppercase tracking-wider whitespace-nowrap shadow-sm`;
@@ -233,12 +234,19 @@ function DeclineModal({ awbNumbers, onClose, onDone }: { awbNumbers: string[]; o
 }
 
 // ── Inline: Details Modal ─────────────────────────────────────────────────────
-function DetailsModal({ text, imageUrl, images, onClose }: { text: string; imageUrl: string; images?: Record<string, string> | null; onClose: () => void }) {
+function DetailsModal({ text, imageUrl, images, declinedReason, onClose }: { text: string; imageUrl: string; images?: Record<string, string> | null; declinedReason?: string | null; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50">
       <div className="bg-white p-6 rounded-lg shadow-lg w-[500px] relative max-h-[80vh] overflow-y-auto">
         <button onClick={onClose} className="absolute top-2 right-2 text-gray-400 hover:text-gray-700"><X size={18} /></button>
         <h2 className="text-sm font-bold mb-3">Dispute Details</h2>
+        {declinedReason != null && (
+          <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3">
+            <div className="text-xs font-bold text-red-700">Dispute declined</div>
+            <div className="text-xs text-red-800 mt-1 whitespace-pre-wrap break-words">{declinedReason || 'No reason given.'}</div>
+            <div className="text-[11px] text-red-700/80 mt-1.5">A dispute can be raised only once. Please accept the charge within 24 hours of the decline; after that it is accepted automatically.</div>
+          </div>
+        )}
         <DisputeEvidence text={text} imageUrl={imageUrl} images={images} />
       </div>
     </div>
@@ -351,7 +359,7 @@ export function CargoWeightDiscrepancy() {
   const [raiseDisputeModal, setRaiseDisputeModal] = useState<{ open: boolean; awb: string; order?: any }>({ open: false, awb: '' }); // eslint-disable-line @typescript-eslint/no-explicit-any
   const [declineModal, setDeclineModal] = useState<{ open: boolean; awbs: string[] }>({ open: false, awbs: [] });
   const [bulkAcceptModal, setBulkAcceptModal] = useState<{ open: boolean; orderIds: string[]; label: string }>({ open: false, orderIds: [], label: '' });
-  const [detailsModal, setDetailsModal] = useState<{ open: boolean; text: string; imageUrl: string; images?: Record<string, string> | null }>({ open: false, text: '', imageUrl: '' });
+  const [detailsModal, setDetailsModal] = useState<{ open: boolean; text: string; imageUrl: string; images?: Record<string, string> | null; declinedReason?: string | null }>({ open: false, text: '', imageUrl: '' });
 
   const handleWdDownloadSample = async () => {
     const res = await apiClient.get('/dispreancy/download-excel', { responseType: 'arraybuffer' });
@@ -1014,7 +1022,10 @@ export function CargoWeightDiscrepancy() {
                     const rem = disputeTimeLeft(order);
                     // Use adminStatus if present — it reflects the real dispute state
                     const orderStatus = safeText(order.adminStatus || order.status).toLowerCase();
-                    const isPending = orderStatus === 'pending' || orderStatus === 'new';
+                    // a dispute the admin declined is open again for the seller (backend status "new"): accept it, raise again within
+                    // the time left, or it is accepted automatically — it used to match no flag, so the seller had no buttons at all
+                    const isDeclined = orderStatus === 'discrepancy declined';
+                    const isPending = orderStatus === 'pending' || orderStatus === 'new' || isDeclined;
                     const isDisputeRaised = orderStatus === 'discrepancy raised';
 
                     return (
@@ -1129,8 +1140,8 @@ export function CargoWeightDiscrepancy() {
 
                         {/* Details — always shown for dispute-raised rows */}
                         <td className="p-3 text-center">
-                          {isDisputeRaised && (
-                            <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null })}
+                          {(isDisputeRaised || isDeclined) && (
+                            <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null, declinedReason: isDeclined ? (order.discrepancyDeclinedReason || '') : null })}
                               className="text-[#00A86B] font-semibold text-xs hover:underline">
                               Details
                             </button>
@@ -1159,10 +1170,13 @@ export function CargoWeightDiscrepancy() {
                                 className="w-20 px-2 py-1 rounded-lg bg-[#00A86B] text-white text-[10px] font-semibold hover:bg-[#009B63]">
                                 Accept
                               </button>
-                              <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
-                                className="w-20 px-2 py-1 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 disabled:opacity-40 disabled:cursor-not-allowed">
-                                Raise Dispute
-                              </button>
+                              {/* one dispute per discrepancy: after a decline the seller can only accept */}
+                              {!isDeclined && (
+                                <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
+                                  className="w-20 px-2 py-1 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 disabled:opacity-40 disabled:cursor-not-allowed">
+                                  Raise Dispute
+                                </button>
+                              )}
                             </div>
                           )}
                         </td>
@@ -1203,7 +1217,10 @@ export function CargoWeightDiscrepancy() {
                   const rem = disputeTimeLeft(order);
                   const statusText = safeText(order.adminStatus || order.status);
                   const orderStatus = statusText.toLowerCase();
-                  const isPending = orderStatus === 'pending' || orderStatus === 'new';
+                  // a dispute the admin declined is open again for the seller (backend status "new"): accept it, raise again within
+                    // the time left, or it is accepted automatically — it used to match no flag, so the seller had no buttons at all
+                    const isDeclined = orderStatus === 'discrepancy declined';
+                    const isPending = orderStatus === 'pending' || orderStatus === 'new' || isDeclined;
                   const isDisputeRaised = orderStatus === 'discrepancy raised';
                   const key = order._id || order.awbNumber || idx;
 
@@ -1297,10 +1314,10 @@ export function CargoWeightDiscrepancy() {
                         </div>
 
                         {/* Actions row — only rendered when there's something to show */}
-                        {(isDisputeRaised || (!isAdminView && isPending)) && (
+                        {(isDisputeRaised || isDeclined || (!isAdminView && isPending)) && (
                           <div className="flex items-center gap-2 mt-2">
-                            {isDisputeRaised && (
-                              <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null })}
+                            {(isDisputeRaised || isDeclined) && (
+                              <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null, declinedReason: isDeclined ? (order.discrepancyDeclinedReason || '') : null })}
                                 className="flex-1 h-8 rounded-full border border-[#E2E8F0] text-[#475569] text-[11px] font-bold hover:bg-[#F8FAFC] transition-colors">
                                 Details
                               </button>
@@ -1323,10 +1340,13 @@ export function CargoWeightDiscrepancy() {
                                   className="flex-1 h-8 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[11px] font-bold transition-colors">
                                   Accept
                                 </button>
-                                <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
-                                  className="flex-1 h-8 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                                  Raise Dispute
-                                </button>
+                                {/* one dispute per discrepancy: after a decline the seller can only accept */}
+                                {!isDeclined && (
+                                  <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
+                                    className="flex-1 h-8 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                    Raise Dispute
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -1617,7 +1637,7 @@ export function CargoWeightDiscrepancy() {
         onUpload={handleWdUpload}
       />
       {detailsModal.open && (
-        <DetailsModal text={detailsModal.text} imageUrl={detailsModal.imageUrl} images={detailsModal.images}
+        <DetailsModal text={detailsModal.text} imageUrl={detailsModal.imageUrl} images={detailsModal.images} declinedReason={detailsModal.declinedReason}
           onClose={() => setDetailsModal({ open: false, text: '', imageUrl: '' })} />
       )}
     </AdminLayout>

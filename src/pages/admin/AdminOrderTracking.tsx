@@ -155,6 +155,7 @@ export interface DiscrepancyData {
   createdAt?: string;
   disputeDeadline?: string | null;
   disputeImages?: Record<string, string> | null;
+  discrepancyDeclinedReason?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -557,8 +558,10 @@ export function AdminOrderTracking() {
   const displayOrderId = String(order?.orderId || orderId);
   const isDisputeRaised = discrepancy?.status === 'Discrepancy Raised';
   const isDisputeAccepted = discrepancy?.status === 'Accepted';
+  // one dispute per discrepancy: once the admin declines it the seller can only accept (24 h, then automatic)
+  const isDisputeDeclined = discrepancy?.status === 'new' && discrepancy?.adminStatus === 'Discrepancy Declined';
   const disputeWindow = discrepancy ? disputeTimeLeft(discrepancy) : null;
-  const canRaiseDispute = discrepancy?.status === 'new' && !!disputeWindow?.open;
+  const canRaiseDispute = discrepancy?.status === 'new' && !isDisputeDeclined && !!disputeWindow?.open;
 
   // ── Header actions — match AdminOrders renderRowActions per status ────────────
   const rawStatus = order?.status || 'New';
@@ -1339,10 +1342,16 @@ export function AdminOrderTracking() {
                               ? `Discrepancy accepted. Excess charges have been applied.`
                               : isDisputeRaised
                               ? `Dispute raised. Status: ${discrepancy.clientStatus}.`
+                              : isDisputeDeclined
+                              ? `Your dispute was declined${discrepancy.discrepancyDeclinedReason ? `: ${discrepancy.discrepancyDeclinedReason}` : '.'} A dispute can be raised only once; accept it on the Weight Discrepancy page within 24 hours of the decline, otherwise it is accepted automatically.`
                               : 'Weight discrepancy detected on this shipment.'}
                           </span>
                         </div>
-                        {isDisputeAccepted ? (
+                        {isDisputeDeclined ? (
+                          <span className="bg-red-50 text-red-700 text-[10px] leading-4 font-semibold px-3 py-1 rounded-full border border-red-200 shrink-0">
+                            Dispute Declined{disputeWindow?.open ? ` · ${disputeWindow.label}` : ''}
+                          </span>
+                        ) : isDisputeAccepted ? (
                           <span className="bg-[#F0FDF4] text-[#009B63] text-[10px] leading-4 font-semibold px-3 py-1 rounded-full border border-[#BCE8D8] shrink-0">
                             Accepted
                           </span>
