@@ -586,11 +586,24 @@ export function AdminCOD() {
       }
       if (!rows.length) { showToast(adjusted.length ? 'info' : 'error', adjusted.length ? 'Negative wallet adjusted — nothing left to pay by bank.' : 'No payable remittances to export.'); return; }
       const HEADERS = ['Debit Account Number', 'Payment mode', 'Amount', 'Beneficiary Name', 'Beneficiary Account', 'Beneficiary Bank IFSC', 'Remarks', 'Beneficiary LEI'];
-      const csv = [HEADERS.join(','), ...rows.map((r: any) => HEADERS.map(h => `"${r[h] ?? ''}"`).join(','))].join('\n');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-      a.download = `bank_payment_template_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
+      // Excel (.xlsx). Every column is written as text except Amount (a number, 2 decimals), so account
+      // numbers / IFSC keep their leading zeros and never turn into 1.23E+15.
+      const XLSX = await import('xlsx');
+      const aoa = [HEADERS, ...rows.map((r: any) => HEADERS.map(h => {
+        const v = r[h] ?? '';
+        if (h === 'Amount') { const n = Number(v); return Number.isFinite(n) && String(v).trim() !== '' ? Math.round(n * 100) / 100 : String(v); }
+        return String(v);
+      }))];
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      const amountCol = HEADERS.indexOf('Amount');
+      for (let i = 1; i < aoa.length; i++) {
+        const cell = ws[XLSX.utils.encode_cell({ r: i, c: amountCol })];
+        if (cell && cell.t === 'n') cell.z = '0.00';
+      }
+      ws['!cols'] = HEADERS.map(h => ({ wch: Math.max(h.length, ...aoa.slice(1).map(row => String(row[HEADERS.indexOf(h)] ?? '').length)) + 2 }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Bank Payment');
+      XLSX.writeFile(wb, `bank_payment_template_${new Date().toISOString().slice(0, 10)}.xlsx`);
       showToast('success', `Bank template exported: ${rows.length} record(s)`);
     } catch (err: any) {
       showToast('error', err?.response?.data?.message || 'Failed to export bank template');
