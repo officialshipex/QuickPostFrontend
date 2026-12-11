@@ -558,8 +558,8 @@ export function AdminOrderTracking() {
   const displayOrderId = String(order?.orderId || orderId);
   const isDisputeRaised = discrepancy?.status === 'Discrepancy Raised';
   const isDisputeAccepted = discrepancy?.status === 'Accepted';
-  // one dispute per discrepancy: once the admin declines it the seller can only accept (24 h, then automatic)
-  const isDisputeDeclined = discrepancy?.status === 'new' && discrepancy?.adminStatus === 'Discrepancy Declined';
+  // the admin declined the seller's dispute: closed and charged (status "Accepted"), shown with the reason
+  const isDisputeDeclined = discrepancy?.adminStatus === 'Discrepancy Declined';
   const disputeWindow = discrepancy ? disputeTimeLeft(discrepancy) : null;
   const canRaiseDispute = discrepancy?.status === 'new' && !isDisputeDeclined && !!disputeWindow?.open;
 
@@ -1338,18 +1338,18 @@ export function AdminOrderTracking() {
                             <AlertTriangle className={`w-[18px] h-[18px] ${isDisputeAccepted ? 'text-emerald-600' : 'text-amber-700'}`} />
                           </div>
                           <span className={`text-[12px] leading-[18px] font-normal ${isDisputeAccepted ? 'text-emerald-800' : 'text-amber-800'}`}>
-                            {isDisputeAccepted
+                            {isDisputeDeclined
+                              ? `Your dispute was declined${discrepancy.discrepancyDeclinedReason ? `: ${discrepancy.discrepancyDeclinedReason}` : '.'} The dispute is closed and the excess charges have been applied.`
+                              : isDisputeAccepted
                               ? `Discrepancy accepted. Excess charges have been applied.`
                               : isDisputeRaised
                               ? `Dispute raised. Status: ${discrepancy.clientStatus}.`
-                              : isDisputeDeclined
-                              ? `Your dispute was declined${discrepancy.discrepancyDeclinedReason ? `: ${discrepancy.discrepancyDeclinedReason}` : '.'} A dispute can be raised only once; accept it on the Weight Discrepancy page within 24 hours of the decline, otherwise it is accepted automatically.`
                               : 'Weight discrepancy detected on this shipment.'}
                           </span>
                         </div>
                         {isDisputeDeclined ? (
                           <span className="bg-red-50 text-red-700 text-[10px] leading-4 font-semibold px-3 py-1 rounded-full border border-red-200 shrink-0">
-                            Dispute Declined{disputeWindow?.open ? ` · ${disputeWindow.label}` : ''}
+                            Dispute Declined
                           </span>
                         ) : isDisputeAccepted ? (
                           <span className="bg-[#F0FDF4] text-[#009B63] text-[10px] leading-4 font-semibold px-3 py-1 rounded-full border border-[#BCE8D8] shrink-0">

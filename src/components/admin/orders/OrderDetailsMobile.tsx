@@ -154,8 +154,8 @@ export function OrderDetailsMobile(p: OrderDetailsMobileProps) {
   const customerCopyText = [receiver?.contactName, receiver?.phoneNumber, receiver?.email, joinAddr(receiver)].filter(Boolean).join('\n');
   const isDisputeAccepted = p.discrepancy?.status === 'Accepted';
   const isDisputeRaised = p.discrepancy?.status === 'Discrepancy Raised';
-  // one dispute per discrepancy: after a decline the seller can only accept (24 h, then automatic)
-  const isDisputeDeclined = p.discrepancy?.status === 'new' && p.discrepancy?.adminStatus === 'Discrepancy Declined';
+  // the admin declined the seller's dispute: closed and charged (status "Accepted"), shown with the reason
+  const isDisputeDeclined = p.discrepancy?.adminStatus === 'Discrepancy Declined';
   const ndrEnabled = order?.ndrStatus === 'Undelivered' && order?.reattempt === true;
 
   return (
@@ -406,9 +406,9 @@ export function OrderDetailsMobile(p: OrderDetailsMobileProps) {
               <div className={`mt-3 rounded-xl px-3.5 py-3 flex items-center justify-between gap-3 ${isDisputeAccepted ? 'bg-[#F0FDF4]' : 'bg-[#FFFBEB]'}`}>
                 <span className={`text-[12.5px] flex items-center gap-2 ${isDisputeAccepted ? 'text-emerald-800' : 'text-amber-800'}`}>
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  {isDisputeAccepted ? 'Discrepancy accepted' : isDisputeRaised ? 'Dispute raised' : isDisputeDeclined
-                    ? `Dispute declined${p.discrepancy.discrepancyDeclinedReason ? `: ${p.discrepancy.discrepancyDeclinedReason}` : ''}. Accept it within 24 hours on the Weight Discrepancy page, otherwise it is accepted automatically.`
-                    : 'Weight discrepancy detected'}
+                  {isDisputeDeclined
+                    ? `Dispute declined${p.discrepancy.discrepancyDeclinedReason ? `: ${p.discrepancy.discrepancyDeclinedReason}` : ''}. Closed; excess charges applied.`
+                    : isDisputeAccepted ? 'Discrepancy accepted' : isDisputeRaised ? 'Dispute raised' : 'Weight discrepancy detected'}
                 </span>
                 {!isDisputeAccepted && !isDisputeRaised && !isDisputeDeclined && (
                   <button type="button" onClick={p.onRaiseDispute} disabled={!p.canRaiseDispute} className="h-8 px-3 rounded-full bg-white border border-amber-300 text-amber-800 text-[12px] font-semibold shrink-0 disabled:opacity-50">{p.canRaiseDispute ? `Raise Dispute${p.disputeTimeLabel ? ` · ${p.disputeTimeLabel}` : ''}` : 'Window closed'}</button>

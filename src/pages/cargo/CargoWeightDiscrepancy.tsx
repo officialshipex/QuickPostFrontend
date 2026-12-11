@@ -244,7 +244,7 @@ function DetailsModal({ text, imageUrl, images, declinedReason, onClose }: { tex
           <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3">
             <div className="text-xs font-bold text-red-700">Dispute declined</div>
             <div className="text-xs text-red-800 mt-1 whitespace-pre-wrap break-words">{declinedReason || 'No reason given.'}</div>
-            <div className="text-[11px] text-red-700/80 mt-1.5">A dispute can be raised only once. Please accept the charge within 24 hours of the decline; after that it is accepted automatically.</div>
+            <div className="text-[11px] text-red-700/80 mt-1.5">The dispute is closed and the weight charge has been applied to the wallet. A dispute can be raised only once.</div>
           </div>
         )}
         <DisputeEvidence text={text} imageUrl={imageUrl} images={images} />
@@ -1022,10 +1022,10 @@ export function CargoWeightDiscrepancy() {
                     const rem = disputeTimeLeft(order);
                     // Use adminStatus if present — it reflects the real dispute state
                     const orderStatus = safeText(order.adminStatus || order.status).toLowerCase();
-                    // a dispute the admin declined is open again for the seller (backend status "new"): accept it, raise again within
-                    // the time left, or it is accepted automatically — it used to match no flag, so the seller had no buttons at all
+                    // a dispute the admin declined is CLOSED: the weight charge is applied at the decline (like an accepted one) and
+                    // the seller only sees it with its reason (Details); a discrepancy can be disputed once
                     const isDeclined = orderStatus === 'discrepancy declined';
-                    const isPending = orderStatus === 'pending' || orderStatus === 'new' || isDeclined;
+                    const isPending = orderStatus === 'pending' || orderStatus === 'new';
                     const isDisputeRaised = orderStatus === 'discrepancy raised';
 
                     return (
@@ -1170,7 +1170,7 @@ export function CargoWeightDiscrepancy() {
                                 className="w-20 px-2 py-1 rounded-lg bg-[#00A86B] text-white text-[10px] font-semibold hover:bg-[#009B63]">
                                 Accept
                               </button>
-                              {/* one dispute per discrepancy: after a decline the seller can only accept */}
+                              {/* one dispute per discrepancy (a declined dispute is closed) */}
                               {!isDeclined && (
                                 <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
                                   className="w-20 px-2 py-1 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 disabled:opacity-40 disabled:cursor-not-allowed">
@@ -1217,10 +1217,10 @@ export function CargoWeightDiscrepancy() {
                   const rem = disputeTimeLeft(order);
                   const statusText = safeText(order.adminStatus || order.status);
                   const orderStatus = statusText.toLowerCase();
-                  // a dispute the admin declined is open again for the seller (backend status "new"): accept it, raise again within
-                    // the time left, or it is accepted automatically — it used to match no flag, so the seller had no buttons at all
+                  // a dispute the admin declined is CLOSED: the weight charge is applied at the decline (like an accepted one) and
+                    // the seller only sees it with its reason (Details); a discrepancy can be disputed once
                     const isDeclined = orderStatus === 'discrepancy declined';
-                    const isPending = orderStatus === 'pending' || orderStatus === 'new' || isDeclined;
+                    const isPending = orderStatus === 'pending' || orderStatus === 'new';
                   const isDisputeRaised = orderStatus === 'discrepancy raised';
                   const key = order._id || order.awbNumber || idx;
 
@@ -1340,7 +1340,7 @@ export function CargoWeightDiscrepancy() {
                                   className="flex-1 h-8 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[11px] font-bold transition-colors">
                                   Accept
                                 </button>
-                                {/* one dispute per discrepancy: after a decline the seller can only accept */}
+                                {/* one dispute per discrepancy (a declined dispute is closed) */}
                                 {!isDeclined && (
                                   <button onClick={() => setRaiseDisputeModal({ open: true, awb: order.awbNumber, order })} disabled={!rem.open} title={rem.open ? `Raise a dispute (${rem.label})` : 'The time to raise a dispute is over'}
                                     className="flex-1 h-8 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
