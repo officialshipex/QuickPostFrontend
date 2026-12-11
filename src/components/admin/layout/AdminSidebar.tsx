@@ -4,7 +4,6 @@ import { useAdminTab } from '../../../context/AdminUserContext';
 import { useShippingMode } from '../../../context/shippingMode';
 import { isAdminPanelPath, isCargoAllowedPath } from '../../../config/cargo';
 import { ModeSwitch } from './ModeSwitch';
-import { useWalletRecoveryEnabled } from '../../../hooks/useWalletRecoveryEnabled';
 import { AdminCargoSwitch } from './AdminCargoSwitch';
 import { hasPermission, hasAnyView, showAccessDenied } from '../../../utils/permissions';
 import {
@@ -252,8 +251,6 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
   const isImpersonating = !!localStorage.getItem('admin_token_backup');
   const { isCargo } = useShippingMode();
   const cargoView = isCargo;
-  // Wallet Recovery only while the backend has it switched on (WALLET_RECOVERY_ENABLED=true)
-  const walletRecoveryOn = useWalletRecoveryEnabled();
 
   // Replace /admin/ prefix with /user/ when in user mode
   const resolvePath = (path: string) => {
@@ -277,7 +274,6 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
     (items || []).filter(item => {
       if (item.adminOnly && !isAdminView) return false;
       if (item.userOnly && isAdminView) return false;
-      if (item.path === '/admin/wallet-recovery' && !walletRecoveryOn) return false;
       if (cargoView && !isCargoAllowedPath(resolvePath(item.path))) return false;
       if (isEmployee && item.noEmployee) return false;
       if (hideLocked && isLocked(item.permission)) return false;
