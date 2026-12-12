@@ -125,6 +125,7 @@ import { AdminPickupAddress } from './pages/admin/AdminPickupAddress';
 const RateComparison = lazy(() => import('./pages/admin/rateComparison/RateComparison').then(m => ({ default: m.RateComparison })));
 import { AdminCustomers } from './pages/admin/customers/AdminCustomers';
 import { AddCustomer } from './pages/admin/customers/AddCustomer';
+import { AdminCatalogue } from './pages/admin/catalogue/AdminCatalogue';
 import { AdminPickupManifestDetails } from './pages/admin/AdminPickupManifestDetails';
 import { AdminShell } from './components/admin/layout/AdminShell';
 import { UserHome } from './pages/admin/UserHome';
@@ -396,6 +397,7 @@ function App() {
               <Route path="/user/channels" element={<AdminChannels />} />
               <Route path="/user/courier-setup" element={<SensitiveGate><AdminCourierSetup /></SensitiveGate>} />
               <Route path="/user/customers" element={<AdminCustomers />} />
+              <Route path="/user/catalogue" element={<AdminCatalogue />} />
               <Route path="/user/customers/new" element={<AddCustomer />} />
               <Route path="/user/customers/:id/edit" element={<AddCustomer />} />
               <Route path="/user/seller-remittance/early-cod" element={<SensitiveGate><AdminEarlyCodRemittance /></SensitiveGate>} />

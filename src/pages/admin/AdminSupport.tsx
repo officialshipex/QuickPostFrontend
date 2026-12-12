@@ -19,7 +19,7 @@ import { GlassSingleSelect } from '../../components/ui/GlassSingleSelect';
 import { GlassDateFilter } from '../../components/ui/GlassDateFilter';
 import { useDateRangeFilter } from '../../hooks/filters/useDateRangeFilter';
 import { useFilterApplyState } from '../../hooks/filters/useFilterApplyState';
-import { EmptyState } from '../../components/ui/EmptyState';
+import { SupportEmptyState } from '../../components/support/SupportEmptyState';
 import { TableLoader } from '../../components/ui/TableLoader';
 import { TruncatedText } from '../../components/ui/TruncatedText';
 import { StatusRibbon } from '../../components/ui/StatusRibbon';
@@ -944,7 +944,7 @@ export function AdminSupport() {
                   ) : (
                     <tr>
                       <td colSpan={8}>
-                        <EmptyState title="No tickets found" />
+                        <SupportEmptyState filtered={tickets.length > 0} onCreate={isAdminView ? undefined : () => setShowCreateModal(true)} />
                       </td>
                     </tr>
                   )}
@@ -971,7 +971,7 @@ export function AdminSupport() {
           <div className="flex-1 overflow-y-auto overflow-x-hidden w-full relative p-2 space-y-2">
             {loading && <TableLoader />}
             {!loading && paginatedTickets.length === 0 && (
-              <EmptyState title="No tickets found" />
+              <SupportEmptyState filtered={tickets.length > 0} onCreate={isAdminView ? undefined : () => setShowCreateModal(true)} />
             )}
             {!loading && paginatedTickets.map((ticket) => {
               const statusKey = ticket.status;

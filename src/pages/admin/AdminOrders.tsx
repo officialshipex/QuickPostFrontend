@@ -17,7 +17,7 @@ import {
   Search, ChevronDown, RefreshCcw, Send, Calendar, Check, MoreHorizontal,
   IndianRupee, Package, User, Settings, MapPin, X, Truck, CreditCard,
   CheckCircle2, Clock, AlertTriangle, Flame, History, Layers, RefreshCw, Mail,
-  Filter, Copy, PackagePlus, FileText, Download, MoreVertical, Loader2,
+  Filter, Copy, PackagePlus, Plus, FileText, Download, MoreVertical, Loader2,
   UserCheck, Eye, EyeOff, Store, Phone
 } from 'lucide-react';
 import { usePagination, DesktopPagination } from '../../hooks/usePagination';
@@ -1088,9 +1088,11 @@ export function AdminOrders() {
     { label: 'More than 3 Kg', value: 'gt3kg' },
   ];
 
-  const hasMoreFiltersActive = selectedChannels.length > 0 || selectedOrderQtys.length > 0 || selectedOrderWeights.length > 0 || skuSearch || autoCancelledOption;
+  const hasMoreFiltersActive = (activeTab !== 'New' && selectedPaymentTypes.length > 0) || (!isAdminView && selectedPickupAddresses.length > 0) || selectedChannels.length > 0 || selectedOrderQtys.length > 0 || selectedOrderWeights.length > 0 || skuSearch || autoCancelledOption;
 
   const handleResetMoreFilters = () => {
+    if (!isAdminView) setSelectedPickupAddresses([]); // seller side: pickup address lives in this drawer
+    if (activeTab !== 'New') setSelectedPaymentTypes([]); // outside New, payment type lives in this drawer
     setSelectedChannels([]);
     setSelectedOrderQtys([]);
     setSelectedOrderWeights([]);
@@ -1619,25 +1621,29 @@ export function AdminOrders() {
               />
             )}
 
-            {/* Payment Type */}
-            <GlassDropdown
-              label="Payment Type"
-              options={PAYMENT_TYPE_OPTIONS}
-              selected={selectedPaymentTypes}
-              onChange={setSelectedPaymentTypes}
-              placeholder="Search payment type..."
-              icon={<CreditCard className="w-3.5 h-3.5" />}
-            />
+            {/* Payment Type — in the bar on New; every other tab has it in More Filters */}
+            {isNewTab && (
+              <GlassDropdown
+                label="Payment Type"
+                options={PAYMENT_TYPE_OPTIONS}
+                selected={selectedPaymentTypes}
+                onChange={setSelectedPaymentTypes}
+                placeholder="Search payment type..."
+                icon={<CreditCard className="w-3.5 h-3.5" />}
+              />
+            )}
 
-            {/* Pickup Address */}
-            <GlassDropdown
-              label="Pickup Address"
-              options={pickupOptions}
-              selected={selectedPickupAddresses}
-              onChange={setSelectedPickupAddresses}
-              placeholder="Search pickup address..."
-              icon={<MapPin className="w-3.5 h-3.5" />}
-            />
+            {/* Pickup Address — admin keeps it in the bar; sellers find it in More Filters */}
+            {isAdminView && (
+              <GlassDropdown
+                label="Pickup Address"
+                options={pickupOptions}
+                selected={selectedPickupAddresses}
+                onChange={setSelectedPickupAddresses}
+                placeholder="Search pickup address..."
+                icon={<MapPin className="w-3.5 h-3.5" />}
+              />
+            )}
 
             {/* Courier Service — not relevant for New orders */}
             {!isNewTab && (
@@ -1704,10 +1710,12 @@ export function AdminOrders() {
               {!isAdminView && (
                 <button
                   onClick={() => navigate('/user/add-order')}
-                  aria-label="Add Order"
-                  className="w-9 h-9 rounded-[80px] border border-[#03C27D] flex items-center justify-center text-white shadow-sm transition-transform hover:scale-105 bg-[#009D64]"
+                  className="h-9 pl-3 pr-4 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-[0_6px_14px_-8px_rgba(0,168,107,0.8)] active:scale-[0.97] transition-all"
                 >
-                  <PackagePlus className="w-4 h-4" />
+                  <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
+                    <Plus className="w-3.5 h-3.5" strokeWidth={2.75} />
+                  </span>
+                  Add Order
                 </button>
               )}
             </div>
@@ -2499,7 +2507,7 @@ export function AdminOrders() {
                 <div className="px-6 py-4 border-t border-[#E2E8F0] flex items-center gap-3 sticky bottom-0 bg-white">
                   <button
                     onClick={() => { handleClearAllFilters(); setIsMobileFiltersOpen(false); }}
-                    className="flex-1 h-11 rounded-full border border-[#E2E8F0] text-[#475569] text-sm font-bold hover:bg-[#F8FAFC] transition-colors"
+                    className="flex-1 h-10 rounded-full border border-[#E2E8F0] text-[#475569] text-[13px] font-semibold hover:bg-[#F8FAFC] transition-colors"
                   >
                     Reset All
                   </button>
@@ -2515,27 +2523,27 @@ export function AdminOrders() {
           )}
         </AnimatePresence>
 
-        {/* ── More Filters Drawer (right-to-left) ── */}
+        {/* ── More Filters: compact floating panel on the right (full-height sheet on phones) ── */}
         <AnimatePresence>
           {showMoreFilters && (
-            <div className="fixed inset-0 z-[250] flex justify-end">
+            <div className="fixed inset-0 z-[250] flex justify-end items-stretch md:items-start md:pt-[84px] md:pr-6">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.25 }}
                 onClick={() => setShowMoreFilters(false)}
-                className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+                className="absolute inset-0 bg-[#0F172A]/25"
               />
               <motion.div
-                initial={{ x: '100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '100%' }}
-                transition={{ type: 'tween', ease: [0.22, 1, 0.36, 1], duration: 0.32 }}
-                className="relative bg-white w-full max-w-md h-full shadow-[-24px_0_60px_-20px_rgba(0,0,0,0.25)] flex flex-col"
+                initial={{ opacity: 0, x: 24, scale: 0.98 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 24, scale: 0.98 }}
+                transition={{ type: 'tween', ease: [0.22, 1, 0.36, 1], duration: 0.24 }}
+                className="relative bg-white w-full max-w-[380px] h-full md:h-auto md:max-h-[calc(100vh-112px)] md:rounded-2xl border border-[#E2E8F0] shadow-[0_24px_60px_-18px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden origin-top-right"
               >
-                <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0] shrink-0">
-                  <h3 className="text-[16px] font-bold text-[#0F172A] flex items-center gap-2">
+                <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#EEF2F6] shrink-0">
+                  <h3 className="text-[15px] font-bold text-[#0F172A] flex items-center gap-2">
                     <Filter className="w-4 h-4 text-[#00A86B]" /> More Filters
                   </h3>
                   <button onClick={() => setShowMoreFilters(false)}
@@ -2544,7 +2552,39 @@ export function AdminOrders() {
                   </button>
                 </div>
 
-                <div className="p-6 space-y-5 overflow-y-auto flex-1">
+                <div className="px-5 py-4 space-y-4 overflow-y-auto flex-1 md:flex-initial min-h-0">
+                  {/* Payment Type (every tab except New, where it sits in the bar) */}
+                  {!isNewTab && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Payment Type</label>
+                      <GlassDropdown
+                        label="Payment Type"
+                        options={PAYMENT_TYPE_OPTIONS}
+                        selected={selectedPaymentTypes}
+                        onChange={setSelectedPaymentTypes}
+                        placeholder="Search payment type..."
+                        icon={<CreditCard className="w-3.5 h-3.5" />}
+                        className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-11 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
+                      />
+                    </div>
+                  )}
+
+                  {/* Pickup Address (seller side, every tab) */}
+                  {!isAdminView && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Pickup Address</label>
+                      <GlassDropdown
+                        label="Pickup Address"
+                        options={pickupOptions}
+                        selected={selectedPickupAddresses}
+                        onChange={setSelectedPickupAddresses}
+                        placeholder="Search pickup address..."
+                        icon={<MapPin className="w-3.5 h-3.5" />}
+                        className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-11 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
+                      />
+                    </div>
+                  )}
+
                   {/* Channel */}
                   <div>
                     <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Channel</label>
@@ -2603,7 +2643,7 @@ export function AdminOrders() {
                   {/* Automated Cancelled Orders */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">Automated Cancelled Orders</label>
+                      <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">Auto-cancelled orders</label>
                       {autoCancelledOption && (
                         <button
                           type="button"
@@ -2616,15 +2656,15 @@ export function AdminOrders() {
                     </div>
                     <div className="space-y-2">
                       {[
-                        { value: 'noPickup10Days' as const, label: 'No pickup done in 10 days from pickup generated date' },
-                        { value: 'noPickupGenerated15Days' as const, label: 'Pickup not generated in 15 days after AWB assigned date' },
-                        { value: 'nonCancelled' as const, label: 'Non-Cancelled Orders' },
+                        { value: 'noPickup10Days' as const, label: 'Not picked up in 10 days', hint: 'From pickup scheduled date' },
+                        { value: 'noPickupGenerated15Days' as const, label: 'Pickup not scheduled in 15 days', hint: 'From AWB assigned date' },
+                        { value: 'nonCancelled' as const, label: 'Exclude auto-cancelled', hint: 'Show only active orders' },
                       ].map(opt => {
                         const isSelected = autoCancelledOption === opt.value;
                         return (
                           <label
                             key={opt.value}
-                            className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-colors ${
+                            className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition-colors ${
                               isSelected ? 'border-[#00A86B] bg-[#F0FDF4]' : 'border-slate-200 hover:border-[#94A3B8] hover:bg-slate-50'
                             }`}
                           >
@@ -2642,7 +2682,10 @@ export function AdminOrders() {
                               checked={isSelected}
                               onChange={() => setAutoCancelledOption(opt.value)}
                             />
-                            <span className={`text-[13px] leading-snug ${isSelected ? 'text-[#0F172A] font-semibold' : 'text-slate-700'}`}>{opt.label}</span>
+                            <span className="min-w-0">
+                              <span className={`block text-[13px] leading-tight ${isSelected ? 'text-[#0F172A] font-semibold' : 'text-slate-700 font-medium'}`}>{opt.label}</span>
+                              <span className="block mt-0.5 text-[11.5px] leading-tight text-[#94A3B8]">{opt.hint}</span>
+                            </span>
                           </label>
                         );
                       })}
@@ -2650,16 +2693,16 @@ export function AdminOrders() {
                   </div>
                 </div>
 
-                <div className="px-6 py-4 border-t border-[#E2E8F0] flex items-center gap-3 shrink-0">
+                <div className="px-5 py-3.5 border-t border-[#EEF2F6] bg-[#FAFBFC] flex items-center gap-2.5 shrink-0">
                   <button
                     onClick={handleResetMoreFilters}
-                    className="flex-1 h-11 rounded-full border border-[#E2E8F0] text-[#475569] text-sm font-bold hover:bg-[#F8FAFC] transition-colors"
+                    className="flex-1 h-10 rounded-full border border-[#E2E8F0] text-[#475569] text-[13px] font-semibold hover:bg-[#F8FAFC] transition-colors"
                   >
                     Reset
                   </button>
                   <ShineButton
                     onClick={handleApplyMoreFilters}
-                    className="flex-1 h-11 rounded-full bg-[#009D64] text-white text-sm font-bold hover:bg-[#009B63] transition-colors shadow-sm flex items-center justify-center"
+                    className="flex-1 h-10 rounded-full bg-[#009D64] text-white text-[13px] font-semibold hover:bg-[#009B63] transition-colors shadow-sm flex items-center justify-center"
                   >
                     Apply Filters
                   </ShineButton>

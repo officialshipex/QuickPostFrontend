@@ -963,6 +963,17 @@ thead.sticky tr.border-\[\#B9EFDB\] > th:last-child {
   font-family: 'Roboto', sans-serif !important;
 }
 
+/* Plus Jakarta Sans on the Add Order page (.add-order-font) and the Catalogue page + its popups (.qp-jakarta).
+   Beats the Roboto rule above; the plain .qp-jakarta selectors cover popups rendered outside the layout. */
+.admin-dashboard-layout .add-order-font,
+.admin-dashboard-layout .add-order-font *:not(.font-mono):not(code):not(pre),
+.admin-dashboard-layout .qp-jakarta,
+.admin-dashboard-layout .qp-jakarta *:not(.font-mono):not(code):not(pre),
+.qp-jakarta,
+.qp-jakarta *:not(.font-mono):not(code):not(pre) {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif !important;
+}
+
 /* ======================================================
    DATE FIELD TYPOGRAPHY
    ====================================================== */
@@ -998,3 +1009,24 @@ thead.sticky tr.border-\[\#B9EFDB\] > th:last-child {
     margin-left: 0 !important;
   }
 }
+
+/* ── TABLE HEADER TYPOGRAPHY (all tables, column names only) ───────────────────────────────────────
+   Unlayered on purpose, so it wins over the per-page Tailwind classes on <th> (size / case / weight).
+   To remove: delete this block (and "family=Archivo" from the Google Fonts link in index.html). */
+thead th,
+[role="columnheader"] {
+  font-family: Archivo, "Archivo Fallback", Helvetica, Arial, sans-serif;
+  line-height: 1.334rem;
+  font-weight: 600;
+  font-size: 14px;
+  text-transform: capitalize;
+  letter-spacing: normal; /* the old uppercase headers were letter-spaced; capitalised text reads better without it */
+}
+/* the panel forces Roboto on every element (!important), so the header text needs the same weight to show Archivo */
+.admin-dashboard-layout thead th,
+.admin-dashboard-layout thead th *:not(svg):not(path),
+.admin-dashboard-layout [role="columnheader"],
+.admin-dashboard-layout [role="columnheader"] * {
+  font-family: Archivo, "Archivo Fallback", Helvetica, Arial, sans-serif !important;
+}
+/* ── END TABLE HEADER TYPOGRAPHY ── */

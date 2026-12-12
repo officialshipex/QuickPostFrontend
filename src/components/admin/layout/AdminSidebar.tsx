@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useAuth } from '../../../hooks/useAuth';
+import { useTheme } from '../../../context/ThemeContext';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAdminTab } from '../../../context/AdminUserContext';
 import { useShippingMode } from '../../../context/shippingMode';
@@ -29,6 +32,8 @@ import {
   RotateCcw,
   X,
   ChevronRight,
+  ChevronDown,
+  LogOut,
   MapPin,
   HelpCircle,
   TrendingUp,
@@ -43,6 +48,7 @@ import {
   Contact,
   History,
   LifeBuoy,
+  Boxes,
 } from 'lucide-react';
 
 const LOGO_URL = '/logo-white.png';
@@ -189,6 +195,7 @@ const MENU_GROUPS: MenuGroup[] = [
       { name: 'Employees', path: '/user/employees', icon: Users, userOnly: true, noEmployee: true },
       { name: 'Pickup Address', path: '/admin/settings/pickup-address', icon: MapPin, permission: 'pickupAddress' },
       { name: 'Customers', path: '/user/customers', icon: Contact, userOnly: true, isNew: true },
+      { name: 'Catalogue', path: '/user/catalogue', icon: Boxes, userOnly: true, isNew: true },
       { name: 'Channels', path: '/user/channels', icon: ShoppingCart, userOnly: true, permission: 'channels' },
       { name: 'Courier', path: '/user/courier-setup', icon: Truck, userOnly: true, permission: 'courierSetup' },
       { name: 'Settings', path: '/user/settings', icon: Settings, userOnly: true, permission: 'settings' },
@@ -243,6 +250,8 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
   const location = useLocation();
   const [mobileExpandedGroup, setMobileExpandedGroup] = useState<string | null>(null);
   const { isAdmin, adminTab, isEmployee, employeeAccessRights, isSalesEmployee, salesHasAdminAccess } = useAdminTab();
+  const { logout } = useAuth();
+  const isDark = useTheme().theme === 'dark';
   const isAdminView = isAdmin && adminTab;
   const isImpersonating = !!localStorage.getItem('admin_token_backup');
   const { isCargo } = useShippingMode();
@@ -307,6 +316,27 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
   };
 
   const visibleGroups = MENU_GROUPS.filter(shouldShowGroup);
+
+  // ── mobile drawer helpers ──
+  // Help & Support shortcut in the drawer footer — only when the support page is in this user's menu and unlocked
+  const supportPath = (() => {
+    for (const g of visibleGroups) {
+      if (g.path === '/admin/support') return isLocked(g.permission) ? null : resolvePath(g.path);
+      const it = filterItems(g.items).find(i => i.path === '/admin/support');
+      if (it) return isLocked(it.permission) ? null : resolvePath(it.path);
+    }
+    return null;
+  })();
+  // Opening the drawer expands the group holding the current page; lock page scroll behind it
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const activeGroup = visibleGroups.find(g => !g.path && filterItems(g.items).length > 1 && getIsGroupActive(g.items));
+    setMobileExpandedGroup(activeGroup?.label ?? null);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobileOpen]);
 
   // Cargo trims most groups to one entry (e.g. System → only Support Tickets); a group shown as that single
   // link takes the entry's own icon and name there, so it doesn't show the group's (System's monitor icon).
@@ -452,161 +482,201 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
       </aside>
 
       {/* Mobile Sidebar Drawer — visible only on mobile when toggled */}
-      {isMobileOpen && (
-        <div className={`md:hidden fixed inset-x-0 bottom-0 z-[200] top-0`}>
-          {/* Backdrop */}
-          <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            onClick={handleMobileNavClick}
-          />
-          {/* Drawer */}
-          <aside className="absolute left-0 top-0 h-full w-[280px] bg-[#0F172A] shadow-2xl flex flex-col animate-slide-in-left">
-            {/* Drawer Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[#1E293B]">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-                  <img src={LOGO_URL} alt="QP" className="w-5 object-contain" />
-                </div>
-                <div className="flex flex-col leading-none">
-                  <span className="text-white text-[15px] font-bold tracking-wide">QuickPost</span>
+      <AnimatePresence>
+        {isMobileOpen && (
+          <div className="md:hidden fixed inset-0 z-[200]">
+            {/* Backdrop */}
+            <motion.div
+              className="absolute inset-0 bg-[#0F172A]/45 backdrop-blur-[2px]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={handleMobileNavClick}
+            />
+            {/* Drawer */}
+            <motion.aside
+              className="absolute left-0 top-0 h-full w-[min(66vw,240px)] bg-white rounded-r-[20px] shadow-[8px_0_40px_-12px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden"
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 420, damping: 40, mass: 0.8 }}
+              drag="x"
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={{ left: 0.35, right: 0 }}
+              onDragEnd={(_, info) => { if (info.offset.x < -80 || info.velocity.x < -500) handleMobileNavClick(); }}
+            >
+              {/* Header: logo + close */}
+              <div className="flex items-center justify-between pl-5 pr-3 pt-4 pb-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img src={isDark ? '/logo-white-wide.png' : '/logo-color-wide.png'} alt="QuickPost" className="h-9 w-auto max-w-[150px] object-contain" />
                   {(isSalesEmployee || cargoView) && (
-                    <span className="mt-1 text-[9.5px] font-extrabold tracking-[0.24em] text-[#34D399] uppercase">{isSalesEmployee ? 'Sales' : 'Cargo'}</span>
+                    <span className="text-[9.5px] font-bold tracking-[0.14em] uppercase text-[#00875A] bg-[#E8F7F0] px-1.5 py-0.5 rounded">
+                      {isSalesEmployee ? 'Sales' : 'Cargo'}
+                    </span>
                   )}
                 </div>
+                <button
+                  onClick={handleMobileNavClick}
+                  aria-label="Close menu"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] active:bg-[#E2E8F0] transition-colors"
+                >
+                  <X className="w-[18px] h-[18px]" />
+                </button>
               </div>
-              <button
-                onClick={handleMobileNavClick}
-                className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-white/20 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            {!isAdminView && location.pathname === '/user/home' && (
-              <div className="px-5 pt-4">
-                <ModeSwitch variant="dark" layoutId="mode-switch-pill-drawer" />
-              </div>
-            )}
-            {isAdminPanelPath(location.pathname) && !isSalesEmployee && (
-              <div className="px-5 pt-4">
-                <AdminCargoSwitch variant="dark" />
-              </div>
-            )}
+              {!isAdminView && location.pathname === '/user/home' && (
+                <div className="px-4 pb-3 shrink-0">
+                  <ModeSwitch variant="light" layoutId="mode-switch-pill-drawer" />
+                </div>
+              )}
+              {isAdminPanelPath(location.pathname) && !isSalesEmployee && (
+                <div className="px-4 pb-3 shrink-0">
+                  <AdminCargoSwitch variant="light" />
+                </div>
+              )}
 
-            {/* Mobile Navigation */}
-            <nav className="flex-1 overflow-y-auto py-3 px-3">
-              {visibleGroups.map((group, index) => {
-                if (group.divider) {
-                  return <div key={index} className="border-b border-[#1E293B] my-2 mx-2 opacity-50" />;
-                }
+              <div className="mx-4 border-t border-[#EEF2F6] shrink-0" />
 
-                const filteredGroupItems = group.items ? filterItems(group.items) : [];
-                const singleItem = !group.path && filteredGroupItems.length === 1 ? filteredGroupItems[0] : undefined;
-                const resolvedGroupPath = group.path
-                  ? resolvePath(group.path)
-                  : (singleItem ? resolvePath(singleItem.path) : undefined);
-                const linkPermission = group.path ? group.permission : singleItem?.permission;
-                const linkLocked = isLocked(linkPermission);
+              {/* Navigation */}
+              <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-2.5">
+                {visibleGroups.map((group, index) => {
+                  if (group.divider) {
+                    return <div key={index} className="mx-3 my-2 border-t border-[#EEF2F6]" />;
+                  }
 
-                const isActive = resolvedGroupPath
-                  ? (location.pathname.startsWith(resolvedGroupPath) ||
-                     (group.path === '/admin/dashboard' && location.pathname === '/user/dashboard'))
-                  : getIsGroupActive(group.items);
+                  const filteredGroupItems = group.items ? filterItems(group.items) : [];
+                  const singleItem = !group.path && filteredGroupItems.length === 1 ? filteredGroupItems[0] : undefined;
+                  const resolvedGroupPath = group.path
+                    ? resolvePath(group.path)
+                    : (singleItem ? resolvePath(singleItem.path) : undefined);
+                  const linkPermission = group.path ? group.permission : singleItem?.permission;
+                  const linkLocked = isLocked(linkPermission);
 
-                const { Icon, label: groupLabel } = groupDisplay(group, singleItem);
+                  const isActive = resolvedGroupPath
+                    ? (location.pathname.startsWith(resolvedGroupPath) ||
+                       (group.path === '/admin/dashboard' && location.pathname === '/user/dashboard'))
+                    : getIsGroupActive(group.items);
 
-                // Direct link (also handles single-item groups collapsed to one path)
-                if (resolvedGroupPath) {
-                  if (linkLocked) {
+                  const { Icon, label: groupLabel } = groupDisplay(group, singleItem);
+                  const rowBase = 'relative w-full flex items-center gap-2.5 min-h-[42px] py-1.5 pl-2 pr-2.5 rounded-xl mb-1.5 text-left transition-colors';
+                  const iconTile = (active: boolean) => (
+                    <span className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 transition-colors ${active ? 'bg-[#00A86B] text-white shadow-[0_4px_10px_-4px_rgba(0,168,107,0.7)]' : 'bg-[#F1F5F9] text-[#475569]'}`}>
+                      <Icon className="w-[17px] h-[17px]" strokeWidth={2} />
+                    </span>
+                  );
+
+                  // Direct link (also handles single-item groups collapsed to one path)
+                  if (resolvedGroupPath) {
+                    if (linkLocked) {
+                      return (
+                        <button key={index} type="button" onClick={() => notifyLocked(singleItem?.name ?? group.label)} className={`${rowBase} text-[#94A3B8]`}>
+                          <span className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 bg-[#F8FAFC] text-[#CBD5E1]"><Icon className="w-[17px] h-[17px]" strokeWidth={2} /></span>
+                          <span className="text-[14px] font-medium">{groupLabel}</span>
+                          <Lock className="w-3.5 h-3.5 ml-auto" strokeWidth={2.5} />
+                        </button>
+                      );
+                    }
                     return (
-                      <button
+                      <NavLink
                         key={index}
-                        type="button"
-                        onClick={() => { notifyLocked(singleItem?.name ?? group.label); }}
-                        className="w-full flex items-center gap-3 px-3 py-3 rounded-xl mb-1 text-[#94A3B8]/60 hover:bg-white/5 text-left"
+                        to={group.path === '/admin/dashboard' ? dashboardPath : resolvedGroupPath}
+                        onClick={handleMobileNavClick}
+                        className={`${rowBase} ${isActive ? 'bg-[#E8F7F0] text-[#00875A]' : 'text-[#1E293B] active:bg-[#F1F5F9]'}`}
                       >
-                        <Icon className="w-5 h-5" strokeWidth={2} />
-                        <span className="text-[13px] font-semibold">{groupLabel}</span>
-                        <Lock className="w-3.5 h-3.5 ml-auto" strokeWidth={2.5} />
-                      </button>
+                        {isActive && <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-[#00A86B]" />}
+                        {iconTile(isActive)}
+                        <span className={`text-[14px] leading-[18px] ${isActive ? 'font-semibold' : 'font-medium'}`}>{groupLabel}</span>
+                        {group.isBeta && <span className="ml-auto text-[9px] font-bold tracking-wide bg-[#E8F7F0] text-[#00875A] px-1.5 py-0.5 rounded">BETA</span>}
+                      </NavLink>
                     );
                   }
-                  return (
-                    <NavLink
-                      key={index}
-                      to={group.path === '/admin/dashboard' ? dashboardPath : resolvedGroupPath}
-                      onClick={handleMobileNavClick}
-                      className={`flex items-center gap-3 px-3 py-3 rounded-xl mb-1 transition-all duration-200
-                        ${isActive
-                          ? 'bg-[#00A86B] text-white shadow-lg shadow-[#00A86B]/20'
-                          : 'text-[#94A3B8] hover:bg-white/10 hover:text-white'}`}
-                    >
-                      <Icon className="w-5 h-5" strokeWidth={2} />
-                      <span className="text-[13px] font-semibold">{groupLabel}</span>
-                      {group.isBeta && <span className="text-[8px] font-bold bg-[#00A86B]/20 text-[#00A86B] px-1.5 py-0.5 rounded-md ml-auto">BETA</span>}
-                    </NavLink>
-                  );
-                }
 
-                // Expandable group
-                const isExpanded = mobileExpandedGroup === group.label;
-                return (
-                  <div key={index} className="mb-1">
-                    <button
-                      onClick={() => setMobileExpandedGroup(isExpanded ? null : (group.label || null))}
-                      className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-all duration-200
-                        ${isActive
-                          ? 'bg-[#00A86B]/10 text-[#00A86B]'
-                          : 'text-[#94A3B8] hover:bg-white/10 hover:text-white'}`}
-                    >
-                      <Icon className="w-5 h-5" strokeWidth={isActive ? 2.5 : 2} />
-                      <span className="text-[13px] font-semibold">{group.label}</span>
-                      <ChevronRight className={`w-4 h-4 ml-auto transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} />
-                    </button>
-                    {isExpanded && filteredGroupItems.length > 0 && (
-                      <div className="ml-4 mt-1 flex flex-col gap-0.5 border-l-2 border-[#1E293B] pl-3">
-                        {filteredGroupItems.map((item, i) => {
-                          const resolvedItemPath = resolvePath(item.path);
-                          const isSubActive = location.pathname === resolvedItemPath;
-                          if (isLocked(item.permission)) {
-                            return (
-                              <button
-                                key={i}
-                                type="button"
-                                onClick={() => notifyLocked(item.name)}
-                                className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-[#64748B]/60 hover:bg-white/5"
-                              >
-                                <item.icon className="w-4 h-4" strokeWidth={2} />
-                                <span className="text-[12px] font-medium">{item.name}</span>
-                                <Lock className="ml-auto w-3 h-3 shrink-0" strokeWidth={2.5} />
-                              </button>
-                            );
-                          }
-                          return (
-                            <NavLink
-                              key={i}
-                              to={resolvedItemPath}
-                              onClick={handleMobileNavClick}
-                              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition-colors
-                                ${isSubActive
-                                  ? 'bg-[#00A86B]/10 text-[#00A86B]'
-                                  : 'text-[#64748B] hover:bg-white/5 hover:text-white'}`}
-                            >
-                              <item.icon className="w-4 h-4" strokeWidth={2} />
-                              <span className={`text-[12px] ${isSubActive ? 'font-bold' : 'font-medium'}`}>{item.name}</span>
-                              {item.isNew && <span className="ml-auto text-[9px] font-bold bg-[#00A86B] text-white px-1.5 py-0.5 rounded-md shrink-0">New</span>}
-                            </NavLink>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </nav>
-          </aside>
-        </div>
-      )}
+                  // Expandable group
+                  const isExpanded = mobileExpandedGroup === group.label;
+                  return (
+                    <div key={index} className="mb-1.5">
+                      <button
+                        onClick={() => setMobileExpandedGroup(isExpanded ? null : (group.label || null))}
+                        aria-expanded={isExpanded}
+                        className={`${rowBase} !mb-0 ${isActive ? 'text-[#00875A]' : 'text-[#1E293B]'} ${isExpanded ? 'bg-[#F8FAFC]' : 'active:bg-[#F1F5F9]'}`}
+                      >
+                        {iconTile(isActive)}
+                        <span className={`text-[14px] leading-[18px] ${isActive ? 'font-semibold' : 'font-medium'}`}>{group.label}</span>
+                        <ChevronDown className={`w-4 h-4 ml-auto text-[#94A3B8] transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                      </button>
+                      <AnimatePresence initial={false}>
+                        {isExpanded && filteredGroupItems.length > 0 && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                            className="overflow-hidden"
+                          >
+                            <div className="relative ml-[23px] mt-1 mb-1.5 pl-4 flex flex-col gap-0.5 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-px before:bg-[#E2E8F0]">
+                              {filteredGroupItems.map((item, i) => {
+                                const resolvedItemPath = resolvePath(item.path);
+                                const isSubActive = location.pathname === resolvedItemPath;
+                                if (isLocked(item.permission)) {
+                                  return (
+                                    <button key={i} type="button" onClick={() => notifyLocked(item.name)} className="flex items-center h-10 px-3 rounded-lg text-left text-[#94A3B8]">
+                                      <span className="text-[13px] font-medium">{item.name}</span>
+                                      <Lock className="ml-auto w-3 h-3 shrink-0" strokeWidth={2.5} />
+                                    </button>
+                                  );
+                                }
+                                return (
+                                  <NavLink
+                                    key={i}
+                                    to={resolvedItemPath}
+                                    onClick={handleMobileNavClick}
+                                    className={`relative flex items-center h-10 px-3 rounded-lg transition-colors ${isSubActive ? 'bg-[#E8F7F0] text-[#00875A]' : 'text-[#475569] active:bg-[#F1F5F9]'}`}
+                                  >
+                                    {isSubActive && <span className="absolute -left-[19px] top-1/2 -translate-y-1/2 w-[7px] h-[7px] rounded-full bg-[#00A86B] ring-[3px] ring-white" />}
+                                    <span className={`text-[13px] ${isSubActive ? 'font-semibold' : 'font-medium'}`}>{item.name}</span>
+                                    {item.isNew && <span className="ml-auto text-[9px] font-bold bg-[#00A86B] text-white px-1.5 py-0.5 rounded shrink-0">New</span>}
+                                  </NavLink>
+                                );
+                              })}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </nav>
+
+              {/* Footer: help + sign out */}
+              <div className="shrink-0 border-t border-[#EEF2F6] p-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center gap-2 bg-white">
+                {supportPath && (
+                  <NavLink
+                    to={supportPath}
+                    onClick={handleMobileNavClick}
+                    className="flex-1 min-w-0 flex items-center gap-2.5 h-11 px-3 rounded-xl bg-[#F8FAFC] border border-[#EEF2F6] active:bg-[#F1F5F9]"
+                  >
+                    <LifeBuoy className="w-[18px] h-[18px] text-[#00A86B] shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-[12.5px] font-semibold text-[#0F172A] leading-tight truncate">Help &amp; Support</span>
+                      <span className="block text-[10.5px] text-[#64748B] leading-tight truncate">Raise or track a ticket</span>
+                    </span>
+                  </NavLink>
+                )}
+                <button
+                  onClick={() => { handleMobileNavClick(); logout(); }}
+                  className={`h-11 rounded-xl border border-[#FDE2E2] text-[#DC2626] active:bg-[#FEF2F2] flex items-center justify-center gap-2 text-[12.5px] font-semibold ${supportPath ? 'w-11 shrink-0' : 'flex-1'}`}
+                  aria-label="Sign out"
+                  title="Sign out"
+                >
+                  <LogOut className="w-[17px] h-[17px]" />
+                  {!supportPath && 'Sign out'}
+                </button>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

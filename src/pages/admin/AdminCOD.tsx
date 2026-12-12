@@ -820,7 +820,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
 
   return (
     <AdminLayout>
-      <div className={`flex flex-col h-[calc(100vh-72px)] -m-4 md:-m-6 bg-white ${!isAdminView ? 'overflow-hidden' : ''}`}>
+      <div className={`qp-jakarta flex flex-col h-[calc(100vh-72px)] -m-4 md:-m-6 bg-white ${!isAdminView ? 'overflow-hidden' : ''}`}>
 
         {/* Mobile Search Bar — search + filter + action consolidated */}
         <div className="md:hidden px-3 py-2.5 border-b border-[#E2E8F0] flex items-center gap-2">
@@ -986,6 +986,10 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
         {/* Tab Navigation */}
         <div className="bg-white relative z-50 shrink-0">
           <div className={`flex justify-between items-center px-4 md:px-6 py-2 border-b border-[#E2E8F0]${!isAdminView ? ' hidden md:flex' : ''}`}>
+            <div className="flex items-center gap-4 min-w-0">
+            {/* Page title — desktop, on the same line as the tabs / Early COD */}
+            <h1 className="hidden md:block text-[20px] leading-[28px] font-extrabold tracking-[-0.02em] text-[#0F172A] whitespace-nowrap shrink-0">COD Remittance</h1>
+            <span className="hidden md:block w-px h-6 bg-[#E2E8F0] shrink-0" />
             <div className="flex gap-1 items-center bg-[#F7FEFC] rounded-full p-1.5 min-w-0">
               <div className="flex gap-1 items-center overflow-x-auto no-scrollbar flex-1 min-w-0">
                 {(isAdminView ? MAIN_TABS : MAIN_TABS.filter(t => t.name === 'All COD Orders')).map(tab => (
@@ -1002,6 +1006,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                 ))}
               </div>
               {isAdminView && <ChevronRight className="md:hidden w-4 h-4 text-[#94A3B8] shrink-0" />}
+            </div>
             </div>
             <div className="hidden md:flex items-center gap-3 shrink-0 ml-4">
               {/* Bank Holidays — admin, every tab (the desktop page had no way in before; the mobile toolbar has its own) */}

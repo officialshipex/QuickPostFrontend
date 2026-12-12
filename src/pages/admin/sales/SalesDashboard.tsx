@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   PhoneCall, PhoneOutgoing, CalendarClock, UserPlus, UserCheck, PackageCheck, Package, Target,
   Search, Copy, Check, Link2, X, AlertCircle, TrendingUp, Users, Clock, RefreshCw, Phone, MessageCircle, ChevronDown,
-  Wallet, BadgePercent, Plus, Eye, Gift, ShieldBan, ArchiveRestore, Inbox, LifeBuoy, type LucideIcon,
+  Wallet, BadgePercent, Plus, Eye, Gift, ShieldBan, ArchiveRestore, Inbox, LifeBuoy, Download, type LucideIcon,
 } from 'lucide-react';
 import { AdminLayout } from '../../../components/admin/layout/AdminLayout';
 import { useAdminTab } from '../../../context/AdminUserContext';
@@ -1161,10 +1161,20 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
                         className={`h-8 px-3 rounded-full text-[12.5px] font-semibold whitespace-nowrap ${sellerFilter === k ? 'bg-[#F0FDF4] text-[#00A86B]' : 'text-[#64748B] hover:bg-[#F8FAFC]'}`}>{l}</button>
                     ))}
                   </div>
+                  <div className="flex items-center gap-2 max-w-full">
+                  {/* admin (Sales Management): export this person's sellers, as filtered, to Excel */}
+                  {viewAs && (
+                    <button type="button" disabled={!visibleSellers.length}
+                      onClick={() => exportSellersXlsx(visibleSellers, viewAs.name).then(k => showToast('success', `Exported ${k} seller${k === 1 ? '' : 's'}`)).catch(() => showToast('error', "Couldn't export sellers."))}
+                      className="h-9 px-3.5 rounded-full border border-[#E2E8F0] bg-white text-[12.5px] font-semibold text-[#475569] hover:border-[#00A86B]/40 hover:text-[#00A86B] inline-flex items-center gap-1.5 disabled:opacity-50 shrink-0">
+                      <Download className="w-4 h-4" />Export to Excel
+                    </button>
+                  )}
                   <div className="relative w-[240px] max-w-full">
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
                     <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search seller or phone"
                       className="w-full h-9 pl-10 pr-4 rounded-full border border-[#E2E8F0] text-[12.5px] focus:outline-none focus:border-[#00A86B]" />
+                  </div>
                   </div>
                 </div>
                 {visibleSellers.length === 0 ? (
@@ -1328,4 +1338,23 @@ function SalesDashboardBody({ viewAs }: { viewAs?: { id: string; name: string } 
         onSaved={(msg, ok) => { showToast(ok ? 'success' : 'error', msg); load(); }} />}
     </>
   );
+}
+
+/** One sales person's referred sellers to an Excel file (Sales Management → person → My Sellers). */
+async function exportSellersXlsx(list: ReferredSeller[], person: string) {
+  const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+  const rows = list.map(s => ({
+    'Seller': s.name, 'Business': s.businessName || '', 'User ID': s.userId ?? '', 'Phone': s.phone, 'Email': s.email || '',
+    'Registered on': d(s.registeredAt), 'KYC': s.kycStatus, 'Onboarding': s.onboardingStatus.replace('_', ' '),
+    'First recharge (₹)': s.firstRecharge?.amount ?? '', 'First recharge on': d(s.firstRecharge?.at),
+    'First order on': d(s.firstOrderAt), 'Total orders': s.totalOrders, 'Last order on': d(s.lastOrderAt),
+    'Status': s.active ? 'Active' : 'Inactive', 'Sales person': person,
+  }));
+  const XLSX = await import('xlsx');
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = Object.keys(rows[0] || { Seller: '' }).map(k => ({ wch: Math.max(k.length, ...rows.map(r => String((r as Record<string, unknown>)[k] ?? '').length)) + 2 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sellers');
+  XLSX.writeFile(wb, `${person.replace(/[^\w]+/g, '-').toLowerCase()}-sellers-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  return rows.length;
 }
