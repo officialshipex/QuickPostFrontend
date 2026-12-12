@@ -73,35 +73,39 @@ function SellerSearchPanel({ onClose, onPick }: { onClose: () => void; onPick: (
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
-  // The answer is stored with the text it was for: results of an older text are never shown, and "searching"
-  // simply means "no answer yet for what is typed now".
+  // Searches only when Search is clicked (or Enter pressed) — no suggestions while typing — and the backend returns
+  // EXACT matches only (User ID, mobile, email or full name). The answer is stored with the text it was for: once the
+  // text is changed the old answer is hidden until Search is pressed again.
+  const [searched, setSearched] = useState('');
   const [result, setResult] = useState<{ term: string; hits: Hit[]; error: string }>({ term: '', hits: [], error: '' });
   const term = q.trim();
   const ready = term.length >= 2;
-  const current = ready && result.term === term;
+  const current = !!searched && searched === term && result.term === term;
   const hits = current ? result.hits : [];
   const error = current ? result.error : '';
-  const loading = ready && !current;
+  const loading = !!searched && searched === term && result.term !== term;
 
-  useEffect(() => {
+  const runSearch = async () => {
     const t = q.trim();
-    if (t.length < 2) return;
-    const timer = setTimeout(async () => {
-      try {
-        const res = await apiClient.get('/seller-lookup/search', { params: { q: t } });
-        setResult({ term: t, hits: res.data?.users || [], error: '' }); setActive(0);
-      } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-        setResult({ term: t, hits: [], error: e?.response?.data?.message || 'Could not search right now.' });
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [q]);
+    if (t.length < 2 || (t === searched && result.term === t)) return;
+    setSearched(t);
+    try {
+      const res = await apiClient.get('/seller-lookup/search', { params: { q: t } });
+      setResult({ term: t, hits: res.data?.users || [], error: '' }); setActive(0);
+    } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+      setResult({ term: t, hits: [], error: e?.response?.data?.message || 'Could not search right now.' });
+    }
+  };
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') onClose();
     else if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(a + 1, hits.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
-    else if (e.key === 'Enter' && hits[active]) onPick(hits[active]._id);
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (current && hits[active]) onPick(hits[active]._id);
+      else runSearch();
+    }
   };
 
   return createPortal(
@@ -114,16 +118,19 @@ function SellerSearchPanel({ onClose, onPick }: { onClose: () => void; onPick: (
             ref={inputRef}
             value={q}
             onChange={e => setQ(e.target.value)}
-            placeholder="Find seller by User ID, email or mobile"
+            placeholder="User ID, email, mobile or full name"
             className="flex-1 min-w-0 text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] outline-none bg-transparent py-1"
           />
-          {loading && <Loader2 className="w-4 h-4 text-[#94A3B8] animate-spin shrink-0" />}
+          <button onClick={runSearch} disabled={!ready || loading}
+            className="h-7 px-3 rounded-lg bg-[#00A86B] text-white text-[12px] font-semibold flex items-center gap-1 shrink-0 disabled:opacity-50">
+            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}Search
+          </button>
           <button onClick={onClose} className="w-7 h-7 rounded-lg flex items-center justify-center text-[#94A3B8] hover:bg-[#F8FAFC] shrink-0"><X className="w-4 h-4" /></button>
         </div>
         <div className="max-h-[60vh] overflow-y-auto">
-          {q.trim().length < 2 && <p className="px-4 py-5 text-[12.5px] text-[#94A3B8] text-center">Type at least 2 characters: User ID (e.g. 59855), email or mobile number.</p>}
+          {!current && !loading && <p className="px-4 py-5 text-[12.5px] text-[#94A3B8] text-center">Type the full User ID (e.g. 59855), email, mobile number or seller name, then press Search.</p>}
           {error && <p className="px-4 py-4 text-[12.5px] text-red-600">{error}</p>}
-          {q.trim().length >= 2 && !loading && !error && hits.length === 0 && <p className="px-4 py-5 text-[12.5px] text-[#94A3B8] text-center">No seller found.</p>}
+          {current && !error && hits.length === 0 && <p className="px-4 py-5 text-[12.5px] text-[#94A3B8] text-center">No seller with exactly this User ID, email, mobile or name.</p>}
           {hits.map((h, i) => (
             <button key={h._id} onClick={() => onPick(h._id)} onMouseEnter={() => setActive(i)}
               className={`w-full text-left px-4 py-2.5 flex items-start gap-3 border-b border-[#F8FAFC] last:border-0 ${i === active ? 'bg-[#F0FDF4]' : ''}`}>

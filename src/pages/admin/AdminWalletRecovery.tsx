@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ChevronLeft, ChevronRight, Loader2, X, RefreshCw, Send, UserCheck, Lock, HandCoins, Wallet, BellOff, CircleDollarSign,
-  Settings2, ExternalLink, AlertTriangle,
+  Settings2, ExternalLink, AlertTriangle, Download,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
 import { useAdminTab } from '../../context/AdminUserContext';
@@ -23,6 +24,9 @@ import { Toast } from '../../components/ui/Toast';
 type Status = 'open' | 'resolved' | 'closed';
 type WalletLine = { kind: 'main' | 'cargo'; walletId?: string; balance: number; creditLimit: number; outstanding: number };
 type PendingCod = { toBeRemitted: number; initiated: number; recoveryDue: number; total: number };
+// someone a case can be assigned to (admin only: GET /wallet-recovery/admin/staff)
+type Staff = { id: string; kind: 'admin' | 'employee'; name: string; detail?: string; access: 'edit' | 'view' };
+
 type CaseRow = {
   _id: string;
   userId: string;
@@ -110,6 +114,42 @@ const RESOLUTION_LABEL: Record<string, string> = {
   closed_by_staff: 'Closed by staff',
 };
 const PAYMENT_LABEL: Record<string, string> = { unpaid: 'Unpaid', partially_paid: 'Partly paid', paid: 'Paid' };
+
+/* Excel export of the user list (selected rows, or everything the filters match) */
+const exportDateTime = (d?: string | null) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const num2 = (n: unknown) => Math.round((Number(n) || 0) * 100) / 100;
+function exportCases(rows: CaseRow[]) {
+  const sheet = XLSX.utils.json_to_sheet(rows.map((r) => {
+    const main = (r.wallets || []).find((w) => w.kind === 'main');
+    const cargo = (r.wallets || []).find((w) => w.kind === 'cargo');
+    return {
+      'User ID': r.sellerCode ?? '',
+      'Name': r.sellerName || '',
+      'Company': r.company || '',
+      'Email': r.email || '',
+      'Phone': r.phone || '',
+      'Account type': r.accountType || '',
+      'Due now (Rs)': num2(r.recoverable),
+      'Owes (Rs)': num2(r.outstanding),
+      'Pending COD (Rs)': num2(r.pendingCod?.total),
+      'Wallet balance (Rs)': main ? num2(main.balance) : '',
+      'Credit limit (Rs)': main ? num2(main.creditLimit) : '',
+      'Cargo wallet balance (Rs)': cargo ? num2(cargo.balance) : '',
+      'Payment': PAYMENT_LABEL[r.paymentStatus || 'unpaid'],
+      'Paid since opened (Rs)': num2(r.payments?.total),
+      'Notices sent': r.notices?.count || 0,
+      'Last notice': exportDateTime(r.notices?.lastAt),
+      'Assigned to': r.assignedTo?.name || '',
+      'Shipments on hold': r.holds?.onHold || 0,
+      'Opened': exportDateTime(r.openedAt),
+      'Status': r.status,
+      'Outcome': r.status !== 'open' && r.resolution ? (RESOLUTION_LABEL[r.resolution] || r.resolution) : '',
+    };
+  }));
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, 'Wallet Recovery');
+  XLSX.writeFile(book, `wallet-recovery-${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
 const EVENT_LABEL: Record<string, string> = {
   opened: 'Case opened', reopened: 'Case reopened', amount_changed: 'Amount changed', payment: 'Payment received',
   notified: 'Notice sent', reminder: 'Reminder sent', notify_failed: 'Message not sent', assigned: 'Assignment',
@@ -283,7 +323,9 @@ function HoldCard({ hold, canEdit, onDone, notify, showSeller }: {
 }
 
 /* ─── Case drawer ────────────────────────────────────────────────────────────────────────────────── */
-function CaseDrawer({ id, canEdit, onClose, onChanged }: { id: string; canEdit: boolean; onClose: () => void; onChanged: () => void }) {
+function CaseDrawer({ id, canEdit, staff, onClose, onChanged }: {
+  id: string; canEdit: boolean; staff: Staff[] | null; onClose: () => void; onChanged: () => void;
+}) {
   const navigate = useNavigate();
   const { toast, showToast, closeToast } = useToast();
   const [reload, setReload] = useState(0);
@@ -368,7 +410,16 @@ function CaseDrawer({ id, canEdit, onClose, onChanged }: { id: string; canEdit: 
   const live = data?.live;
   // the list shows the last check; the drawer always shows the wallets now
   const drift = !!(c && live && c.status === 'open' && Math.abs((live.recoverable || 0) - (c.recoverable || 0)) >= 0.01);
-  const assignedToSomeone = !!c?.assignedTo?.id;
+  const assignedId = c?.assignedTo?.id ? String(c.assignedTo.id) : '';
+  // the current assignee may have lost access meanwhile: still show them in the list
+  const staffOptions = staff && assignedId && !staff.some((s) => s.id === assignedId)
+    ? [{ id: assignedId, kind: 'employee' as const, name: c?.assignedTo?.name || 'Staff', detail: 'no longer has access', access: 'view' as const }, ...staff]
+    : staff || [];
+  const assignTo = (staffId: string) => {
+    const who = staffOptions.find((s) => s.id === staffId);
+    act('assign', () => apiClient.post(`/wallet-recovery/admin/cases/${id}/assign`, { staffId: staffId || null, kind: who?.kind }),
+      who ? `Assigned to ${who.name}` : 'Unassigned');
+  };
 
   return (
     <div className="fixed inset-0 z-[300] flex justify-end bg-black/30" onClick={onClose}>
@@ -441,7 +492,27 @@ function CaseDrawer({ id, canEdit, onClose, onChanged }: { id: string; canEdit: 
               <div><div className="text-[#94A3B8]">Seller told</div><div className="font-semibold text-[#0F172A]">{c.notices?.count ? `${c.notices.count}× · last ${fmt(c.notices.lastAt)}` : 'Not yet'}</div></div>
               <div><div className="text-[#94A3B8]">{c.status === 'open' ? 'Next reminder' : 'Ended'}</div><div className="font-semibold text-[#0F172A]">{c.status === 'open' ? (c.notices?.nextReminderAt ? fmt(c.notices.nextReminderAt) : 'None planned') : `${fmt(c.resolvedAt)} · ${RESOLUTION_LABEL[c.resolution || ''] || c.resolution || ''}`}</div></div>
               {c.status === 'closed' && c.closedReason && <div className="col-span-2 md:col-span-4"><div className="text-[#94A3B8]">Reason</div><div className="font-semibold text-[#0F172A]">{c.closedReason}</div></div>}
-              <div className="col-span-2 md:col-span-4"><div className="text-[#94A3B8]">Assigned to</div><div className="font-semibold text-[#0F172A]">{c.assignedTo?.name || 'Nobody'}</div></div>
+              <div className="col-span-2 md:col-span-4">
+                <div className="text-[#94A3B8]">Assigned to</div>
+                {staff && c.status === 'open' ? (
+                  /* admin only: pick any staff member with Wallet Recovery access */
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <UserCheck className="w-3.5 h-3.5 text-[#64748B]" />
+                    <select value={assignedId} disabled={!!busy} onChange={(e) => assignTo(e.target.value)}
+                      className="h-8 px-2 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-semibold text-[#0F172A] min-w-[220px] disabled:opacity-60">
+                      <option value="">Nobody</option>
+                      {staffOptions.map((s) => (
+                        <option key={`${s.kind}-${s.id}`} value={s.id}>
+                          {s.name}{s.detail ? ` (${s.detail})` : ''}{s.access === 'view' ? ' · view only' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {busy === 'assign' && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#64748B]" />}
+                  </div>
+                ) : (
+                  <div className="font-semibold text-[#0F172A]">{c.assignedTo?.name || 'Nobody'}</div>
+                )}
+              </div>
             </div>
 
             {/* actions */}
@@ -452,10 +523,6 @@ function CaseDrawer({ id, canEdit, onClose, onChanged }: { id: string; canEdit: 
                     className="h-9 px-4 rounded-lg bg-[#00A86B] text-white text-[12px] font-semibold disabled:opacity-60 inline-flex items-center gap-1.5">
                     {busy === 'notify' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                     {c.notices?.count ? 'Send reminder now' : 'Send dues notice'}
-                  </button>
-                  <button type="button" disabled={!!busy} onClick={() => act('assign', () => apiClient.post(`/wallet-recovery/admin/cases/${id}/assign`, { to: assignedToSomeone ? null : 'me' }), assignedToSomeone ? 'Unassigned' : 'Assigned to you')}
-                    className="h-9 px-4 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-semibold text-[#334155] hover:border-[#00A86B] hover:text-[#00A86B] disabled:opacity-60 inline-flex items-center gap-1.5">
-                    <UserCheck className="w-3.5 h-3.5" /> {assignedToSomeone ? 'Unassign' : 'Assign to me'}
                   </button>
                   <button type="button" disabled={!!busy} onClick={() => act('refresh', () => apiClient.post(`/wallet-recovery/admin/cases/${id}/refresh`), 'Checked')}
                     className="h-9 px-4 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-semibold text-[#334155] hover:border-[#00A86B] hover:text-[#00A86B] disabled:opacity-60 inline-flex items-center gap-1.5">
@@ -535,9 +602,9 @@ function CaseDrawer({ id, canEdit, onClose, onChanged }: { id: string; canEdit: 
                             <thead><tr className="text-[10px] uppercase tracking-wider text-[#64748B] border-b border-[#E2E8F0]">
                               {canEdit && ships.caseOpen && (
                                 <th className="py-2 pr-2 w-6">
-                                  <input type="checkbox" aria-label="Pick every prepaid shipment in transit" title="Pick every prepaid shipment in transit (COD / out for delivery: tick one by one)" className="accent-[#B45309]"
-                                    checked={ships.rows.some((s) => s.holdable && s.holdHint === 'candidate') && ships.rows.filter((s) => s.holdable && s.holdHint === 'candidate').every((s) => picked.has(s._id))}
-                                    onChange={(e) => setPicked(e.target.checked ? new Set(ships.rows.filter((s) => s.holdable && s.holdHint === 'candidate').map((s) => s._id)) : new Set())} />
+                                  <input type="checkbox" aria-label="Pick every shipment that can be held" title="Pick every shipment that can be held" className="accent-[#B45309]"
+                                    checked={ships.rows.some((s) => s.holdable) && ships.rows.filter((s) => s.holdable).every((s) => picked.has(s._id))}
+                                    onChange={(e) => setPicked(e.target.checked ? new Set(ships.rows.filter((s) => s.holdable).map((s) => s._id)) : new Set())} />
                                 </th>
                               )}
                               <th className="py-2 pr-3">Order / AWB</th><th className="py-2 pr-3">Courier</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Payment</th><th className="py-2 pr-3">Value</th><th className="py-2 pr-3">Shipped</th><th className="py-2 pr-3">To</th><th className="py-2">Hold</th>
@@ -857,13 +924,16 @@ export function AdminWalletRecovery() {
   const [status, setStatus] = useState<Status | 'all'>('open');
   const [payment, setPayment] = useState('');
   const [notified, setNotified] = useState('');
-  const [mine, setMine] = useState(false);
+  // '' anyone · 'me' · 'none' unassigned · a staff id (admin only)
+  const [assigned, setAssigned] = useState('');
+  // admin only (employees cannot assign): who cases can be assigned to
+  const [staff, setStaff] = useState<Staff[] | null>(null);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   // the list answer and the request it belongs to (loading = the current request has not answered yet)
-  const listKey = JSON.stringify([status, query, payment, notified, mine, page, reload]);
+  const listKey = JSON.stringify([status, query, payment, notified, assigned, page, reload]);
   const [list, setList] = useState<{ key: string; rows: CaseRow[]; total: number; error: string } | null>(null);
   const rows = list?.rows ?? [];
   const total = list?.total ?? 0;
@@ -872,6 +942,45 @@ export function AdminWalletRecovery() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [view, setView] = useState<'sellers' | 'desk'>('sellers');
+  // users ticked for export (kept across pages; cleared when the filters change)
+  const [selected, setSelected] = useState<Map<string, CaseRow>>(new Map());
+  const [exporting, setExporting] = useState(false);
+  const filterKey = JSON.stringify([status, query, payment, notified, assigned]);
+  const [selectedFor, setSelectedFor] = useState(filterKey);
+  if (selectedFor !== filterKey) { setSelectedFor(filterKey); setSelected(new Map()); }
+  const pageAllPicked = rows.length > 0 && rows.every((r) => selected.has(r._id));
+  const togglePage = (on: boolean) => setSelected((prev) => {
+    const n = new Map(prev);
+    for (const r of rows) { if (on) n.set(r._id, r); else n.delete(r._id); }
+    return n;
+  });
+  const toggleRow = (r: CaseRow, on: boolean) => setSelected((prev) => {
+    const n = new Map(prev);
+    if (on) n.set(r._id, r); else n.delete(r._id);
+    return n;
+  });
+  const runExport = async () => {
+    if (selected.size) { exportCases([...selected.values()]); return; }
+    // nothing ticked: everything the filters match
+    setExporting(true);
+    try {
+      const all: CaseRow[] = [];
+      for (let p = 1; p <= 50; p++) {
+        const { data } = await apiClient.get('/wallet-recovery/admin/cases', {
+          params: { status, search: query || undefined, payment: payment || undefined, notified: notified || undefined, assigned: assigned || undefined, page: p, limit: 100 },
+        });
+        const got: CaseRow[] = data.data.rows || [];
+        all.push(...got);
+        if (got.length < 100 || all.length >= (data.data.total || 0)) break;
+      }
+      if (!all.length) { showToast('error', 'Nothing to export.'); return; }
+      exportCases(all);
+    } catch (e) {
+      showToast('error', errMsg(e, 'Could not export'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     const t = window.setTimeout(() => { setQuery(search.trim()); setPage(1); }, 350);
@@ -884,14 +993,23 @@ export function AdminWalletRecovery() {
   useEffect(() => { loadSummary(); }, [loadSummary, reload]);
 
   useEffect(() => {
+    if (isEmployee) return undefined;
+    let alive = true;
+    apiClient.get('/wallet-recovery/admin/staff')
+      .then(({ data }) => { if (alive) setStaff(data.data || []); })
+      .catch(() => { if (alive) setStaff([]); });
+    return () => { alive = false; };
+  }, [isEmployee]);
+
+  useEffect(() => {
     let alive = true;
     apiClient.get('/wallet-recovery/admin/cases', {
-      params: { status, search: query || undefined, payment: payment || undefined, notified: notified || undefined, assigned: mine ? 'me' : undefined, page, limit: LIMIT },
+      params: { status, search: query || undefined, payment: payment || undefined, notified: notified || undefined, assigned: assigned || undefined, page, limit: LIMIT },
     })
       .then(({ data }) => { if (alive) setList({ key: listKey, rows: data.data.rows || [], total: data.data.total || 0, error: '' }); })
       .catch((e) => { if (alive) setList({ key: listKey, rows: [], total: 0, error: errMsg(e, 'Could not load the queue') }); });
     return () => { alive = false; };
-  }, [status, query, payment, notified, mine, page, listKey]);
+  }, [status, query, payment, notified, assigned, page, listKey]);
 
   const runScan = async () => {
     setScanning(true);
@@ -991,9 +1109,17 @@ export function AdminWalletRecovery() {
         <select value={notified} onChange={(e) => { setNotified(e.target.value); setPage(1); }} className="h-9 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[12px]">
           <option value="">Told or not</option><option value="no">Not told yet</option><option value="yes">Told</option>
         </select>
-        <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#475569] cursor-pointer">
-          <input type="checkbox" checked={mine} onChange={(e) => { setMine(e.target.checked); setPage(1); }} className="w-4 h-4 accent-[#00A86B]" /> Assigned to me
-        </label>
+        {isEmployee ? (
+          <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#475569] cursor-pointer">
+            <input type="checkbox" checked={assigned === 'me'} onChange={(e) => { setAssigned(e.target.checked ? 'me' : ''); setPage(1); }} className="w-4 h-4 accent-[#00A86B]" /> Assigned to me
+          </label>
+        ) : (
+          <select value={assigned} onChange={(e) => { setAssigned(e.target.value); setPage(1); }} className="h-9 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[12px]">
+            <option value="">Assigned to anyone</option>
+            <option value="none">Not assigned</option>
+            {(staff || []).map((s) => <option key={`${s.kind}-${s.id}`} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
         <div className="relative w-full lg:w-80">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search seller, ID, company, email, phone"
@@ -1001,12 +1127,30 @@ export function AdminWalletRecovery() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-end gap-2 mb-3">
+        {selected.size > 0 && (
+          <>
+            <span className="text-[12px] font-semibold text-[#475569]">{selected.size} user{selected.size === 1 ? '' : 's'} selected</span>
+            <button type="button" onClick={() => setSelected(new Map())} className="h-9 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-semibold text-[#475569]">Clear</button>
+          </>
+        )}
+        <button type="button" onClick={runExport} disabled={exporting}
+          className="h-9 px-4 rounded-lg bg-[#00A86B] text-white text-[12px] font-semibold disabled:opacity-60 inline-flex items-center gap-1.5">
+          {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+          {selected.size ? `Export selected (${selected.size})` : 'Export all'}
+        </button>
+      </div>
+
       <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[1180px]">
             <thead>
               <tr className="bg-[#E6F9F2] border-b border-[#E2E8F0] text-[10px] uppercase tracking-wider font-bold text-[#64748B]">
-                <th className="p-4">Seller</th>
+                <th className="p-4 w-10">
+                  <input type="checkbox" aria-label="Select all users on this page" className="w-4 h-4 accent-[#00A86B] cursor-pointer"
+                    checked={pageAllPicked} disabled={loading || rows.length === 0} onChange={(e) => togglePage(e.target.checked)} />
+                </th>
+                <th className="p-4">User Details</th>
                 <th className="p-4">Type</th>
                 <th className="p-4">Due now</th>
                 <th className="p-4">Wallets</th>
@@ -1019,13 +1163,17 @@ export function AdminWalletRecovery() {
             </thead>
             <tbody className="text-xs font-medium text-[#475569]">
               {loading ? (
-                <tr><td colSpan={9} className="p-8 text-center text-[#94A3B8]">Loading…</td></tr>
+                <tr><td colSpan={10} className="p-8 text-center text-[#94A3B8]">Loading…</td></tr>
               ) : error ? (
-                <tr><td colSpan={9} className="p-8 text-center text-[#DC2626]">{error}</td></tr>
+                <tr><td colSpan={10} className="p-8 text-center text-[#DC2626]">{error}</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={9} className="p-8 text-center text-[#94A3B8]">{status === 'open' ? 'No seller has unpaid dues right now.' : 'Nothing here.'}</td></tr>
+                <tr><td colSpan={10} className="p-8 text-center text-[#94A3B8]">{status === 'open' ? 'No seller has unpaid dues right now.' : 'Nothing here.'}</td></tr>
               ) : rows.map((r) => (
-                <tr key={r._id} className="border-b border-[#E2E8F0] hover:bg-[#F8FAFC] transition-colors align-top cursor-pointer" onClick={() => setOpenId(r._id)}>
+                <tr key={r._id} className={`border-b border-[#E2E8F0] hover:bg-[#F8FAFC] transition-colors align-top cursor-pointer ${selected.has(r._id) ? 'bg-[#F0FDF7]' : ''}`} onClick={() => setOpenId(r._id)}>
+                  <td className="p-4" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${r.sellerName || r.sellerCode || 'user'}`} className="w-4 h-4 accent-[#00A86B] cursor-pointer"
+                      checked={selected.has(r._id)} onChange={(e) => toggleRow(r, e.target.checked)} />
+                  </td>
                   <td className="p-4 max-w-[240px]">
                     <div className="text-[#0F172A] font-bold truncate">{r.sellerName || '—'}</div>
                     <div className="text-[11px] text-[#94A3B8] truncate">{r.sellerCode ? `ID ${r.sellerCode}` : ''}{r.company ? ` · ${r.company}` : ''}</div>
@@ -1073,7 +1221,7 @@ export function AdminWalletRecovery() {
       </div>
       </>)}
 
-      {openId && <CaseDrawer id={openId} canEdit={canEdit} onClose={() => setOpenId(null)} onChanged={() => setReload((n) => n + 1)} />}
+      {openId && <CaseDrawer id={openId} canEdit={canEdit} staff={isEmployee ? null : staff} onClose={() => setOpenId(null)} onChanged={() => setReload((n) => n + 1)} />}
     </AdminLayout>
   );
 }
