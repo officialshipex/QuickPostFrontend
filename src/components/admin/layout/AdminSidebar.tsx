@@ -49,6 +49,7 @@ import {
   History,
   LifeBuoy,
   Boxes,
+  UserCheck,
 } from 'lucide-react';
 
 const LOGO_URL = '/logo-white.png';
@@ -223,6 +224,7 @@ const MENU_GROUPS: MenuGroup[] = [
       { name: 'Callback Requests', path: '/admin/callback-requests', icon: PhoneCall, permission: 'callbackRequests' },
       { name: 'System Logs', path: '/admin/system-logs', icon: ScrollText, noEmployee: true },
       { name: 'Audit Logs', path: '/admin/audit', icon: History, noEmployee: true },
+      { name: 'Employee Monitoring', path: '/admin/employee-monitoring', icon: UserCheck, noEmployee: true, isNew: true },
     ]
   },
   {

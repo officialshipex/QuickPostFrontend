@@ -126,6 +126,7 @@ const RateComparison = lazy(() => import('./pages/admin/rateComparison/RateCompa
 import { AdminCustomers } from './pages/admin/customers/AdminCustomers';
 import { AddCustomer } from './pages/admin/customers/AddCustomer';
 import { AdminCatalogue } from './pages/admin/catalogue/AdminCatalogue';
+import { AdminEmployeeMonitoring } from './pages/admin/monitoring/AdminEmployeeMonitoring';
 import { AdminPickupManifestDetails } from './pages/admin/AdminPickupManifestDetails';
 import { AdminShell } from './components/admin/layout/AdminShell';
 import { UserHome } from './pages/admin/UserHome';
@@ -329,6 +330,7 @@ function App() {
               <Route path="/admin/rate-comparison" element={<SensitiveGate><Suspense fallback={null}><RateComparison /></Suspense></SensitiveGate>} />
               <Route path="/admin/sales-management" element={<SensitiveGate><SalesManagement /></SensitiveGate>} />
               <Route path="/admin/audit" element={<SensitiveGate><AdminAuditLogs /></SensitiveGate>} />
+              <Route path="/admin/employee-monitoring" element={<SensitiveGate><AdminEmployeeMonitoring /></SensitiveGate>} />
               <Route path="/admin/profile" element={<SensitiveGate><AdminProfile /></SensitiveGate>} />
               <Route path="/admin/company" element={<AdminSettings />} />
               <Route path="/admin/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
