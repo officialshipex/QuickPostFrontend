@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
@@ -289,6 +289,62 @@ export function AdminPickupAddress() {
     }
   };
 
+  // ── bulk selection ───────────────────────────────────────────────────
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showActionMenu, setShowActionMenu] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState('');
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+
+  // a new search, user filter or reload starts a fresh selection
+  useEffect(() => { setSelectedIds([]); }, [searchQuery, userMongoId, addresses]);
+  useEffect(() => {
+    if (!showActionMenu) return;
+    const onDown = (e: MouseEvent) => { if (!actionMenuRef.current?.contains(e.target as Node)) setShowActionMenu(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [showActionMenu]);
+
+  const pageIds = paginatedAddresses.map(d => d._id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.includes(id));
+  const somePageSelected = !allPageSelected && pageIds.some(id => selectedIds.includes(id));
+  const toggleSelect = (id: string) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  const togglePage = () => setSelectedIds(prev => allPageSelected ? prev.filter(id => !pageIds.includes(id)) : Array.from(new Set([...prev, ...pageIds])));
+  const selectAllFiltered = () => setSelectedIds(filteredAddresses.map(d => d._id));
+  const selectAllRef = useCallback((el: HTMLInputElement | null) => { if (el) el.indeterminate = somePageSelected; }, [somePageSelected]);
+
+  const exportSelected = async () => {
+    setShowActionMenu(false);
+    const rows = addresses.filter(d => selectedIds.includes(d._id)).map(d => {
+      const a = d.pickupAddress;
+      return {
+        ...(isAdminView ? { User: d.userId?.fullname || '', Company: d.userId?.company || '' } : {}),
+        'Contact Name': a.contactName, Email: a.email, Phone: a.phoneNumber, Address: a.address,
+        City: a.city, State: a.state, Pincode: a.pinCode,
+        Primary: [d.isPrimary && 'B2C', d.isPrimaryCargo && 'Cargo'].filter(Boolean).join(' & ') || '—',
+      };
+    });
+    if (!rows.length) return;
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Pickup Addresses');
+    XLSX.writeFile(wb, `pickup-addresses-${rows.length}.xlsx`);
+  };
+
+  const handleBulkDelete = async () => {
+    setBulkDeleting(true);
+    const ids = [...selectedIds];
+    const results = await Promise.allSettled(ids.map(id => apiClient.delete(`/order/pickupAddress/${id}`)));
+    const done = ids.filter((_, i) => results[i].status === 'fulfilled');
+    const failed = ids.length - done.length;
+    setAddresses(prev => prev.filter(a => !done.includes(a._id)));
+    setBulkDeleting(false);
+    setBulkDeleteOpen(false);
+    setBulkMsg(failed ? `${done.length} deleted, ${failed} could not be deleted.` : `${done.length} address${done.length === 1 ? '' : 'es'} deleted.`);
+    window.setTimeout(() => setBulkMsg(''), 3500);
+  };
+
   // ── download excel ───────────────────────────────────────────────────────
   const handleDownload = () => {
     const token = localStorage.getItem('token') || sessionStorage.getItem('token') || '';
@@ -493,6 +549,39 @@ export function AdminPickupAddress() {
               </div>
             )}
 
+            {/* Selection summary + Action menu (same pattern as the Orders page) */}
+            {selectedIds.length > 0 && (
+              <div className="flex items-center gap-2 text-[12px] text-[#475569] whitespace-nowrap">
+                <span className="font-semibold text-[#0F172A]">{selectedIds.length} selected</span>
+                {selectedIds.length < filteredAddresses.length && (
+                  <button onClick={selectAllFiltered} className="font-semibold text-[#00A86B] hover:underline">Select all {filteredAddresses.length}</button>
+                )}
+                <button onClick={() => setSelectedIds([])} className="font-medium text-[#94A3B8] hover:text-[#475569]">Clear</button>
+              </div>
+            )}
+            <div className="relative shrink-0" ref={actionMenuRef}>
+              <button
+                onClick={() => selectedIds.length > 0 && setShowActionMenu(v => !v)}
+                disabled={selectedIds.length === 0}
+                className={`py-2 pl-4 pr-8 rounded-[32px] border text-xs leading-[18px] flex items-center font-medium relative transition-colors ${selectedIds.length === 0 ? 'border-[#E2E8F0] bg-[#F8FAFC] text-[#CBD5E1] cursor-not-allowed' : 'border-[#03C27D] bg-white text-[#64748B] hover:bg-[#F0FDF9] cursor-pointer'}`}
+              >
+                Action
+                <ChevronDown className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
+              </button>
+              {showActionMenu && (
+                <div className="absolute right-0 top-full mt-2 w-[190px] bg-white rounded-xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] border border-[#E2E8F0] py-2 z-50">
+                  <button onClick={exportSelected} className="w-full flex items-center gap-2 text-left px-4 py-2.5 text-[13px] font-medium text-[#334155] hover:bg-[#F0FDF4]">
+                    <Download className="w-3.5 h-3.5 text-[#64748B]" /> Export selected
+                  </button>
+                  {!isAdminView && (
+                    <button onClick={() => { setShowActionMenu(false); setBulkDeleteOpen(true); }} className="w-full flex items-center gap-2 text-left px-4 py-2.5 text-[13px] font-medium text-red-600 hover:bg-red-50 border-t border-[#F1F5F9]">
+                      <Trash2 className="w-3.5 h-3.5" /> Delete selected
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Search — always visible */}
             <input
               type="text"
@@ -610,6 +699,9 @@ export function AdminPickupAddress() {
               <table className="w-full text-left border-collapse min-w-full">
                 <thead className="sticky top-0 z-40 bg-[#E6F9F2] shadow-sm">
                   <tr className="text-xs leading-[18px] font-medium text-[#64748B] uppercase tracking-wider border border-[#B9EFDB]">
+                    <th className="py-2 pl-4 pr-1 w-8">
+                      <input type="checkbox" ref={selectAllRef} checked={allPageSelected} onChange={togglePage} aria-label="Select all on this page" className="rounded border-[#00A86B] accent-[#00A86B] w-3.5 h-3.5 cursor-pointer" />
+                    </th>
                     {isAdminView && <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><User className="w-3.5 h-3.5 shrink-0" /><span>User</span></div></th>}
                     <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><User className="w-3.5 h-3.5 shrink-0" /><span>Contact</span></div></th>
                     <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Phone className="w-3.5 h-3.5 shrink-0" /><span>Phone</span></div></th>
@@ -626,7 +718,10 @@ export function AdminPickupAddress() {
                   {paginatedAddresses.map((doc, i) => {
                     const a = doc.pickupAddress;
                     return (
-                      <tr key={doc._id} className={`border-b border-[#E2E8F0] transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-[#E6EDF7]/20'}`}>
+                      <tr key={doc._id} className={`border-b border-[#E2E8F0] transition-colors ${selectedIds.includes(doc._id) ? 'bg-[#F0FDF4]' : i % 2 === 0 ? 'bg-white' : 'bg-[#E6EDF7]/20'}`}>
+                        <td className="py-3 pl-4 pr-1 w-8">
+                          <input type="checkbox" checked={selectedIds.includes(doc._id)} onChange={() => toggleSelect(doc._id)} aria-label={`Select ${a.contactName}`} className="rounded border-gray-300 accent-[#00A86B] w-3.5 h-3.5 cursor-pointer" />
+                        </td>
                         {isAdminView && (
                           <td className="p-3 max-w-[180px]">
                             <TruncatedText text={doc.userId?.fullname || '—'} maxLength={22} className="text-[14px] leading-[20px] font-semibold text-[#0F172A]" />
@@ -1271,6 +1366,39 @@ export function AdminPickupAddress() {
             </div>
           </div>
         </div>
+      )}
+      {/* ── Bulk Delete Confirm (user only) ─────────────────────────────── */}
+      {bulkDeleteOpen && !isAdminView && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-red-500" />
+              </div>
+              <h3 className="text-[15px] font-bold text-[#0F172A]">Delete {selectedIds.length} address{selectedIds.length === 1 ? '' : 'es'}?</h3>
+            </div>
+            <p className="text-[13px] text-[#64748B] mb-5">
+              The selected pickup addresses will be permanently deleted and cannot be recovered.
+              {addresses.some(d => selectedIds.includes(d._id) && (d.isPrimary || d.isPrimaryCargo)) && (
+                <span className="block mt-2 text-[#B45309]">One of them is a primary address. Set a new primary after deleting.</span>
+              )}
+            </p>
+            <div className="flex gap-3">
+              <button onClick={handleBulkDelete} disabled={bulkDeleting}
+                className="flex items-center gap-2 flex-1 justify-center h-10 bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-[13px] font-bold rounded-full transition-colors">
+                {bulkDeleting && <Loader2 className="w-4 h-4 animate-spin" />}
+                Delete
+              </button>
+              <button onClick={() => setBulkDeleteOpen(false)} disabled={bulkDeleting}
+                className="flex-1 h-10 rounded-full border border-[#E2E8F0] text-[13px] font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-colors">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {bulkMsg && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full bg-[#0F172A] text-white text-[13px] font-medium shadow-lg">{bulkMsg}</div>
       )}
     </AdminLayout>
   );

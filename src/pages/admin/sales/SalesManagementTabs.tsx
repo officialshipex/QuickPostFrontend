@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
-  X, AlertCircle, CheckCircle2, ExternalLink, Plus, Trash2, Pencil, ShieldCheck, RefreshCw, UserPlus, Receipt,
+  X, AlertCircle, CheckCircle2, ExternalLink, Plus, Trash2, Pencil, ShieldCheck, RefreshCw, UserPlus, Receipt, Download,
 } from 'lucide-react';
 import { TableLoader } from '../../../components/ui/TableLoader';
 import { OfferLetterEditor, type LetterTemplate } from './OfferLetterEditor';
 import {
   salesApiClient, apiError, inr, periodLabel, incentiveLine,
-  type TeamMember, type Slab, type OnboardingBonusRule, type RateOffer, type SalesEarning, type SalesPayout, type KycStatus,
+  type TeamMember, type ReferredSeller, type Slab, type OnboardingBonusRule, type RateOffer, type SalesEarning, type SalesPayout, type KycStatus,
 } from '../../../services/salesApi';
 import { BadgeChip } from './SalesEarningsTab';
 import { card, fieldCls, labelCls, primaryBtn, ghostBtn, fmtDate, loadPerson, type PersonDetail } from './salesUi';
@@ -130,7 +130,10 @@ export function TeamTab({ members, loading, onOpen, candidates = [], notify, onM
           <h2 className="text-[14px] font-bold text-[#0F172A]">Sales team</h2>
           <p className="text-[12px] text-[#94A3B8]">Hire a sales person in Employees (team "Sales"); they get a referral code and log in to the Sales panel.</p>
         </div>
-        {canAddPeople && <Link to="/admin/roles" className={ghostBtn}><UserPlus className="w-4 h-4" />Add sales person</Link>}
+        <div className="flex items-center gap-2">
+          {members.length > 0 && <ExportSellersButton members={members} notify={notify} />}
+          {canAddPeople && <Link to="/admin/roles" className={ghostBtn}><UserPlus className="w-4 h-4" />Add sales person</Link>}
+        </div>
       </div>
       {members.length === 0 ? <p className="px-5 py-12 text-center text-[12.5px] text-[#94A3B8]">{candidates.length ? 'No one is on the Sales team yet — move your sales people above.' : 'No sales people yet.'}</p> : (
         <div className="overflow-x-auto">
@@ -619,5 +622,40 @@ export function SettingsTab({ notify, onAutoAdjust }: { notify: Notify; onAutoAd
       </div>
       <OfferLetterEditor initial={s.offerLetter} defaults={s.defaults} publishedAt={s.offerLetterPublishedAt} notify={notify} />
     </div>
+  );
+}
+
+/** Every sales person's referred sellers ("My Sellers") in one Excel file, one row per seller with who brought them in. */
+function ExportSellersButton({ members, notify }: { members: TeamMember[]; notify: (ok: boolean, msg: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const lists = await Promise.all(members.map(m =>
+        salesApiClient.get<{ sellers?: ReferredSeller[] } | ReferredSeller[]>('/sellers', { params: { employeeId: m._id } })
+          .then(r => ({ m, sellers: (Array.isArray(r.data) ? r.data : r.data?.sellers) || [] }))));
+      const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+      const rows = lists.flatMap(({ m, sellers }) => sellers.map(s => ({
+        'Sales person': m.name, 'Referral ID': m.referralId, 'Seller': s.name, 'Business': s.businessName || '',
+        'User ID': s.userId ?? '', 'Phone': s.phone, 'Email': s.email || '', 'Registered on': d(s.registeredAt),
+        'KYC': s.kycStatus, 'Onboarding': s.onboardingStatus.replace('_', ' '),
+        'First recharge (₹)': s.firstRecharge?.amount ?? '', 'First recharge on': d(s.firstRecharge?.at),
+        'First order on': d(s.firstOrderAt), 'Total orders': s.totalOrders, 'Last order on': d(s.lastOrderAt),
+        'Status': s.active ? 'Active' : 'Inactive',
+      })));
+      if (!rows.length) { notify(false, 'No referred sellers to export yet.'); return; }
+      const XLSX = await import('xlsx');
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: Math.max(k.length, ...rows.map(r => String((r as Record<string, unknown>)[k] ?? '').length)) + 2 }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Sellers');
+      XLSX.writeFile(wb, `sales-sellers-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      notify(true, `Exported ${rows.length} seller${rows.length === 1 ? '' : 's'}`);
+    } catch (e) { notify(false, apiError(e, "Couldn't export sellers.")); } finally { setBusy(false); }
+  };
+  return (
+    <button onClick={run} disabled={busy} className={ghostBtn}>
+      {busy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}{busy ? 'Exporting…' : 'Export sellers'}
+    </button>
   );
 }

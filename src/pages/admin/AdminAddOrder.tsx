@@ -794,7 +794,7 @@ export function AdminAddOrder() {
 
   return (
     <AdminLayout>
-      <div className="-m-4 md:m-0 pb-6 relative">
+      <div className="add-order-font -m-4 md:m-0 pb-6 relative">
 
         {/* Header */}
         <div className="flex items-center justify-between gap-3 mb-3 md:mb-6 px-2 pt-2.5 md:px-0 md:pt-0">

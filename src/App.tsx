@@ -123,6 +123,8 @@ const RateComparison = lazy(() => import('./pages/admin/rateComparison/RateCompa
 const AdminCustomers = lazy(() => import('./pages/admin/customers/AdminCustomers').then(m => ({ default: m.AdminCustomers })));
 const AddCustomer = lazy(() => import('./pages/admin/customers/AddCustomer').then(m => ({ default: m.AddCustomer })));
 const AdminPickupManifestDetails = lazy(() => import('./pages/admin/AdminPickupManifestDetails').then(m => ({ default: m.AdminPickupManifestDetails })));
+const AdminCatalogue = lazy(() => import('./pages/admin/catalogue/AdminCatalogue').then(m => ({ default: m.AdminCatalogue })));
+const AdminEmployeeMonitoring = lazy(() => import('./pages/admin/monitoring/AdminEmployeeMonitoring').then(m => ({ default: m.AdminEmployeeMonitoring })));
 import { AdminShell } from './components/admin/layout/AdminShell';
 const UserHome = lazy(() => import('./pages/admin/UserHome').then(m => ({ default: m.UserHome })));
 const BrandedTrackingBuilder = lazy(() => import('./pages/admin/brandedTracking/builder/BrandedTrackingBuilder').then(m => ({ default: m.BrandedTrackingBuilder })));
@@ -329,6 +331,7 @@ function App() {
                   <Route path="/admin/rate-comparison" element={<SensitiveGate><Suspense fallback={null}><RateComparison /></Suspense></SensitiveGate>} />
                   <Route path="/admin/sales-management" element={<SensitiveGate><SalesManagement /></SensitiveGate>} />
                   <Route path="/admin/audit" element={<SensitiveGate><AdminAuditLogs /></SensitiveGate>} />
+                  <Route path="/admin/employee-monitoring" element={<SensitiveGate><AdminEmployeeMonitoring /></SensitiveGate>} />
                   <Route path="/admin/profile" element={<SensitiveGate><AdminProfile /></SensitiveGate>} />
                   <Route path="/admin/company" element={<AdminSettings />} />
                   <Route path="/admin/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
@@ -397,6 +400,7 @@ function App() {
                   <Route path="/user/channels" element={<AdminChannels />} />
                   <Route path="/user/courier-setup" element={<SensitiveGate><AdminCourierSetup /></SensitiveGate>} />
                   <Route path="/user/customers" element={<AdminCustomers />} />
+                  <Route path="/user/catalogue" element={<AdminCatalogue />} />
                   <Route path="/user/customers/new" element={<AddCustomer />} />
                   <Route path="/user/customers/:id/edit" element={<AddCustomer />} />
                   <Route path="/user/seller-remittance/early-cod" element={<SensitiveGate><AdminEarlyCodRemittance /></SensitiveGate>} />

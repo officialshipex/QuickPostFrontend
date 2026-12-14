@@ -10,6 +10,7 @@ import { adminEmployeeLanding, canAccessRoute, canOpenSalesPanel, hasPermission,
 import { AdminLayoutShellProvider } from './AdminLayoutContext';
 import { WhatsNewCard } from '../../ui/WhatsNewCard';
 import { SellerDuesBanner } from './SellerDuesBanner';
+import { EmployeeActivityTracker } from '../../monitoring/EmployeeActivityTracker';
 import { ShippingModeProvider } from '../../../context/ShippingModeProvider';
 import { useShippingMode } from '../../../context/shippingMode';
 import { isAdminPanelPath, isCargoAllowedPath } from '../../../config/cargo';
@@ -127,6 +128,8 @@ export function AdminShell() {
         </div>
 
         <WhatsNewCard />
+        {/* QuickPost admin-panel employees: login time, late-login alert, activity log */}
+        <EmployeeActivityTracker />
 
         {employeeBlocked ? (
           <AccessDeniedModal message={NO_ACCESS_MESSAGE} onClose={() => navigate(landing, { replace: true })} />
