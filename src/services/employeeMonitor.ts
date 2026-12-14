@@ -10,6 +10,10 @@
      GET  /monitoring/employee/activity?employeeId=&date=&type=
    Times are stored as ISO strings; "late" is decided in the employee's local time (India). */
 
+/** Employee Monitoring is hidden (2026-12-14): no menu item, no page, no tracking / late-login alert. It has no
+ *  backend yet (everything stays in each browser). Set true to bring it back. */
+export const EMPLOYEE_MONITORING_ENABLED = false;
+
 export const OFFICE_START = { hour: 10, minute: 0 }; // login after 10:00 AM is late
 export const OFFICE_START_LABEL = '10:00 AM';
 

@@ -9,6 +9,7 @@ import { isAdminPanelPath, isCargoAllowedPath } from '../../../config/cargo';
 import { ModeSwitch } from './ModeSwitch';
 import { AdminCargoSwitch } from './AdminCargoSwitch';
 import { hasPermission, hasAnyView, showAccessDenied } from '../../../utils/permissions';
+import { EMPLOYEE_MONITORING_ENABLED } from '../../../services/employeeMonitor';
 import {
   Home,
   Wallet,
@@ -228,7 +229,7 @@ const MENU_GROUPS: MenuGroup[] = [
       { name: 'Callback Requests', path: '/admin/callback-requests', icon: PhoneCall, permission: 'callbackRequests' },
       { name: 'System Logs', path: '/admin/system-logs', icon: ScrollText, noEmployee: true },
       { name: 'Audit Logs', path: '/admin/audit', icon: History, noEmployee: true },
-      { name: 'Employee Monitoring', path: '/admin/employee-monitoring', icon: UserCheck, noEmployee: true, isNew: true },
+      ...(EMPLOYEE_MONITORING_ENABLED ? [{ name: 'Employee Monitoring', path: '/admin/employee-monitoring', icon: UserCheck, noEmployee: true, isNew: true }] : []),
     ]
   },
   {

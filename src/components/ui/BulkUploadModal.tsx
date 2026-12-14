@@ -55,7 +55,9 @@ export function BulkUploadModal({ open, onClose }: Props) {
       open={open}
       onClose={onClose}
       title={isCargo ? 'Bulk B2B Upload' : 'Bulk B2C Upload'}
-      subtitle="Import your orders using an excel file"
+      subtitle={isCargo
+        ? 'Import your orders using an excel file'
+        : 'Import your orders using an excel file. Tip: put a Catalogue SKU in Product SKU and leave its name, price, weight and size empty, they are filled from your Catalogue.'}
       chooseFileLabel="Choose Excel File"
       onDownloadSample={handleDownloadSample}
       onUpload={handleUpload}

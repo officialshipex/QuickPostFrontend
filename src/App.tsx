@@ -126,6 +126,7 @@ const AdminPickupManifestDetails = lazy(() => import('./pages/admin/AdminPickupM
 const AdminCatalogue = lazy(() => import('./pages/admin/catalogue/AdminCatalogue').then(m => ({ default: m.AdminCatalogue })));
 const AdminEmployeeMonitoring = lazy(() => import('./pages/admin/monitoring/AdminEmployeeMonitoring').then(m => ({ default: m.AdminEmployeeMonitoring })));
 import { AdminShell } from './components/admin/layout/AdminShell';
+import { EMPLOYEE_MONITORING_ENABLED } from './services/employeeMonitor';
 const UserHome = lazy(() => import('./pages/admin/UserHome').then(m => ({ default: m.UserHome })));
 const BrandedTrackingBuilder = lazy(() => import('./pages/admin/brandedTracking/builder/BrandedTrackingBuilder').then(m => ({ default: m.BrandedTrackingBuilder })));
 const BrandedTrackingPublicPage = lazy(() => import('./pages/admin/brandedTracking/BrandedTrackingPublicPage').then(m => ({ default: m.BrandedTrackingPublicPage })));
@@ -331,7 +332,7 @@ function App() {
                   <Route path="/admin/rate-comparison" element={<SensitiveGate><Suspense fallback={null}><RateComparison /></Suspense></SensitiveGate>} />
                   <Route path="/admin/sales-management" element={<SensitiveGate><SalesManagement /></SensitiveGate>} />
                   <Route path="/admin/audit" element={<SensitiveGate><AdminAuditLogs /></SensitiveGate>} />
-                  <Route path="/admin/employee-monitoring" element={<SensitiveGate><AdminEmployeeMonitoring /></SensitiveGate>} />
+                  <Route path="/admin/employee-monitoring" element={EMPLOYEE_MONITORING_ENABLED ? <SensitiveGate><AdminEmployeeMonitoring /></SensitiveGate> : <Navigate to="/admin/dashboard" replace />} />
                   <Route path="/admin/profile" element={<SensitiveGate><AdminProfile /></SensitiveGate>} />
                   <Route path="/admin/company" element={<AdminSettings />} />
                   <Route path="/admin/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
