@@ -1,5 +1,5 @@
 import { PillSelect } from '../../components/admin/orders/PillSelect';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import {
   ArrowLeft, Upload, Trash2, Plus, Minus, ChevronDown, ChevronUp, Loader2,
@@ -16,6 +16,9 @@ import { AddressAccuracyGauge } from '../../components/ui/AddressAccuracy';
 import packingGuidelinesImg from '../../assets/packing-guidelines.webp';
 import pickupAddressBannerImg from '../../assets/pickup-address-banner.webp';
 import { ORDER_PREFILL_KEY } from './customers/customersStore';
+import { CatalogueProductSearch } from '../../components/admin/orders/CatalogueProductSearch';
+import { ProductFormModal } from './catalogue/ProductFormModal';
+import { EMPTY_PRODUCT, dimsOf, saveProduct, type Product as CatalogueProduct, type ProductInput } from './catalogue/catalogueStore';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Product {
@@ -118,6 +121,12 @@ export function AdminAddOrder() {
     { id: '1', name: '', hsn: '', unitPrice: 0, qty: 1, category: '', sku: '', discount: '', tax: '' },
   ]);
   const [showOptionalFields, setShowOptionalFields] = useState(false);
+  // "New product" from the product search: the catalogue form, for this product row
+  const [newProductFor, setNewProductFor] = useState<{ rowId: string; name: string } | null>(null);
+  // one unit's weight (kg) of the catalogue product picked on each product row
+  const [rowUnitWeight, setRowUnitWeight] = useState<Record<string, number>>({});
+  // the dead weight last filled from the catalogue: a weight the seller typed differs from it and is then kept
+  const autoWeight = useRef<number | null>(null);
 
   // ── Package ──
   const [orderType, setOrderType] = useState(isCargo ? 'B2B' : 'B2C');
@@ -418,6 +427,75 @@ export function AdminAddOrder() {
 
   const updateProduct = (id: string, field: keyof Product, value: any) =>
     setProducts(prev => prev.map(p => (p.id === id ? { ...p, [field]: value } : p)));
+
+  // A catalogue product was picked (or just added) for a product row: fill the row from it, and the package
+  // (B2C) from its weight and box. With one product row the package is the product's own box; with several
+  // rows only empty package fields are filled, so a box already entered for the whole order is kept.
+  const applyCatalogueProduct = (rowId: string, cp: CatalogueProduct) => {
+    setProducts(prev => prev.map(p => (p.id === rowId ? {
+      ...p,
+      name: cp.name,
+      hsn: cp.hsn || '',
+      sku: cp.sku || '',
+      category: cp.category || '',
+      unitPrice: Number(cp.unitPrice) || 0,
+      tax: cp.gst != null ? String(cp.gst) : '',
+    } : p)));
+    if (cp.sku || cp.category || cp.gst != null) setShowOptionalFields(true);
+    setErrors(e => ({ ...e, products: '' }));
+    const d = dimsOf(cp);
+    const only = products.length === 1;
+    // weight: worked out below from every row's unit weight × quantity (see the effect after this function)
+    setRowUnitWeight(w => {
+      const next = { ...w };
+      if (d.weight != null && d.weight > 0) next[rowId] = d.weight; else delete next[rowId];
+      return next;
+    });
+    // one product: it is the order's own parcel, so its weight replaces whatever was in the box
+    if (only) autoWeight.current = Number(deadWeight) || null;
+    if (orderType !== 'B2C') return;
+    const fill = (val: number | null | undefined, setter: (v: number | string) => void, current: number | string) => {
+      if (val != null && val > 0 && (only || current === '' || current === 0)) setter(val);
+    };
+    if (d.length && d.width && d.height) {
+      fill(d.length, setLength, length);
+      fill(d.width, setWidth, width);
+      fill(d.height, setHeight, height);
+    }
+    setErrors(e => ({ ...e, deadWeight: '', length: '', width: '', height: '' }));
+  };
+
+  // Dead weight = Σ unit weight × quantity while EVERY product row is a catalogue product with a weight, and only
+  // while the box still holds the weight filled from the catalogue (or is empty): follows quantity / row changes,
+  // never overwrites a weight the seller typed.
+  useEffect(() => {
+    if (orderType !== 'B2C' || !products.length) return;
+    if (!products.every(p => rowUnitWeight[p.id] > 0)) return;
+    const total = Math.round(products.reduce((s, p) => s + rowUnitWeight[p.id] * (Number(p.qty) || 1), 0) * 1000) / 1000;
+    const current = deadWeight === '' ? null : Number(deadWeight);
+    if (current !== null && current !== autoWeight.current) return;
+    autoWeight.current = total;
+    if (current !== total) {
+      setDeadWeight(total);
+      setErrors(e => ({ ...e, deadWeight: '' }));
+    }
+  }, [products, rowUnitWeight, orderType]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the name was changed by hand: that row is no longer the catalogue product
+  const clearRowCatalogue = (rowId: string) =>
+    setRowUnitWeight(w => { if (!(rowId in w)) return w; const next = { ...w }; delete next[rowId]; return next; });
+
+  // stable while the form is open (a new object would reset what the seller is typing)
+  const newProductPrefill = useMemo<CatalogueProduct | null>(
+    () => (newProductFor ? { ...EMPTY_PRODUCT, name: newProductFor.name, id: '', createdAt: '', updatedAt: '' } : null),
+    [newProductFor],
+  );
+
+  const saveNewCatalogueProduct = async (input: ProductInput) => {
+    const saved = await saveProduct(input); // throws with the reason (e.g. SKU taken): the form shows it
+    if (newProductFor) applyCatalogueProduct(newProductFor.rowId, saved);
+    setNewProductFor(null);
+  };
 
   // ── B2B package helpers ──
   const addB2bPackage = () =>
@@ -1076,8 +1154,13 @@ export function AdminAddOrder() {
                   <div className="flex flex-col md:flex-row gap-3 md:gap-4 md:items-end">
                     <div className="w-full md:flex-1">
                       {index === 0 && <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">Product Name <span className="text-red-500">*</span></label>}
-                      <input type="text" value={product.name} onChange={e => updateProduct(product.id, 'name', e.target.value)}
-                        placeholder="Enter or search your product name" className={fieldCls()} />
+                      <CatalogueProductSearch
+                        value={product.name}
+                        onChange={v => { updateProduct(product.id, 'name', v); clearRowCatalogue(product.id); }}
+                        onPick={cp => applyCatalogueProduct(product.id, cp)}
+                        onNew={name => setNewProductFor({ rowId: product.id, name })}
+                        placeholder="Search your catalogue by name or SKU"
+                        className={fieldCls()} />
                     </div>
                     <div className="grid grid-cols-2 md:flex gap-3 md:gap-4">
                       <div className="w-full md:w-[110px]">
@@ -1795,6 +1878,14 @@ export function AdminAddOrder() {
 
       <BulkUploadModal open={showBulkModal} onClose={() => setShowBulkModal(false)} />
 
+      <ProductFormModal
+        open={!!newProductFor}
+        hideAddAnother
+        prefill={newProductPrefill}
+        categories={[]}
+        onClose={() => setNewProductFor(null)}
+        onSaved={input => saveNewCatalogueProduct(input)}
+      />
     </AdminLayout>
   );
 }

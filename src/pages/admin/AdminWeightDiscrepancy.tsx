@@ -189,6 +189,22 @@ function BulkAcceptModal({ orderIds, label, onClose, onDone }: { orderIds: strin
   );
 }
 
+// ── Inline: why a discrepancy not in the courier file was charged (backend sameProductDiscrepancy.js) ──
+// Sellers get only the marker (the backend strips sameProductRef for them): a short neutral line. Admins get the detail.
+function SameProductNote({ order }: { order: any }) {
+  if (order?.basis !== 'sameProduct') return null;
+  const ref = order.sameProductRef;
+  if (!ref) {
+    return <p className="mt-0.5 text-[10.5px] leading-snug text-[#64748B]">Weight based on your product's measured weight</p>;
+  }
+  const awbs = (ref.referenceAwbs || []).slice(0, 3).join(', ');
+  return (
+    <p className="mt-0.5 max-w-[280px] whitespace-normal text-[10.5px] leading-snug text-amber-700">
+      <span className="font-semibold">Same product</span> ({ref.products}): courier measured {ref.measuredWeight ?? '-'} kg on {ref.courierDisputedCount ?? '-'} shipment(s){awbs ? ', e.g. AWB ' + awbs : ''}
+    </p>
+  );
+}
+
 // ── Inline: Decline Modal ─────────────────────────────────────────────────────
 function DeclineModal({ awbNumbers, onClose, onDone }: { awbNumbers: string[]; onClose: () => void; onDone: () => void }) {
   const [text, setText] = useState('');
@@ -1113,6 +1129,7 @@ export function AdminWeightDiscrepancy() {
                               )}
                             </button>
                           </div>
+                          <SameProductNote order={order} />
                         </td>
 
                         {/* Applied Weight */}
@@ -1308,6 +1325,7 @@ export function AdminWeightDiscrepancy() {
                           Applied weight: <span className="font-semibold text-[#0F172A]">{order.enteredWeight?.applicableWeight ?? '—'} Kg</span>
                         </div>
 
+                        <SameProductNote order={order} />
                         {/* Courier + AWB + price row */}
                         <div className="flex items-center justify-between gap-2 bg-[#F8FAFC] rounded-xl px-2.5 py-1.5">
                           <div className="flex items-center gap-2 min-w-0">

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Plus, Search, Download, RefreshCw, MoreHorizontal, Pencil, Copy, Trash2, Power, ChevronDown, Upload, FileDown,
-  Boxes, CheckCircle2, AlertTriangle, IndianRupee, Package, X, Tag, Barcode, Hash, Percent, Layers, Ruler, ShoppingCart, Settings,
+  Boxes, CheckCircle2, AlertTriangle, IndianRupee, Package, X, Tag, Barcode, Hash, Layers, Ruler, ShoppingCart, Settings,
 } from 'lucide-react';
 import { AdminLayout } from '../../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../../services/apiClient';
@@ -16,13 +16,14 @@ import { usePagination, DesktopPagination } from '../../../hooks/usePagination';
 import { MobilePaginationBar } from '../../../hooks/useMobilePaginationBar';
 import { CatalogueEmptyState } from './CatalogueEmptyState';
 import { ProductFormModal } from './ProductFormModal';
+import { TableLoader } from '../../../components/ui/TableLoader';
 import {
-  deleteProducts, dimsOf, inr, readProducts, saveProduct, setProductsStatus, EMPTY_PRODUCT,
+  deleteProducts, dimsOf, fetchProducts, importProducts, inr, saveProduct, setProductsStatus, EMPTY_PRODUCT,
   type Product, type ProductInput, type ProductStatus,
 } from './catalogueStore';
 
 /* Setup & Manage → Catalogue. The seller's products (SKU, price, tax, box size) to pick from on new orders.
-   UI-only for now — products live in this browser via catalogueStore. TODO(backend): /catalogue API + channel sync. */
+   Stored in the backend (/catalogue, per seller and company); Add Order searches the active ones. */
 
 const LOW_STOCK = 5;
 type SearchField = 'name' | 'sku' | 'hsn';
@@ -90,7 +91,7 @@ function ChannelTag({ channel }: { channel: string }) {
 }
 
 const csvEsc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-const CSV_HEAD = ['Name', 'Category', 'SKU', 'HSN', 'GST %', 'Quantity', 'Unit Price', 'Weight (kg)', 'Length (cm)', 'Width (cm)', 'Height (cm)', 'Package', 'Channel', 'Status'];
+const CSV_HEAD = ['Name', 'Category', 'SKU', 'HSN', 'Quantity', 'Unit Price', 'Weight (kg)', 'Length (cm)', 'Width (cm)', 'Height (cm)', 'Package', 'Channel', 'Status'];
 
 function downloadCsv(name: string, rows: (string | number | null)[][]) {
   const blob = new Blob(['﻿' + rows.map(r => r.map(csvEsc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -119,8 +120,9 @@ function parseCsv(text: string): string[][] {
 
 export function AdminCatalogue() {
   const { currentUserId } = useAdminTab();
-  const owner = currentUserId;
-  const [products, setProducts] = useState<Product[]>(() => readProducts(owner));
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [channelOptions, setChannelOptions] = useState<string[]>([]);
 
@@ -141,10 +143,15 @@ export function AdminCatalogue() {
   const fieldRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const reload = useCallback(() => setProducts(readProducts(owner)), [owner]);
-  useEffect(() => { reload(); }, [reload]);
+  const flash = (kind: 'ok' | 'err', msg: string) => { setToast({ kind, msg }); window.setTimeout(() => setToast(null), kind === 'err' ? 6000 : 3200); };
+  const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
 
-  const flash = (kind: 'ok' | 'err', msg: string) => { setToast({ kind, msg }); window.setTimeout(() => setToast(null), 3200); };
+  const reload = useCallback(async () => {
+    try { setProducts(await fetchProducts()); setLoadError(''); }
+    catch (e) { setLoadError(errText(e, 'Could not load your catalogue')); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { setLoading(true); reload(); }, [reload, currentUserId]);
 
   // channel names for the filter: connected stores (read-only) + "Custom"
   useEffect(() => {
@@ -164,8 +171,7 @@ export function AdminCatalogue() {
 
   const refresh = () => {
     setRefreshing(true);
-    reload();
-    window.setTimeout(() => setRefreshing(false), 600);
+    reload().finally(() => setRefreshing(false));
   };
 
   const filtered = useMemo(() => {
@@ -209,8 +215,8 @@ export function AdminCatalogue() {
   const openEdit = (p: Product) => { setEditing(p); setFormOpen(true); };
 
   const onSaved = async (input: ProductInput, id?: string, addAnother?: boolean) => {
-    saveProduct(owner, input, id);
-    reload();
+    await saveProduct(input, id); // throws with the reason: the form shows it and stays open
+    await reload();
     flash('ok', id ? 'Product updated' : `“${input.name}” added to your catalogue`);
     if (!addAnother) setFormOpen(false);
   };
@@ -221,15 +227,15 @@ export function AdminCatalogue() {
     setFormOpen(true);
   };
 
-  const setStatusFor = (ids: string[], s: ProductStatus) => {
-    setProductsStatus(owner, ids, s);
-    reload();
+  const setStatusFor = async (ids: string[], s: ProductStatus) => {
+    try { await setProductsStatus(ids, s); } catch (e) { flash('err', errText(e, 'Could not update the products')); return; }
+    await reload();
     flash('ok', `${ids.length} product${ids.length === 1 ? '' : 's'} marked ${s}`);
   };
 
-  const doDelete = (ids: string[]) => {
-    deleteProducts(owner, ids);
-    reload();
+  const doDelete = async (ids: string[]) => {
+    try { await deleteProducts(ids); } catch (e) { flash('err', errText(e, 'Could not delete the products')); return; }
+    await reload();
     setConfirmDelete(null);
     setSelected(s => s.filter(id => !ids.includes(id)));
     flash('ok', `${ids.length} product${ids.length === 1 ? '' : 's'} deleted`);
@@ -240,11 +246,11 @@ export function AdminCatalogue() {
     if (!list.length) { flash('err', 'Nothing to export'); return; }
     downloadCsv(`catalogue-${new Date().toISOString().slice(0, 10)}.csv`, [CSV_HEAD, ...list.map(p => {
       const d = dimsOf(p);
-      return [p.name, p.category, p.sku, p.hsn, p.gst, p.quantity, p.unitPrice, d.weight, d.length, d.width, d.height, d.preset?.name || '', p.channel || 'Custom', p.status];
+      return [p.name, p.category, p.sku, p.hsn, p.quantity, p.unitPrice, d.weight, d.length, d.width, d.height, d.preset?.name || '', p.channel || 'Custom', p.status];
     })]);
   };
 
-  const downloadTemplate = () => downloadCsv('catalogue-template.csv', [CSV_HEAD.slice(0, 11), ['Cotton Kurta Blue M', 'Apparel', 'KUR-BLU-M', '6109', 5, 25, 799, 0.4, 30, 25, 4]]);
+  const downloadTemplate = () => downloadCsv('catalogue-template.csv', [CSV_HEAD.slice(0, 10), ['Cotton Kurta Blue M', 'Apparel', 'KUR-BLU-M', '6109', 25, 799, 0.4, 30, 25, 4]]);
 
   const importCsv = async (file: File) => {
     const rows = parseCsv(await file.text());
@@ -253,23 +259,29 @@ export function AdminCatalogue() {
     const col = (name: string) => head.findIndex(h => h.startsWith(name));
     const idx = { name: col('name'), category: col('category'), sku: col('sku'), hsn: col('hsn'), gst: col('gst'), qty: col('quantity'), price: col('unit price'), weight: col('weight'), length: col('length'), width: col('width'), height: col('height') };
     if (idx.name < 0 || idx.sku < 0 || idx.price < 0) { flash('err', 'Use the template: Name, SKU and Unit Price columns are required'); return; }
-    const existing = new Set(readProducts(owner).map(p => p.sku.toLowerCase()));
-    let added = 0, skipped = 0;
+    const existing = new Set(products.map(p => p.sku.toLowerCase()));
+    const batch: ProductInput[] = [];
+    let skipped = 0;
     const num = (r: string[], i: number) => (i >= 0 && r[i]?.trim() !== '' && !Number.isNaN(Number(r[i])) ? Number(r[i]) : null);
     for (const r of rows.slice(1)) {
       const name = r[idx.name]?.trim(); const sku = r[idx.sku]?.trim().toUpperCase(); const price = num(r, idx.price);
       if (!name || !sku || !price || existing.has(sku.toLowerCase())) { skipped++; continue; }
-      saveProduct(owner, {
+      batch.push({
         ...EMPTY_PRODUCT, name, sku, unitPrice: price,
         category: idx.category >= 0 ? r[idx.category]?.trim() || '' : '',
         hsn: idx.hsn >= 0 ? (r[idx.hsn] || '').replace(/\D/g, '').slice(0, 8) : '',
-        gst: num(r, idx.gst), quantity: Math.max(1, Math.floor(num(r, idx.qty) ?? 1)),
+        gst: null, quantity: Math.max(1, Math.floor(num(r, idx.qty) ?? 1)),
         weight: num(r, idx.weight), length: num(r, idx.length), width: num(r, idx.width), height: num(r, idx.height),
       });
-      existing.add(sku.toLowerCase()); added++;
+      existing.add(sku.toLowerCase());
     }
-    reload();
-    flash(added ? 'ok' : 'err', `${added} product${added === 1 ? '' : 's'} imported${skipped ? `, ${skipped} skipped (missing fields or duplicate SKU)` : ''}`);
+    if (!batch.length) { flash('err', `No products imported${skipped ? `: ${skipped} skipped (missing fields or duplicate SKU)` : ''}`); return; }
+    try {
+      const r = await importProducts(batch);
+      skipped += r.skipped;
+      await reload();
+      flash(r.added ? 'ok' : 'err', `${r.added} product${r.added === 1 ? '' : 's'} imported${skipped ? `, ${skipped} skipped (missing fields, invalid values or duplicate SKU)` : ''}`);
+    } catch (e) { flash('err', errText(e, 'Could not import the products')); }
   };
 
   const dimsCell = (p: Product) => {
@@ -390,7 +402,14 @@ export function AdminCatalogue() {
         </div>
 
         {/* Body */}
-        {products.length === 0 ? (
+        {loading ? (
+          <div className="relative flex-1 min-h-[240px]"><TableLoader /></div>
+        ) : loadError ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-[13px] text-red-600">{loadError}</p>
+            <button onClick={refresh} className="h-9 px-4 rounded-full border border-[#E2E8F0] text-[13px] font-semibold text-[#475569] hover:border-[#00A86B] hover:text-[#00A86B]">Try again</button>
+          </div>
+        ) : products.length === 0 ? (
           <CatalogueEmptyState onAdd={openAdd} onImport={() => fileRef.current?.click()} />
         ) : filtered.length === 0 ? (
           <CatalogueEmptyState filtered />
@@ -406,7 +425,6 @@ export function AdminCatalogue() {
                       <th className="py-2 px-3 whitespace-nowrap"><div className="flex items-center gap-1"><Tag className="w-3.5 h-3.5 shrink-0" /><span>Name</span></div></th>
                       <th className="py-2 px-3 whitespace-nowrap"><div className="flex items-center gap-1"><Barcode className="w-3.5 h-3.5 shrink-0" /><span>SKU</span></div></th>
                       <th className="py-2 px-3 whitespace-nowrap"><div className="flex items-center gap-1"><Hash className="w-3.5 h-3.5 shrink-0" /><span>HSN</span></div></th>
-                      <th className="py-2 px-3 whitespace-nowrap"><div className="flex items-center gap-1"><Percent className="w-3.5 h-3.5 shrink-0" /><span>GST (%)</span></div></th>
                       <th className="py-2 px-3 whitespace-nowrap"><div className="flex items-center gap-1"><Layers className="w-3.5 h-3.5 shrink-0" /><span>Quantity</span></div></th>
                       <th className="py-2 px-3 whitespace-nowrap"><div className="flex items-center gap-1"><IndianRupee className="w-3.5 h-3.5 shrink-0" /><span>Unit Price (₹)</span></div></th>
                       <th className="py-2 px-3 whitespace-nowrap"><div className="flex items-center gap-1"><Ruler className="w-3.5 h-3.5 shrink-0" /><span>Dimension &amp; Weight</span></div></th>
@@ -435,7 +453,6 @@ export function AdminCatalogue() {
                           </td>
                           <td className="p-3 text-[12px] font-semibold text-[#334155] tracking-wide whitespace-nowrap">{p.sku}</td>
                           <td className="p-3 text-[12px] text-[#475569] tabular-nums">{p.hsn || '—'}</td>
-                          <td className="p-3 text-[12px] text-[#475569] tabular-nums">{p.gst != null ? `${p.gst}%` : '—'}</td>
                           <td className="p-3 text-[12px] tabular-nums whitespace-nowrap">
                             <span className={`inline-flex items-center gap-1.5 font-semibold ${p.quantity <= LOW_STOCK ? 'text-[#EA580C]' : 'text-[#0F172A]'}`}>
                               {p.quantity <= LOW_STOCK && <span className="w-1.5 h-1.5 rounded-full bg-[#F97316]" />}{p.quantity.toLocaleString('en-IN')}
@@ -485,7 +502,7 @@ export function AdminCatalogue() {
                           </div>
                           <div className="mt-2 grid grid-cols-3 gap-1.5 text-[11.5px]">
                             <div className="bg-[#F8FAFC] rounded-lg px-2 py-1.5"><div className="text-[#94A3B8]">Qty</div><div className={`font-semibold tabular-nums ${p.quantity <= LOW_STOCK ? 'text-[#EA580C]' : 'text-[#0F172A]'}`}>{p.quantity}</div></div>
-                            <div className="bg-[#F8FAFC] rounded-lg px-2 py-1.5"><div className="text-[#94A3B8]">GST</div><div className="font-semibold text-[#0F172A]">{p.gst != null ? `${p.gst}%` : '—'}</div></div>
+                            <div className="bg-[#F8FAFC] rounded-lg px-2 py-1.5"><div className="text-[#94A3B8]">HSN</div><div className="font-semibold text-[#0F172A]">{p.hsn || '—'}</div></div>
                             <div className="bg-[#F8FAFC] rounded-lg px-2 py-1.5"><div className="text-[#94A3B8]">Weight</div><div className="font-semibold text-[#0F172A]">{d.weight != null ? `${d.weight} kg` : '—'}</div></div>
                           </div>
                           <div className="mt-2.5 flex items-center gap-2">
@@ -523,7 +540,7 @@ export function AdminCatalogue() {
 
       <ProductFormModal
         open={formOpen}
-        owner={owner}
+        skuTaken={(sku, exceptId) => products.some(p => p.sku.trim().toLowerCase() === sku.trim().toLowerCase() && p.id !== exceptId)}
         editing={editing && editing.id ? editing : null}
         prefill={editing && !editing.id ? editing : null}
         categories={products.map(p => p.category)}

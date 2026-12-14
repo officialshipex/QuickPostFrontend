@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Minus, Plus, Wand2, Package, Ruler, Info, Check, Tag, IndianRupee, Boxes, Loader2 } from 'lucide-react';
 import {
-  EMPTY_PRODUCT, GST_SLABS, PACKAGE_PRESETS, dimsOf, findBySku, inr, suggestSku, volumetricKg,
+  CatalogueError, EMPTY_PRODUCT, PACKAGE_PRESETS, dimsOf, inr, suggestSku, volumetricKg,
   type Product, type ProductInput,
 } from './catalogueStore';
 
 /* Add / edit product. Left: the form in three short sections. Right (desktop): a live preview of the product as it
-   will appear on an order — price with GST and the weight couriers will bill (dead vs volumetric). */
+   will appear on an order — price and the weight couriers will bill (dead vs volumetric). */
 
-type Errors = Partial<Record<keyof ProductInput | 'dims', string>>;
+type Errors = Partial<Record<keyof ProductInput | 'dims' | 'form', string>>;
 
 const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
 const label = 'block text-[12px] font-semibold text-[#334155] mb-1.5';
@@ -73,9 +73,12 @@ function BoxPreview({ l, w, h }: { l: number; w: number; h: number }) {
   );
 }
 
-export function ProductFormModal({ open, owner, editing, prefill, categories, onClose, onSaved }: {
+export function ProductFormModal({ open, editing, prefill, categories, onClose, onSaved, skuTaken, hideAddAnother }: {
   open: boolean;
-  owner: string;
+  /** quick check against the products already loaded (the server checks again on save) */
+  skuTaken?: (sku: string, exceptId?: string) => boolean;
+  /** Add Order: one product at a time */
+  hideAddAnother?: boolean;
   editing?: Product | null;
   /** Fills the form for a NEW product (Duplicate). */
   prefill?: Product | null;
@@ -96,7 +99,7 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
       : { ...EMPTY_PRODUCT };
     setForm(base);
     const s = (n: number | null | undefined) => (n == null || n === 0 && !p ? '' : String(n));
-    setText({ gst: s(base.gst), price: p ? String(base.unitPrice) : '', weight: s(base.weight), length: s(base.length), width: s(base.width), height: s(base.height) });
+    setText({ gst: s(base.gst), price: p && base.unitPrice ? String(base.unitPrice) : '', weight: s(base.weight), length: s(base.length), width: s(base.width), height: s(base.height) });
     setMode(base.packageId ? 'package' : 'custom');
     setErrors({});
   };
@@ -120,16 +123,14 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
   const vol = volumetricKg(d.length, d.width, d.height);
   const dead = d.weight ?? null;
   const chargeable = vol != null || dead != null ? Math.max(vol ?? 0, dead ?? 0) : null;
-  const gstAmt = form.gst ? (form.unitPrice * form.gst) / 100 : 0;
   const stockValue = form.unitPrice * (form.quantity || 0);
 
   const validate = (): Errors => {
     const e: Errors = {};
     if (!form.name.trim()) e.name = 'Enter the product name';
     if (!form.sku.trim()) e.sku = 'Enter a SKU or generate one';
-    else if (findBySku(owner, form.sku, editing?.id)) e.sku = 'Another product already uses this SKU';
+    else if (skuTaken?.(form.sku, editing?.id)) e.sku = 'Another product already uses this SKU';
     if (form.hsn && !/^\d{4,8}$/.test(form.hsn)) e.hsn = 'HSN is 4 to 8 digits';
-    if (form.gst != null && (form.gst < 0 || form.gst > 28)) e.gst = 'GST must be between 0 and 28%';
     if (!form.quantity || form.quantity < 1 || !Number.isInteger(form.quantity)) e.quantity = 'At least 1';
     if (!(form.unitPrice > 0)) e.unitPrice = 'Enter the unit price';
     if (mode === 'custom') {
@@ -141,6 +142,7 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
   };
 
   const submit = async (addAnother = false) => {
+    if (saving) return; // Ctrl+Enter while a save is running must not send it twice
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -153,6 +155,10 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
       };
       await onSaved(out, editing?.id, addAnother);
       if (addAnother) { reset(null); setTimeout(() => nameRef.current?.focus(), 50); }
+    } catch (err) {
+      // the server refused it (e.g. the SKU is taken) or the network failed: keep the form open with the reason
+      const msg = err instanceof Error ? err.message : 'Could not save the product';
+      setErrors(err instanceof CatalogueError && err.field === 'sku' ? { sku: msg } : { form: msg });
     } finally { setSaving(false); }
   };
 
@@ -234,8 +240,8 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
                   </div>
                 </Section>
 
-                <Section icon={IndianRupee} title="Price, tax & stock">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-3.5">
+                <Section icon={IndianRupee} title="Price & stock">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3.5">
                     <div>
                       <label className={label}>Unit price <span className="text-red-500">*</span></label>
                       <div className="relative">
@@ -254,20 +260,6 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
                         <button type="button" aria-label="Increase" onClick={() => set('quantity', (form.quantity || 0) + 1)} className="w-10 h-full flex items-center justify-center text-[#475569] hover:bg-[#F8FAFC] active:bg-[#F1F5F9] border-l border-[#E2E8F0]"><Plus className="w-3.5 h-3.5" /></button>
                       </div>
                       <Err msg={errors.quantity} />
-                    </div>
-                    <div>
-                      <label className={label}>GST</label>
-                      <UnitInput value={text.gst} onChange={v => setNum('gst', v)} unit="%" placeholder="e.g. 12" err={errors.gst} />
-                      <Err msg={errors.gst} />
-                    </div>
-                    <div className="sm:col-span-3 -mt-1 flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11.5px] text-[#94A3B8] mr-0.5">GST slab</span>
-                      {GST_SLABS.map(g => (
-                        <button key={g} type="button" onClick={() => setNum('gst', String(g))}
-                          className={`h-7 px-2.5 rounded-full border text-[11.5px] font-semibold transition-colors ${form.gst === g ? 'border-[#00A86B] bg-[#E6F9F2] text-[#00875A]' : 'border-[#E2E8F0] text-[#64748B] hover:border-[#CBD5E1]'}`}>
-                          {g}%
-                        </button>
-                      ))}
                     </div>
                   </div>
                 </Section>
@@ -334,8 +326,6 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
                     </div>
                     <div className="mt-3.5 pt-3.5 border-t border-dashed border-[#E2E8F0] space-y-1.5 text-[12px]">
                       <div className="flex justify-between text-[#64748B]"><span>Unit price</span><span className="tabular-nums text-[#0F172A]">{inr(form.unitPrice)}</span></div>
-                      <div className="flex justify-between text-[#64748B]"><span>GST {form.gst != null ? `(${form.gst}%)` : ''}</span><span className="tabular-nums text-[#0F172A]">{inr(gstAmt)}</span></div>
-                      <div className="flex justify-between font-bold text-[#0F172A] text-[13px] pt-1"><span>Price incl. GST</span><span className="tabular-nums">{inr(form.unitPrice + gstAmt)}</span></div>
                       <div className="flex justify-between text-[#64748B]"><span>Stock value ({form.quantity || 0} units)</span><span className="tabular-nums">{inr(stockValue)}</span></div>
                     </div>
                   </div>
@@ -370,8 +360,9 @@ export function ProductFormModal({ open, owner, editing, prefill, categories, on
             {/* footer */}
             <div className="flex items-center gap-2 px-5 md:px-6 py-3.5 border-t border-[#F1F5F9] bg-[#FAFBFC] shrink-0 pb-[max(14px,env(safe-area-inset-bottom))]">
               <span className="hidden md:inline text-[11.5px] text-[#94A3B8]"><kbd className="px-1.5 py-0.5 rounded border border-[#E2E8F0] bg-white text-[10.5px] font-semibold">Ctrl</kbd> + <kbd className="px-1.5 py-0.5 rounded border border-[#E2E8F0] bg-white text-[10.5px] font-semibold">Enter</kbd> to save</span>
+              {errors.form && <span className="text-[12px] text-red-600 font-medium">{errors.form}</span>}
               <button onClick={onClose} className="ml-auto h-10 px-4 rounded-full border border-[#E2E8F0] bg-white text-[13px] font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-colors">Cancel</button>
-              {!editing && (
+              {!editing && !hideAddAnother && (
                 <button onClick={() => submit(true)} disabled={saving} className="hidden sm:inline-flex h-10 px-4 rounded-full border border-[#00A86B] bg-white text-[13px] font-semibold text-[#00875A] hover:bg-[#F3FCF8] items-center transition-colors disabled:opacity-60">Save & add another</button>
               )}
               <button onClick={() => submit()} disabled={saving} className="h-10 px-5 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_14px_-8px_rgba(0,168,107,0.8)] active:scale-[0.98] transition-all disabled:opacity-60">

@@ -1,6 +1,5 @@
-/* Catalogue (the seller's products). There is no catalogue API yet, so products are kept in this browser, per
-   account, behind the same functions the page will call once the backend exists.
-   TODO(backend): replace read/save/delete/setStatus with /catalogue endpoints (list, create, update, delete, bulk status). */
+/* Catalogue (the seller's products), stored in the backend: /catalogue (backend/catalogue/catalogue.router.js). */
+import { apiClient } from '../../../services/apiClient';
 
 export type ProductStatus = 'active' | 'inactive';
 
@@ -56,64 +55,58 @@ export function dimsOf(p: Pick<Product, 'packageId' | 'length' | 'width' | 'heig
     : { length: p.length, width: p.width, height: p.height, weight: p.weight, preset: undefined };
 }
 
-const keyFor = (owner: string) => `qp_catalogue_${owner || 'me'}`;
+/* Products are stored in the backend (GET/POST /catalogue …), per seller and per company. */
+const errMsg = (e: unknown, fallback: string) =>
+  ((e as { response?: { data?: { message?: string } } })?.response?.data?.message) || fallback;
 
-/** Sample products shown the first time the page opens (until the API exists). Deleting them keeps the list empty. */
-const DEMO_PRODUCTS: Omit<Product, 'createdAt' | 'updatedAt'>[] = [
-  { id: 'demo-1', name: 'Cotton Kurta — Blue, M', category: 'Apparel', sku: 'KUR-BLU-M', hsn: '6109', gst: 5, quantity: 48, unitPrice: 799, weight: 0.4, length: 30, width: 25, height: 4, packageId: '', channel: 'Custom', status: 'active' },
-  { id: 'demo-2', name: 'Wireless Earbuds Pro', category: 'Electronics', sku: 'EAR-PRO-BLK', hsn: '8518', gst: 18, quantity: 120, unitPrice: 1899, weight: 0.25, length: null, width: null, height: null, packageId: 'box-xs', channel: 'Shopify', status: 'active' },
-  { id: 'demo-3', name: 'Ceramic Coffee Mug 350ml', category: 'Home & Kitchen', sku: 'MUG-CER-350', hsn: '6912', gst: 12, quantity: 4, unitPrice: 349, weight: 0.45, length: 12, width: 12, height: 11, packageId: '', channel: 'Custom', status: 'active' },
-  { id: 'demo-4', name: 'Vitamin C Face Serum 30ml', category: 'Beauty', sku: 'SER-VITC-30', hsn: '3304', gst: 18, quantity: 260, unitPrice: 599, weight: 0.12, length: null, width: null, height: null, packageId: 'env-s', channel: 'WooCommerce', status: 'active' },
-  { id: 'demo-5', name: 'Yoga Mat 6mm — Teal', category: 'Sports', sku: 'YOG-MAT-6T', hsn: '4016', gst: 12, quantity: 35, unitPrice: 1199, weight: 1.1, length: 62, width: 12, height: 12, packageId: '', channel: 'Shopify', status: 'active' },
-  { id: 'demo-6', name: 'Leather Wallet — Brown', category: 'Accessories', sku: 'WAL-LTH-BRN', hsn: '4202', gst: 12, quantity: 2, unitPrice: 899, weight: 0.15, length: null, width: null, height: null, packageId: 'box-xs', channel: 'Custom', status: 'inactive' },
-  { id: 'demo-7', name: 'Stainless Steel Bottle 1L', category: 'Home & Kitchen', sku: 'BTL-SS-1L', hsn: '7323', gst: 12, quantity: 90, unitPrice: 649, weight: 0.38, length: 28, width: 8, height: 8, packageId: '', channel: 'Custom', status: 'active' },
-  { id: 'demo-8', name: 'Kids Story Book Set (5)', category: 'Books', sku: 'BOOK-KID-5', hsn: '4901', gst: 0, quantity: 15, unitPrice: 999, weight: 1.6, length: null, width: null, height: null, packageId: 'box-m', channel: 'WooCommerce', status: 'active' },
-];
+export class CatalogueError extends Error {
+  field?: string;
+  constructor(message: string, field?: string) { super(message); this.field = field; }
+}
 
-export function readProducts(owner: string): Product[] {
+const fail = (e: unknown, fallback: string): never => {
+  const field = (e as { response?: { data?: { field?: string } } })?.response?.data?.field;
+  throw new CatalogueError(errMsg(e, fallback), field);
+};
+
+export async function fetchProducts(): Promise<Product[]> {
+  try { return (await apiClient.get('/catalogue')).data?.products || []; }
+  catch (e) { return fail(e, 'Could not load your catalogue'); }
+}
+
+/** Active products by name or SKU (Add Order). Empty q = the latest ones; total = all active products then. */
+export async function searchCatalogue(q: string): Promise<{ products: Product[]; total?: number }> {
   try {
-    const raw = localStorage.getItem(keyFor(owner));
-    if (raw == null) {
-      const now = new Date().toISOString();
-      const seeded = DEMO_PRODUCTS.map(p => ({ ...p, createdAt: now, updatedAt: now }));
-      writeProducts(owner, seeded);
-      return seeded;
-    }
-    const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : [];
-  } catch { return []; }
+    const d = (await apiClient.get('/catalogue/search', { params: { q } })).data || {};
+    return { products: d.products || [], total: d.total };
+  } catch (e) { return fail(e, 'Could not search your catalogue'); }
 }
 
-function writeProducts(owner: string, list: Product[]) {
-  try { localStorage.setItem(keyFor(owner), JSON.stringify(list)); } catch { /* storage full or blocked */ }
+export async function saveProduct(input: ProductInput, id?: string): Promise<Product> {
+  try {
+    const res = id ? await apiClient.put(`/catalogue/${id}`, input) : await apiClient.post('/catalogue', input);
+    return res.data.product;
+  } catch (e) { return fail(e, 'Could not save the product'); }
 }
 
-export function findBySku(owner: string, sku: string, exceptId?: string) {
-  const k = sku.trim().toLowerCase();
-  return readProducts(owner).find(p => p.sku.trim().toLowerCase() === k && p.id !== exceptId);
+export async function deleteProducts(ids: string[]): Promise<void> {
+  try { await apiClient.post('/catalogue/delete', { ids }); }
+  catch (e) { fail(e, 'Could not delete the products'); }
 }
 
-export function saveProduct(owner: string, input: ProductInput, id?: string): Product {
-  const list = readProducts(owner);
-  const now = new Date().toISOString();
-  const existing = id ? list.find(p => p.id === id) : undefined;
-  const saved: Product = existing
-    ? { ...existing, ...input, updatedAt: now }
-    : { ...input, id: `p_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, createdAt: now, updatedAt: now };
-  writeProducts(owner, existing ? list.map(p => (p.id === saved.id ? saved : p)) : [saved, ...list]);
-  return saved;
+export async function setProductsStatus(ids: string[], status: ProductStatus): Promise<void> {
+  try { await apiClient.post('/catalogue/status', { ids, status }); }
+  catch (e) { fail(e, 'Could not update the products'); }
 }
 
-export function deleteProducts(owner: string, ids: string[]) {
-  writeProducts(owner, readProducts(owner).filter(p => !ids.includes(p.id)));
+export async function importProducts(products: ProductInput[]): Promise<{ added: number; skipped: number }> {
+  try {
+    const d = (await apiClient.post('/catalogue/import', { products })).data;
+    return { added: d.added || 0, skipped: d.skipped || 0 };
+  } catch (e) { return fail(e, 'Could not import the products'); }
 }
 
-export function setProductsStatus(owner: string, ids: string[], status: ProductStatus) {
-  const now = new Date().toISOString();
-  writeProducts(owner, readProducts(owner).map(p => (ids.includes(p.id) ? { ...p, status, updatedAt: now } : p)));
-}
-
-/** A short SKU from the product name, e.g. "Cotton Kurta Blue" → "COT-KUR-BLU-4821". */
+/** A short SKU from the product name, e.g. 'Cotton Kurta Blue' → 'COT-KUR-BLU-4821'. */
 export function suggestSku(name: string) {
   const parts = name.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 3).map(w => w.slice(0, 3));
   return [...(parts.length ? parts : ['SKU']), String(Math.floor(1000 + Math.random() * 9000))].join('-');
