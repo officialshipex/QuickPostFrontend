@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AlarmClock, Check, Clock } from 'lucide-react';
 import { useAdminTab } from '../../context/AdminUserContext';
 import {
-  EMPLOYEE_MONITORING_ENABLED, OFFICE_START_LABEL, acknowledgeLate, dayKey, logActivity, minutesLate, pageLabel, recordLogin, todayRecord, touchActive,
+  useEmployeeMonitoringEnabled, OFFICE_START_LABEL, acknowledgeLate, dayKey, logActivity, minutesLate, pageLabel, recordLogin, todayRecord, touchActive,
   type AttendanceRecord, type EmployeeIdentity,
 } from '../../services/employeeMonitor';
 import { getRoleFromToken, getToken } from '../../utils/session';
@@ -110,9 +110,9 @@ function LateLoginAlert({ record, preview = false, onAcknowledge }: { record: At
   );
 }
 
-/** Off while Employee Monitoring is hidden (services/employeeMonitor.ts EMPLOYEE_MONITORING_ENABLED). */
+/** Off unless the backend switches Employee Monitoring on (services/employeeMonitor.ts useEmployeeMonitoringEnabled). */
 export function EmployeeActivityTracker() {
-  return EMPLOYEE_MONITORING_ENABLED ? <EmployeeActivityTrackerOn /> : null;
+  return useEmployeeMonitoringEnabled() === true ? <EmployeeActivityTrackerOn /> : null;
 }
 
 function EmployeeActivityTrackerOn() {

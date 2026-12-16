@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { apiClient } from './apiClient';
+
 /* Employee monitoring (QuickPost admin-panel employees / interns).
    - Attendance: the first login of each day is stored with its time; a login after the start time is "late".
    - Activity: every page an employee opens (and their login / heartbeat) is kept as an audit trail.
@@ -10,9 +13,34 @@
      GET  /monitoring/employee/activity?employeeId=&date=&type=
    Times are stored as ISO strings; "late" is decided in the employee's local time (India). */
 
-/** Employee Monitoring is hidden (2026-12-14): no menu item, no page, no tracking / late-login alert. It has no
- *  backend yet (everything stays in each browser). Set true to bring it back. */
-export const EMPLOYEE_MONITORING_ENABLED = false;
+/** Employee Monitoring is hidden unless the BACKEND .env has EMPLOYEE_MONITORING_ENABLED=true (read through
+ *  GET /feature-flags, asked once per page load). Hidden = no menu item, no page, no tracking / late-login alert.
+ *  If the backend can't be reached it stays hidden. */
+let monitoringFlag: boolean | null = null;
+let monitoringFlagRequest: Promise<boolean> | null = null;
+
+function loadEmployeeMonitoringFlag(): Promise<boolean> {
+  if (!monitoringFlagRequest) {
+    monitoringFlagRequest = apiClient
+      .get('/feature-flags')
+      .then(res => res?.data?.employeeMonitoring === true)
+      .catch(() => false)
+      .then(on => { monitoringFlag = on; return on; });
+  }
+  return monitoringFlagRequest;
+}
+
+/** true / false once the backend answered, null while still asking. */
+export function useEmployeeMonitoringEnabled(): boolean | null {
+  const [on, setOn] = useState<boolean | null>(monitoringFlag);
+  useEffect(() => {
+    if (monitoringFlag !== null) return;
+    let alive = true;
+    loadEmployeeMonitoringFlag().then(v => { if (alive) setOn(v); });
+    return () => { alive = false; };
+  }, []);
+  return on;
+}
 
 export const OFFICE_START = { hour: 10, minute: 0 }; // login after 10:00 AM is late
 export const OFFICE_START_LABEL = '10:00 AM';
