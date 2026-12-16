@@ -12,6 +12,7 @@ import { UserPlanDialog } from './ReferralProgramDialogs';
 import { UpgradePlanDialog } from '../../components/ratePlans/UpgradePlanDialog';
 import { SellerAutoPlanDialog } from '../../components/ratePlans/SellerAutoPlanDialog';
 import { TwoFactorAdminCard, TwoFactorPanel } from '../../components/twoFactor/TwoFactorPanel';
+import { WebhookHistoryPushCard } from '../../components/webhooks/WebhookHistoryPushCard';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useShippingMode } from '../../context/shippingMode';
 import { B2BRateCards } from '../../components/rates/B2BRateCards';
@@ -43,6 +44,7 @@ import {
   EyeOff,
   Copy,
   Check,
+  Send,
 } from 'lucide-react';
 import { money2 } from "../../utils/money";
 
@@ -1167,6 +1169,8 @@ const TABS = [
   { id: 'rates', label: 'Rate Cards', icon: CreditCard },
   { id: 'api', label: 'API & Notifications', icon: Settings },
   { id: 'two-factor', label: 'Two-Factor Auth', icon: ShieldCheck },
+  // admin viewing a seller only: push the seller's existing tracking history to their webhook
+  { id: 'webhook-history', label: 'Webhook History', icon: Send },
 ] as const;
 
 type TabId = typeof TABS[number]['id'];
@@ -1180,6 +1184,7 @@ export function AdminProfile() {
   const isAdminView = isAdmin && adminTab;
   const apiUser = location.state?.user;
   const mongoId = String(apiUser?.id || '');
+  const showWebhookHistory = isAdminView && !!mongoId && mongoId !== currentUserId;
   const effectiveId = mongoId || currentUserId;
   const isImpersonating = !!localStorage.getItem('admin_token_backup');
 
@@ -1860,7 +1865,7 @@ export function AdminProfile() {
             {/* Tab bar — sticky segmented pills on mobile, inline row on desktop */}
             <div className="sticky top-0 z-10 md:static bg-[#F8FAFC] md:bg-white w-[calc(100%+1rem)] -mx-2 md:w-full md:mx-0 px-2 pt-2 pb-1 md:px-1.5 md:py-1.5 md:border md:border-[#E2E8F0] md:rounded-[12px] shrink-0">
               <div className="flex items-center gap-1.5 md:gap-1 overflow-x-auto no-scrollbar bg-white md:bg-transparent border border-[#E2E8F0] md:border-0 rounded-full md:rounded-none p-1 md:p-0 shadow-sm md:shadow-none">
-                {TABS.map(tab => {
+                {TABS.filter(tab => tab.id !== 'webhook-history' || showWebhookHistory).map(tab => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
                   return (
@@ -2373,6 +2378,9 @@ export function AdminProfile() {
                 </SectionCard>
               </div>
             )}
+
+            {/* ── Webhook History (admin viewing a seller) ── */}
+            {activeTab === 'webhook-history' && showWebhookHistory && <WebhookHistoryPushCard userId={mongoId} />}
 
             {/* ── Two-Factor Authentication ── */}
             {activeTab === 'two-factor' && (
