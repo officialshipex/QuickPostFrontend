@@ -30,6 +30,13 @@
 }
 ::view-transition-new(root) { z-index: 2; }
 ::view-transition-old(root) { z-index: 1; }
+/* Browsers without View Transitions: ThemeToggle adds this for a moment so the colours fade instead of jumping. */
+html.theme-fade,
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, fill 0.35s ease, stroke 0.35s ease !important;
+}
 
 /* Browser-painted states the build step cannot reach (they are not colour classes). In dark mode the browser falls
    back to light defaults for these, which flashes white and hides the text on click / select / autofill. */

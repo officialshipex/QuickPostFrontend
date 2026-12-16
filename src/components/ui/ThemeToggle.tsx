@@ -1,20 +1,21 @@
 import { useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 
 const REVEAL_MS = 650;
 const SWITCH_AFTER_MS = 320; // let the progress bar get going before the theme changes
+const FADE_MS = 350; // browsers without View Transitions: the colours fade instead of jumping
 
 type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
 
 /** Light / dark switch for the panel header. Shows the mode you would switch TO.
     Switching shows the app's green top progress bar and reveals the new theme in a circle from the button
-    (View Transitions API); browsers without it get an instant switch, and reduced-motion users skip the effect. */
+    (View Transitions API) on every device, also when the computer asks for reduced motion (Windows "Animation
+    effects" off) — product choice 2026-12-15. Browsers without View Transitions fade the colours instead. */
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const { theme, toggleTheme } = useTheme();
-  const reduced = useReducedMotion() ?? false;
   const btnRef = useRef<HTMLButtonElement>(null);
   const [switching, setSwitching] = useState(false);
   const dark = theme === 'dark';
@@ -22,7 +23,14 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
 
   const applyTheme = () => {
     const doc = document as ViewTransitionDoc;
-    if (reduced || !doc.startViewTransition) { toggleTheme(); return; }
+    if (!doc.startViewTransition) {
+      // No View Transitions: let every colour ease to the new theme for a moment, then drop the rule again.
+      const root = document.documentElement;
+      root.classList.add('theme-fade');
+      toggleTheme();
+      window.setTimeout(() => root.classList.remove('theme-fade'), FADE_MS + 50);
+      return;
+    }
 
     const r = btnRef.current?.getBoundingClientRect();
     const x = r ? r.left + r.width / 2 : window.innerWidth - 80;
@@ -40,7 +48,6 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
 
   const onClick = () => {
     if (switching) return;
-    if (reduced) { toggleTheme(); return; }
     setSwitching(true);
     window.setTimeout(applyTheme, SWITCH_AFTER_MS);
     // Unlock on a timer too: on some mobile browsers the bar's onAnimationComplete never fires, which left the toggle stuck.
