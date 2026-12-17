@@ -11,7 +11,7 @@ import { appConfirm } from '../../components/ui/AppDialog';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Edit2, Save, Trash2, Plus, X, Search, MapPin, Layers, Loader2, ChevronDown, Upload, Download, Star, AlertCircle } from 'lucide-react';
+import { Edit2, Save, Trash2, Plus, X, Search, MapPin, Layers, Loader2, ChevronDown, Upload, Download, Star, AlertCircle, FileSpreadsheet, Copy } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
 import { TableLoader } from '../../components/ui/TableLoader';
@@ -358,7 +358,7 @@ function UploadRatesModal({ planId, planName, couriers, onClose, onDone }: {
         </div>
         <div className="px-6 pb-5 overflow-y-auto space-y-4">
           <p className="text-[12px] text-[#64748B] leading-relaxed">
-            Only the zone prices (per kg, from zone → to zone) are uploaded. <span className="font-semibold text-[#0F172A]">Overhead charges are not changed</span> — set them on this screen with Edit. A new rate card created by the upload starts with the standard overhead charges.
+            Only the zone prices (per kg, from zone → to zone) are uploaded. <span className="font-semibold text-[#0F172A]">Overhead charges are not changed</span> — set them on this screen with Edit. A new rate card created by the upload starts with the overhead charges uploaded for its courier provider (Overhead Excel), else the standard ones.
           </p>
 
           <div className="rounded-xl border border-[#E2E8F0] p-3.5 space-y-2.5">
@@ -431,6 +431,165 @@ function UploadRatesModal({ planId, planName, couriers, onClose, onDone }: {
   );
 }
 
+/* ─── Overhead charges (Excel) per courier provider + plan ───
+   Download a blank file with every charge listed, fill the values, upload: saved on every rate card of that
+   provider's services in the plan, and kept for the provider's services added later (backend
+   B2B/controller/RateCard/overheadUpload.controller.js). */
+interface OverheadUploadResult { service: string; status: 'success' | 'skipped' | 'failed'; message: string }
+// The confirm popup's text, from the check-only upload (dryRun): what this file will change
+const overheadConfirmText = (p: { provider: string; planName: string; cards: string[]; noCard: string[] }, chosenProvider: string, chosenPlan: string) => {
+  const lines = [
+    'Please make sure the courier provider and plan are correct.',
+    '',
+    `Courier provider:  ${p.provider}`,
+    `Plan:  ${p.planName}`,
+  ];
+  if (chosenProvider && chosenPlan && (chosenProvider.toLowerCase() !== p.provider.toLowerCase() || chosenPlan.toLowerCase() !== p.planName.toLowerCase())) {
+    lines.push('', `Note: the screen shows ${chosenProvider} · ${chosenPlan}, but this file was downloaded for ${p.provider} · ${p.planName} — the file's provider and plan are used.`);
+  }
+  lines.push('');
+  if (p.cards.length) {
+    lines.push(`The overhead charges will be REPLACED on these ${p.cards.length} rate card(s), and on every seller's copy of them:`);
+    p.cards.forEach(c => lines.push(`  • ${c}`));
+  } else {
+    lines.push(`No ${p.provider} service has a rate card in "${p.planName}" yet — nothing is replaced now.`);
+  }
+  if (p.noCard.length) lines.push('', `No rate card yet (they get these charges when their card is created): ${p.noCard.join(', ')}`);
+  lines.push('', 'Click OK to upload.');
+  return lines.join('\n');
+};
+
+function OverheadExcelModal({ providers, plans, initialProvider, initialPlanId, onClose, onDone }: {
+  providers: string[]; plans: { _id: string; name: string }[]; initialProvider: string; initialPlanId: string; onClose: () => void; onDone: () => void;
+}) {
+  const [provider, setProvider] = useState(initialProvider || providers[0] || '');
+  const [planId, setPlanId] = useState(initialPlanId || plans[0]?._id || '');
+  const planName = plans.find(p => p._id === planId)?.name || '';
+  const [file, setFile] = useState<File | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [outcome, setOutcome] = useState<{ ok: boolean; message: string; errors: string[]; results: OverheadUploadResult[] } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const readBlobError = async (err: any, fallback: string) => {
+    const data = err?.response?.data;
+    if (data instanceof Blob) { try { return JSON.parse(await data.text())?.message || fallback; } catch { return fallback; } }
+    return data?.message || fallback;
+  };
+
+  const download = async () => {
+    setDownloading(true); setOutcome(null);
+    try {
+      const res = await apiClient.get('/b2b/ratecard/overheadTemplate', { params: { provider, planId }, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `b2b-overhead-${provider}-${planName}.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setOutcome({ ok: false, message: await readBlobError(err, 'Could not download the file'), errors: [], results: [] });
+    } finally { setDownloading(false); }
+  };
+
+  const send = (dryRun: boolean) => {
+    const form = new FormData();
+    form.append('file', file as File);
+    form.append('provider', provider);
+    form.append('planId', planId);
+    if (dryRun) form.append('dryRun', '1');
+    return apiClient.post('/b2b/ratecard/uploadOverheads', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  };
+
+  const upload = async () => {
+    if (!file) return;
+    setUploading(true); setOutcome(null);
+    try {
+      // 1. check the file (nothing saved) and show what it will change; 2. upload only after the admin confirms
+      const check = (await send(true)).data || {};
+      if (!check.preview) {
+        setOutcome({ ok: false, message: check.message || 'The file could not be checked', errors: check.errors || [], results: [] });
+        return;
+      }
+      const ok = await appConfirm(overheadConfirmText(check, provider, planName), { title: 'Confirm courier provider and plan', confirmText: 'OK, upload', tone: 'warning' });
+      if (!ok) return;
+      const res = await send(false);
+      const d = res.data || {};
+      setOutcome({ ok: !!d.success, message: d.message || '', errors: d.errors || [], results: d.results || [] });
+      if ((d.saved || 0) > 0 || d.success) onDone();
+    } catch (err: any) {
+      setOutcome({ ok: false, message: err?.response?.data?.message || 'Upload failed', errors: err?.response?.data?.errors || [], results: [] });
+    } finally { setUploading(false); }
+  };
+
+  const tone = (st: OverheadUploadResult['status']) => st === 'success' ? 'text-[#00A86B]' : st === 'failed' ? 'text-red-600' : 'text-[#64748B]';
+
+  return createPortal(
+    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={() => !uploading && onClose()} />
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 pt-5 pb-3">
+          <h3 className="text-[15px] font-bold text-[#0F172A]">Overhead Charges — Excel</h3>
+          <button onClick={() => !uploading && onClose()} className="w-7 h-7 rounded-full flex items-center justify-center text-[#94A3B8] hover:bg-[#F8FAFC]" aria-label="Close"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="px-6 pb-5 overflow-y-auto space-y-4">
+          <p className="text-[12px] text-[#64748B] leading-relaxed">
+            One file per courier provider and plan (choose them to download). The charges you upload are saved on <span className="font-semibold text-[#0F172A]">every {provider || 'provider'} service</span> in
+            the plan {planName ? <span className="font-semibold text-[#0F172A]">"{planName}"</span> : ''}, and a {provider || 'provider'} service added later starts with them. Zone prices are not changed.
+          </p>
+
+          <div className="flex flex-wrap gap-2.5">
+            <Select label="Courier provider" value={provider} onChange={v => { setProvider(v); setOutcome(null); }} options={providers.map(p => ({ label: p, value: p }))} disabled={uploading} />
+            <Select label="Plan" value={planId} onChange={v => { setPlanId(v); setOutcome(null); }} options={plans.map(p => ({ label: p.name, value: p._id }))} disabled={uploading} />
+          </div>
+
+          <div className="rounded-xl border border-[#E2E8F0] p-3.5 space-y-2.5">
+            <p className="text-[12px] font-bold text-[#0F172A]">1. Download the file</p>
+            <p className="text-[11px] text-[#94A3B8]">
+              Every charge is listed with its key; the value cells are empty. Fill the yellow cells — blank = not charged. Volumetric Divisor and GST must be filled.
+              ODA bands, package-handling slabs and owner-risk slabs are tables further down the same sheet.
+            </p>
+            <button onClick={download} disabled={downloading || !provider || !planId} className={btnGhost}>
+              {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Download
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-[#E2E8F0] p-3.5 space-y-2.5">
+            <p className="text-[12px] font-bold text-[#0F172A]">2. Upload the filled file (.xlsx)</p>
+            <input ref={fileRef} type="file" accept=".xlsx" className="hidden"
+              onChange={e => { setFile(e.target.files?.[0] || null); setOutcome(null); e.target.value = ''; }} />
+            <p className="text-[11px] text-[#94A3B8]">No need to choose anything again: the file knows its courier provider and plan, and is saved for those.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button onClick={() => fileRef.current?.click()} disabled={uploading} className={btnGhost}>Choose file</button>
+              <span className="text-[12px] text-[#475569] truncate max-w-[220px]">{file ? file.name : 'No file chosen'}</span>
+            </div>
+            <button onClick={upload} disabled={!file || uploading} className={btnPrimary}>
+              {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Upload
+            </button>
+          </div>
+
+          {outcome && (
+            <div className={`rounded-xl border p-3.5 ${outcome.ok ? 'border-[#BBF7D0] bg-[#F0FDF4]' : 'border-red-200 bg-red-50'}`}>
+              <p className={`text-[12.5px] font-bold ${outcome.ok ? 'text-[#00A86B]' : 'text-red-600'}`}>{outcome.message}</p>
+              {outcome.errors.length > 0 && (
+                <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto text-[11.5px] text-red-700 list-disc pl-4">
+                  {outcome.errors.map((e, i) => <li key={i}>{e}</li>)}
+                </ul>
+              )}
+              {outcome.errors.length === 0 && outcome.results.length > 0 && (
+                <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto text-[11.5px]">
+                  {outcome.results.map((r, i) => <li key={i} className={tone(r.status)}>{r.message}</li>)}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 /* ═══════════════════════════════ Rate Card tab ═══════════════════════════════ */
 function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info', m: string) => void }) {
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -459,6 +618,13 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
   const [newPlanName, setNewPlanName] = useState('');
   const [addingPlan, setAddingPlan] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [showOverheadExcel, setShowOverheadExcel] = useState(false);
+  // what the overhead charges can be copied from while creating / editing: the uploaded charges of this service's
+  // provider for the plan (preset) and the other services' cards in the plan
+  const [ohSources, setOhSources] = useState<{ preset: { provider: string; planName: string; overheadCharges: Record<string, unknown> } | null; cards: { serviceId: string; serviceName: string; provider: string; overheadCharges: Record<string, unknown> }[] } | null>(null);
+  const [copiedFrom, setCopiedFrom] = useState('');
+  // bumped on every card load, so the sources (and a new card's uploaded charges) are fetched after it
+  const [cardTick, setCardTick] = useState(0);
 
   // the zones of the selected service's courier zone matrix (each courier may use its own)
   const selectedService = meta?.couriers.find(c => c._id === serviceId);
@@ -521,13 +687,10 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
     }
   };
 
-  const applyCard = (doc: RateCardDoc | null) => {
-    setCard(doc);
-    const next: Record<string, string> = {};
-    (doc?.rates || []).forEach(r => { next[cellKey(r.fromZone, r.toZone)] = r.price != null ? String(r.price) : ''; });
-    setMatrix(next);
+  // the overhead part of a card (also used to copy charges from another card / the provider's uploaded charges)
+  const applyOverheads = (charges: Record<string, unknown> | undefined) => {
     // owner-risk slabs are an array, kept apart from the { type, value, min } rows
-    const raw: Record<string, unknown> = { ...(doc?.overheadCharges || {}) };
+    const raw: Record<string, unknown> = { ...(charges || {}) };
     const savedSlabs = Array.isArray(raw.rovOwnerSlabs) ? (raw.rovOwnerSlabs as { upto?: number; value?: number; min?: number }[]) : [];
     delete raw.rovOwnerSlabs;
     setPkgSlabs(pkgSlabsOf(raw));
@@ -556,6 +719,16 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
       : DEFAULT_OWNER_SLABS.map(s => ({ ...s }));
     while (shown.length < DEFAULT_OWNER_SLABS.length) shown.push({ upto: '', value: '0', min: '0' });
     setOwnerSlabs(shown);
+  };
+
+  const applyCard = (doc: RateCardDoc | null) => {
+    setCard(doc);
+    const next: Record<string, string> = {};
+    (doc?.rates || []).forEach(r => { next[cellKey(r.fromZone, r.toZone)] = r.price != null ? String(r.price) : ''; });
+    setMatrix(next);
+    applyOverheads(doc?.overheadCharges as Record<string, unknown> | undefined);
+    setCopiedFrom('');
+    setCardTick(t => t + 1);
     setStatus(doc?.status || 'active');
     setMode(doc ? 'view' : 'create');
   };
@@ -575,6 +748,39 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
   };
 
   useEffect(() => { if (meta) loadCard(); }, [planId, serviceId, meta]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While creating / editing: load what the charges can be copied from. A NEW card of a provider whose charges were
+  // uploaded (Overhead Excel) starts with them, so a service added later needs no typing.
+  useEffect(() => {
+    if (mode === 'view' || !planId || !serviceId) { setOhSources(null); return; }
+    let alive = true;
+    apiClient.get('/b2b/ratecard/overheadSources', { params: { planId, courierId: serviceId } })
+      .then(res => {
+        if (!alive) return;
+        const d = res.data || {};
+        setOhSources({ preset: d.preset || null, cards: d.cards || [] });
+        if (mode === 'create' && d.preset?.overheadCharges) {
+          applyOverheads(d.preset.overheadCharges);
+          setCopiedFrom(`${d.preset.provider}'s uploaded charges (${d.preset.planName})`);
+        }
+      })
+      .catch(() => { if (alive) setOhSources(null); });
+    return () => { alive = false; };
+  }, [mode, cardTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const copyOverheadsFrom = (value: string) => {
+    if (!ohSources || !value) return;
+    if (value === 'preset' && ohSources.preset) {
+      applyOverheads(ohSources.preset.overheadCharges);
+      setCopiedFrom(`${ohSources.preset.provider}'s uploaded charges (${ohSources.preset.planName})`);
+    } else {
+      const src = ohSources.cards.find(c => c.serviceId === value);
+      if (!src) return;
+      applyOverheads(src.overheadCharges);
+      setCopiedFrom(src.serviceName);
+    }
+    showToast('info', 'Overhead charges copied — check them, then Save.');
+  };
 
   const editing = mode !== 'view';
 
@@ -763,6 +969,11 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
               <Upload className="w-4 h-4" /> Upload Rates
             </button>
           ) : null}
+          {!editing && (
+            <button onClick={() => setShowOverheadExcel(true)} className={btnGhost} title="Download / upload the overhead charges of a courier provider as Excel">
+              <FileSpreadsheet className="w-4 h-4" /> Overhead Excel
+            </button>
+          )}
           <button onClick={() => setShowAddPlan(true)} className={btnGhost}><Plus className="w-4 h-4" /> Add Plan</button>
         </div>
       </div>
@@ -916,6 +1127,21 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
                       <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-[#F8FAFC] border border-[#EEF2F6]">0 = not charged</span>
                     </div>
                   </header>
+                  {editing && ohSources && (ohSources.preset || ohSources.cards.length > 0) && (
+                    <div className="px-5 py-3 border-b border-[#E2E8F0] bg-[#F0FDF4]/60 flex flex-wrap items-center gap-2.5">
+                      <Copy className="w-4 h-4 text-[#00A86B]" />
+                      <span className="text-[12.5px] font-semibold text-[#0F172A]">Copy overhead charges from</span>
+                      <div className="relative">
+                        <select aria-label="Copy overhead charges from" value="" onChange={e => copyOverheadsFrom(e.target.value)} className={selectCls}>
+                          <option value="">Choose…</option>
+                          {ohSources.preset && <option value="preset">★ {ohSources.preset.provider} — uploaded charges</option>}
+                          {ohSources.cards.map(c => <option key={c.serviceId} value={c.serviceId}>{c.serviceName}{c.provider ? ` (${c.provider})` : ''}</option>)}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-[#94A3B8] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                      {copiedFrom && <span className="text-[12px] text-[#047857]">Filled from <b>{copiedFrom}</b> — check, then {mode === 'create' ? 'Create Rate Card' : 'Save'}.</span>}
+                    </div>
+                  )}
 
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[760px] text-[13px]">
@@ -1144,6 +1370,17 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
           busy={deleting}
           onConfirm={handleDelete}
           onClose={() => setConfirmDelete(false)}
+        />
+      )}
+
+      {showOverheadExcel && (
+        <OverheadExcelModal
+          providers={[...new Set(meta.couriers.map(c => c.provider || '').filter(Boolean))].sort()}
+          plans={meta.plans}
+          initialProvider={selectedService?.provider || ''}
+          initialPlanId={planId}
+          onClose={() => setShowOverheadExcel(false)}
+          onDone={() => loadCard()}
         />
       )}
 
