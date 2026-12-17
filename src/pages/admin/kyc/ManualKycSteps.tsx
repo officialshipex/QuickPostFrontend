@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, FileText, Info, Lock, Pencil, RefreshCcw, UploadCloud, X } from 'lucide-react';
 import { ShineButton } from '../../../components/ui/ShineButton';
 import { FieldLabel } from './kycUi';
+import { lookupPincode } from '../../../utils/pincodeLookup';
 import { removeDraftDocument, SELLER_DRAFT_URL, uploadDraftDocument } from './kycDraft';
 import { cardShadow, IFSC_RE, inputCls, PAN_RE } from './kycStyles';
 import { AADHAAR_RULE, ACCOUNT_RULE, BlockedReason, checkField, FieldHint, IFSC_RULE, PAN_RULE, PINCODE_RULE } from './fieldCheck';
@@ -280,15 +281,13 @@ export function ManualAadhaarStep({
   onNext: () => void;
   onError: (msg: string) => void;
 }) {
-  // Auto-fill city/state from pincode (same public lookup the e-KYC billing form uses).
+  // Auto-fill city/state from pincode (same backend lookup the e-KYC billing form uses).
   useEffect(() => {
     if (!/^\d{6}$/.test(value.pincode)) return;
     let cancelled = false;
-    fetch(`https://api.postalpincode.in/pincode/${value.pincode}`)
-      .then((r) => r.json())
-      .then((data) => {
-        const po = data?.[0]?.PostOffice?.[0];
-        if (!cancelled && po) onChange({ city: (po.District || po.Name || '').toUpperCase(), state: (po.State || '').toUpperCase() });
+    lookupPincode(value.pincode)
+      .then((place) => {
+        if (!cancelled && place) onChange({ city: place.city.toUpperCase(), state: place.state.toUpperCase() });
       })
       .catch(() => undefined);
     return () => { cancelled = true; };

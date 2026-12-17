@@ -3,6 +3,7 @@ import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { Truck, Plane, Loader2, Info, Sparkles, ArrowRight, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../services/apiClient';
+import { lookupPincode } from '../../utils/pincodeLookup';
 import { getCourierBrandLogo } from '../../utils/courierLogo';
 import { b2bBreakupRows, b2bIfApplicable, type B2BWorking } from '../../utils/b2bPriceBreakup';
 import { ParcelPreview } from '../../components/ui/ParcelPreview';
@@ -118,23 +119,15 @@ export function AdminRateCalculator() {
 
   useEffect(() => {
     if (form.pickUpPincode.length !== 6) { setPickupLocation({ city: '', state: '' }); return; }
-    fetch(`https://api.postalpincode.in/pincode/${form.pickUpPincode}`)
-      .then(r => r.json())
-      .then(data => {
-        const po = data?.[0]?.PostOffice?.[0];
-        if (po) setPickupLocation({ city: po.District || po.Name || '', state: po.State || '' });
-      })
+    lookupPincode(form.pickUpPincode)
+      .then(place => { if (place) setPickupLocation(place); })
       .catch(() => {});
   }, [form.pickUpPincode]);
 
   useEffect(() => {
     if (form.deliveryPincode.length !== 6) { setDeliveryLocation({ city: '', state: '' }); return; }
-    fetch(`https://api.postalpincode.in/pincode/${form.deliveryPincode}`)
-      .then(r => r.json())
-      .then(data => {
-        const po = data?.[0]?.PostOffice?.[0];
-        if (po) setDeliveryLocation({ city: po.District || po.Name || '', state: po.State || '' });
-      })
+    lookupPincode(form.deliveryPincode)
+      .then(place => { if (place) setDeliveryLocation(place); })
       .catch(() => {});
   }, [form.deliveryPincode]);
 

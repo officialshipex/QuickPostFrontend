@@ -5,6 +5,7 @@ import { getCourierBrandLogo } from '../../utils/courierLogo';
 import { Link } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
+import { lookupPincode } from '../../utils/pincodeLookup';
 import { b2bBreakupRows, b2bIfApplicable, type B2BWorking } from '../../utils/b2bPriceBreakup';
 
 /* QuickPost Cargo — Shipment Rate Calculator (B2B / multi-box), single column.
@@ -61,18 +62,14 @@ const errInput = 'border-red-400 focus:border-red-500 focus:ring-red-500';
 const suffixCls = 'absolute right-4 top-1/2 -translate-y-1/2 text-[12px] font-medium text-[#94A3B8] pointer-events-none';
 const sectionTitle = 'text-[13px] font-bold text-[#0F172A] mb-3';
 
-/** Resolves a 6-digit pincode to city/state (India Post). Empty until resolved. */
+/** Resolves a 6-digit pincode to city/state (backend pincode list). Empty until resolved. */
 function usePincodePlace(pincode: string): Place {
   const [place, setPlace] = useState<Place & { pin: string }>({ pin: '', city: '', state: '' });
   useEffect(() => {
     if (pincode.length !== 6) return;
     let alive = true;
-    fetch(`https://api.postalpincode.in/pincode/${pincode}`)
-      .then(r => r.json())
-      .then(data => {
-        const po = data?.[0]?.PostOffice?.[0];
-        if (alive && po) setPlace({ pin: pincode, city: po.District || po.Name || '', state: po.State || '' });
-      })
+    lookupPincode(pincode)
+      .then(place => { if (alive && place) setPlace({ pin: pincode, ...place }); })
       .catch(() => {});
     return () => { alive = false; };
   }, [pincode]);

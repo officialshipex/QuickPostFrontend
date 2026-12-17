@@ -14,6 +14,8 @@ export const CARGO_ALLOWED_PATHS: string[] = [
   '/user/rate-calculator',
   // Pages reached from Orders (details, create/edit/clone, pickup manifest)
   '/user/order-tracking',
+  // AWB links in Cargo Orders / NDR / Weight Discrepancy open the tracking page (it finds Cargo AWBs and box AWBs)
+  '/user/tracking',
   '/user/add-order',
   '/user/pickup-manifest',
   '/user/wallet',
@@ -46,6 +48,7 @@ export const CARGO_ADMIN_ALLOWED_PATHS: string[] = [
   '/admin/settings/pickup-address',
   // Pages reached from Orders, and the admin's own profile
   '/admin/order-tracking',
+  '/admin/tracking',
   '/admin/add-order',
   '/admin/pickup-manifest',
   '/admin/profile',

@@ -42,7 +42,7 @@ function CargoRouteGuard() {
   }
   // Admin-panel employees without the Dashboard permission go to their first permitted page instead.
   if (isEmployee && isAdmin && adminTab && employeeRightsLoaded && pathname === '/admin/dashboard'
-      && !hasPermission(employeeAccessRights, 'dashboard', 'view')) {
+    && !hasPermission(employeeAccessRights, 'dashboard', 'view')) {
     return <Navigate to={adminEmployeeLanding(employeeAccessRights)} replace />;
   }
   if (isCargo && pathname.startsWith('/user/') && !isCargoAllowedPath(pathname)) {
@@ -94,50 +94,50 @@ export function AdminShell() {
 
   return (
     <AdminLayoutShellProvider>
-    <ShippingModeProvider>
-      <div className="admin-dashboard-layout flex min-h-screen bg-[#F8FAFC] text-[#0F172A] selection:bg-[#00A86B]/20 selection:text-[#00A86B] text-sm">
+      <ShippingModeProvider>
+        <div className="admin-dashboard-layout flex min-h-screen bg-[#F8FAFC] text-[#0F172A] selection:bg-[#00A86B]/20 selection:text-[#00A86B] text-sm">
 
-        {loadingAdminTab && (
-          <div className="fixed inset-0 z-[400] bg-white">
-            <TableLoader />
-          </div>
-        )}
-
-        <AdminSidebar
-          isMobileOpen={isMobileSidebarOpen}
-          onMobileClose={() => setIsMobileSidebarOpen(false)}
-        />
-
-        <div className={`flex-1 flex flex-col min-w-0 md:ml-[68px] `}>
-          {showHeader && (
-            <AdminHeader onMobileMenuToggle={() => setIsMobileSidebarOpen(true)} />
+          {loadingAdminTab && (
+            <div className="fixed inset-0 z-[400] bg-white">
+              <TableLoader />
+            </div>
           )}
-          {/* Dashboard: tighter top padding so the page title sits close to the navbar */}
-          <main className={`flex-1 p-4 md:p-6 w-full min-w-0 overflow-x-hidden ${/^\/(admin|user)\/dashboard\/?$/.test(location.pathname) ? '!pt-0' : ''}`}>
-            {/* seller panel only: unpaid wallet dues (Wallet Recovery) */}
-            {location.pathname.startsWith('/user/') && !loadingAdminTab && <SellerDuesBanner />}
-            <motion.div
-              key={animKey}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18 }}
-            >
-              {employeeBlocked ? null : <CargoRouteGuard />}
-            </motion.div>
-          </main>
+
+          <AdminSidebar
+            isMobileOpen={isMobileSidebarOpen}
+            onMobileClose={() => setIsMobileSidebarOpen(false)}
+          />
+
+          <div className={`flex-1 flex flex-col min-w-0 md:ml-[68px] `}>
+            {showHeader && (
+              <AdminHeader onMobileMenuToggle={() => setIsMobileSidebarOpen(true)} />
+            )}
+            {/* Dashboard: tighter top padding so the page title sits close to the navbar */}
+            <main className={`flex-1 p-4 md:p-6 w-full min-w-0 overflow-x-hidden ${/^\/(admin|user)\/dashboard\/?$/.test(location.pathname) ? '!pt-0' : ''}`}>
+              {/* seller panel only: unpaid wallet dues (Wallet Recovery) */}
+              {location.pathname.startsWith('/user/') && !loadingAdminTab && <SellerDuesBanner />}
+              <motion.div
+                key={animKey}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
+              >
+                {employeeBlocked ? null : <CargoRouteGuard />}
+              </motion.div>
+            </main>
+          </div>
+
+          <WhatsNewCard />
+          {/* QuickPost admin-panel employees: login time, late-login alert, activity log */}
+          <EmployeeActivityTracker />
+
+          {employeeBlocked ? (
+            <AccessDeniedModal message={NO_ACCESS_MESSAGE} onClose={() => navigate(landing, { replace: true })} />
+          ) : (
+            accessDeniedMsg && <AccessDeniedModal message={accessDeniedMsg} onClose={() => setAccessDeniedMsg(null)} />
+          )}
         </div>
-
-        <WhatsNewCard />
-        {/* QuickPost admin-panel employees: login time, late-login alert, activity log */}
-        <EmployeeActivityTracker />
-
-        {employeeBlocked ? (
-          <AccessDeniedModal message={NO_ACCESS_MESSAGE} onClose={() => navigate(landing, { replace: true })} />
-        ) : (
-          accessDeniedMsg && <AccessDeniedModal message={accessDeniedMsg} onClose={() => setAccessDeniedMsg(null)} />
-        )}
-      </div>
-    </ShippingModeProvider>
+      </ShippingModeProvider>
     </AdminLayoutShellProvider>
   );
 }

@@ -10,6 +10,7 @@ import { Toast } from '../../components/ui/Toast';
 import { ShineButton } from '../../components/ui/ShineButton';
 import aadhaarLogo from '../../assets/aadhaar-logo.png';
 import { copyToClipboard } from '../../utils/clipboard';
+import { lookupPincode } from '../../utils/pincodeLookup';
 import { FieldLabel } from './kyc/kycUi';
 import { cardShadow, GSTIN_RE, inputCls } from './kyc/kycStyles';
 import { AADHAAR_RULE, ACCOUNT_RULE, BlockedReason, checkField, FieldHint, firstProblem, GSTIN_RULE, IFSC_RULE, MOBILE_RULE, PAN_RULE, PINCODE_RULE } from './kyc/fieldCheck';
@@ -1616,14 +1617,12 @@ export function AdminKYC({ embedded = false }: { embedded?: boolean } = {}) {
     if (pincode.length !== 6) { setCity(''); setState(''); setPincodeLookup('idle'); return; }
     let alive = true;
     setPincodeLookup('loading');
-    fetch(`https://api.postalpincode.in/pincode/${pincode}`)
-      .then(r => r.json())
-      .then(data => {
+    lookupPincode(pincode)
+      .then(place => {
         if (!alive) return;
-        const po = data?.[0]?.PostOffice?.[0];
-        if (po) {
-          setCity((po.District || po.Name || '').toUpperCase());
-          setState((po.State || '').toUpperCase());
+        if (place) {
+          setCity(place.city.toUpperCase());
+          setState(place.state.toUpperCase());
           setPincodeLookup('found');
         } else {
           // City / State are left as they were (they may be pre-filled from the profile or GST)
