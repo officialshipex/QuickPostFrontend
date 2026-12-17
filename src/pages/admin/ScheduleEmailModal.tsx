@@ -1,3 +1,4 @@
+import { appAlert, appConfirm } from '../../components/ui/AppDialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CalendarClock, X, Search, Send, AlertTriangle, CheckCircle, RefreshCw, Ban, Mail, Users } from 'lucide-react';
@@ -188,12 +189,12 @@ export function ScheduleEmailModal({ onClose }: { onClose: () => void }) {
   };
 
   const cancel = async (id: string) => {
-    if (!window.confirm('Cancel this scheduled email? It will not be sent.')) return;
+    if (!await appConfirm('Cancel this scheduled email? It will not be sent.')) return;
     setCancelling(id);
     try {
       await apiClient.post(`/notification/scheduledEmail/${id}/cancel`);
     } catch (e: any) {
-      window.alert(e?.response?.data?.error || 'Could not cancel');
+      appAlert(e?.response?.data?.error || 'Could not cancel');
     } finally {
       setCancelling(null);
       loadList();

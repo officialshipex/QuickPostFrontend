@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -1588,7 +1589,7 @@ export function AdminProfile() {
   };
 
   const handleDeleteRateCard = async (rateId: string) => {
-    if (!window.confirm('Delete this rate card? This cannot be undone.')) return;
+    if (!await appConfirm('Delete this rate card? This cannot be undone.')) return;
     setDeletingId(rateId);
     try {
       await apiClient.delete(`/saveRate/deleteRateCard/${rateId}`, { data: { userId: effectiveId } });

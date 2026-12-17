@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 import React, { useState, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -642,8 +643,8 @@ export function AdminVendors() {
   };
 
   // Delete Vendor Handler
-  const handleDeleteVendor = (id: string, name: string) => {
-    if (window.confirm(`Are you sure you want to delete vendor "${name}"?`)) {
+  const handleDeleteVendor = async (id: string, name: string) => {
+    if (await appConfirm(`Are you sure you want to delete vendor "${name}"?`)) {
       setVendors(prev => prev.filter(v => v.id !== id));
       setSelectedVendorIds(prev => prev.filter(x => x !== id));
       if (detailsVendor?.id === id) {
@@ -670,8 +671,8 @@ export function AdminVendors() {
     setSelectedVendorIds([]);
   };
 
-  const handleBulkDelete = () => {
-    if (window.confirm(`Are you sure you want to delete all ${selectedVendorIds.length} selected vendors?`)) {
+  const handleBulkDelete = async () => {
+    if (await appConfirm(`Are you sure you want to delete all ${selectedVendorIds.length} selected vendors?`)) {
       setVendors(prev => prev.filter(v => !selectedVendorIds.includes(v.id)));
       showToast(`Deleted ${selectedVendorIds.length} vendors!`, 'error');
       setSelectedVendorIds([]);

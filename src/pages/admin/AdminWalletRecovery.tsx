@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -385,7 +386,7 @@ function CaseDrawer({ id, canEdit, staff, onClose, onChanged }: {
       cod ? `${cod} of them COD: once delivered, their COD pays the dues through the COD run — holding them delays your own recovery.` : '',
       ofd ? `${ofd} out for delivery: usually too late for the courier to hold.` : '',
     ].filter(Boolean).join('\n');
-    if (!window.confirm(`Request a hold on ${rows.length} shipment(s)?${warn ? `\n\n${warn}` : ''}\n\nNext: ask the courier, then record its confirmation on the Holds tab.`)) return;
+    if (!await appConfirm(`Request a hold on ${rows.length} shipment(s)?${warn ? `\n\n${warn}` : ''}\n\nNext: ask the courier, then record its confirmation on the Holds tab.`)) return;
     const ok = await act('hold', () => apiClient.post(`/wallet-recovery/admin/cases/${id}/holds`, { orderIds: rows.map((s) => s._id), note: holdNote.trim() }));
     if (ok) { setHoldNote(''); setHoldsReload((n) => n + 1); setTab('holds'); }
   };
@@ -755,7 +756,7 @@ function SettingsPanel({ summary, onSaved }: { summary: Summary; onSaved: () => 
 
   const save = async () => {
     if (form.autoNotify && !summary.settings.autoNotify && summary.counts.open > 0) {
-      const ok = window.confirm(`Turning on automatic notices: ${summary.noticesDueNow} seller(s) in the queue will be emailed in the next run (${summary.sendingHours}). Continue?`);
+      const ok = await appConfirm(`Turning on automatic notices: ${summary.noticesDueNow} seller(s) in the queue will be emailed in the next run (${summary.sendingHours}). Continue?`);
       if (!ok) return;
     }
     setSaving(true);

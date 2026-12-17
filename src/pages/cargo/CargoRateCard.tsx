@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 /* QuickPost Cargo (admin) — Rate Card. Cargo prices B2B shipments, so this is the B2B rate card:
    one card per (plan, B2B courier service) holding a zone × zone price-per-kg matrix plus the overhead
    charges (pickup, COD, ROV, ODA, FSC, …), and the Zone Matrix that maps cities / states to those zones.
@@ -506,7 +507,7 @@ function RateCardTab({ showToast }: { showToast: (t: 'success' | 'error' | 'info
   useEffect(() => { loadDefaultPlan(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const handleSetDefaultPlan = async (plan: string) => {
     if (!plan || plan === defaultPlan || settingDefault) return;
-    if (!window.confirm(`Give every newly registered seller the "${plan}" B2B plan?\n\nExisting sellers keep their current plans.`)) return;
+    if (!await appConfirm(`Give every newly registered seller the "${plan}" B2B plan?\n\nExisting sellers keep their current plans.`)) return;
     setSettingDefault(true);
     try {
       const res = await apiClient.post('/b2b/saveRate/setDefaultPlan', { planName: plan });

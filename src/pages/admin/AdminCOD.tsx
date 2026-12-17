@@ -1,3 +1,4 @@
+import { appAlert, appPrompt } from '../../components/ui/AppDialog';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { apiClient } from '../../services/apiClient';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -8,7 +9,7 @@ import { useAdminTab } from '../../context/AdminUserContext';
 import { useUserSearchFilter } from '../../hooks/filters/useUserSearchFilter';
 import {
   ChevronDown, ChevronRight, RefreshCcw, Check, User, Truck, Banknote, Clock, Upload, Download,
-  Wallet, Send, MinusCircle, MoreVertical, FileText, AlertCircle, CheckCircle2, X, XCircle, Package, Search, Filter, Copy
+  Wallet, Send, MinusCircle, MoreVertical, FileText, AlertCircle, CheckCircle2, X, XCircle, Package, Search, Filter, Copy, RotateCcw
 } from 'lucide-react';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { GlassDateFilter } from '../../components/ui/GlassDateFilter';
@@ -29,6 +30,7 @@ import { copyToClipboard } from '../../utils/clipboard';
 import { customerOrderIdOf, csvCell } from '../../utils/customerOrderId';
 import { CodAdjustmentBadge, CodAdjustmentNotes, CodRecoveryBanner, CodReversalsModal } from '../../components/ui/CodAdjustments';
 import { BankHolidaysModal } from '../../components/cod/BankHolidaysModal';
+import { PaidByLine, PaymentHistoryModal, ReopenRemittanceModal } from '../../components/cod/CodPaymentHistory';
 import { CalendarOff } from 'lucide-react';
 
 const ADMIN_TABS = [
@@ -97,6 +99,11 @@ const mapSellerRemittance = (item: any) => ({
   // why the amounts changed: orders the courier returned after delivery
   adjustments: Array.isArray(item.adjustments) ? item.adjustments : [],
   recoveredAmount: Number(item.recoveredAmount) || 0,
+  // admin list only: who marked it Paid and every payment step
+  paidBy: item.paidBy || null,
+  paidAt: item.paidAt || '',
+  paidVia: item.paidVia || '',
+  paymentHistory: Array.isArray(item.paymentHistory) ? item.paymentHistory : [],
 });
 
 const mapCourierRemittance = (item: any) => ({
@@ -255,6 +262,9 @@ export function AdminCOD() {
   const [codCourierOptions, setCodCourierOptions] = useState<{ label: string; value: string }[]>([]);
   const [showAllCodActionMenu, setShowAllCodActionMenu] = useState(false);
   const [showBankHolidays, setShowBankHolidays] = useState(false); // admin: days with no COD remittance
+  // admin: payment trail of one remittance / reopen a Paid remittance whose money did not reach the seller
+  const [historyFor, setHistoryFor] = useState<ReturnType<typeof mapSellerRemittance> | null>(null);
+  const [reopenFor, setReopenFor] = useState<{ id: string; seller: string } | null>(null);
   const [showActionMenu, setShowActionMenu] = useState(false);
 
   const [remittanceSearchTerm, setRemittanceSearchTerm] = useState('');
@@ -573,16 +583,24 @@ export function AdminCOD() {
       const adjusted: { remittanceId: string; seller: string; toWallet: number; toBank: number; walletBefore: number }[] = res.data.adjusted || [];
       const userErrors: string[] = res.data.userErrors || [];
       const skippedPaid = Number(res.data.skippedPaid || 0);
+      // account numbers starting with 0: Excel drops the 0 if the file is opened and re-saved / copied
+      const leadingZero: { remittanceId: string; seller: string; account: string; digits: number }[] = res.data.leadingZeroAccounts || [];
       const inr = (n: number) => `₹${Number(n || 0).toFixed(2)}`;
-      if (adjusted.length) fetchSellerRemittance(sellerPage); // the adjusted remittances changed: show their new amounts
-      if (leftOut.length || adjusted.length || userErrors.length || skippedPaid) {
+      if (adjusted.length || rows.length) fetchSellerRemittance(sellerPage); // amounts / bank-file status changed
+      if (leftOut.length || adjusted.length || userErrors.length || skippedPaid || leadingZero.length) {
         const lines = [
+          ...(leadingZero.length ? [
+            `⚠ ${leadingZero.length} account number(s) start with 0. Upload this file to the bank EXACTLY as downloaded — do not open and re-save it in Excel, and do not copy it into another sheet or CSV, or the 0 is lost and the bank returns the money ("incorrect account number"):`,
+            ...leadingZero.slice(0, 15).map((z) => `• ${z.remittanceId} — ${z.seller}: ${z.account} (${z.digits} digits)`),
+            ...(leadingZero.length > 15 ? [`• …and ${leadingZero.length - 15} more`] : []),
+            '',
+          ] : []),
           ...(adjusted.length ? ['Negative wallet adjusted from COD (already credited to the wallet):', ...adjusted.slice(0, 15).map((a) => `• ${a.remittanceId} — ${a.seller}: wallet was ${inr(a.walletBefore)}, ${inr(a.toWallet)} to wallet, ${a.toBank > 0 ? `${inr(a.toBank)} in the bank file` : 'nothing to the bank (fully adjusted)'}`), ...(adjusted.length > 15 ? [`• …and ${adjusted.length - 15} more`] : []), ''] : []),
           ...(leftOut.length ? ['Not in the bank file (still Pending):', ...leftOut.slice(0, 15).map((l) => `• ${l.remittanceId} — ${l.seller}: ${l.reason}`), ...(leftOut.length > 15 ? [`• …and ${leftOut.length - 15} more`] : [])] : []),
           ...(userErrors.length ? ['', 'Skipped sellers:', ...userErrors.slice(0, 10).map((e) => `• ${e}`)] : []),
           ...(skippedPaid ? ['', `${skippedPaid} remittance(s) already Paid — skipped.`] : []),
         ];
-        window.alert(`${rows.length ? `Bank file: ${rows.length} record(s).` : 'No bank file made — nothing payable.'}\n\n${lines.join('\n')}`);
+        appAlert(`${rows.length ? `Bank file: ${rows.length} record(s).` : 'No bank file made — nothing payable.'}\n\n${lines.join('\n')}`, { title: rows.length ? 'Bank file created' : 'No bank file created', tone: rows.length ? 'success' : 'warning' });
       }
       if (!rows.length) { showToast(adjusted.length ? 'info' : 'error', adjusted.length ? 'Negative wallet adjusted — nothing left to pay by bank.' : 'No payable remittances to export.'); return; }
       const HEADERS = ['Debit Account Number', 'Payment mode', 'Amount', 'Beneficiary Name', 'Beneficiary Account', 'Beneficiary Bank IFSC', 'Remarks', 'Beneficiary LEI'];
@@ -627,14 +645,21 @@ export function AdminCOD() {
   // Cancel Bank Export — only for a bank file that was NOT sent to the bank: its remittances can then be paid again
   const handleCancelBankExport = async () => {
     if (selectedCodOrders.length === 0) { showToast('error', 'Select the remittances whose bank export should be cancelled.'); return; }
-    const sure = window.confirm(
+    // A file that reached the bank must NEVER be cancelled: the bank pays it anyway, and the freed remittances
+    // then get paid twice or marked Paid by hand with a wrong UTR. Typing the words makes this a deliberate act.
+    const typed = await appPrompt(
       `Cancel the bank export of ${selectedCodOrders.length} remittance(s)?
 
-Only do this if the bank file was NOT sent to the bank. They can then be paid again (Transfer COD or a new bank file). Remittances the bank already paid are not touched.`
+Only if this bank file was NOT uploaded to the bank.
+If it WAS uploaded (even if some payments failed or came back), do NOT cancel — use "Upload Bank Response" instead.
+
+Type NOT SENT to confirm:`,
+      { title: 'Cancel bank export', tone: 'danger', placeholder: 'NOT SENT', confirmText: 'Cancel export', cancelText: 'Keep it' }
     );
-    if (!sure) return;
+    if (typed === null) return;
+    if (typed.trim().toUpperCase() !== 'NOT SENT') { showToast('error', 'Not cancelled: type NOT SENT to confirm the file never went to the bank.'); return; }
     try {
-      const res = await apiClient.post('/cod/cancelBankExport', { selectedRemittanceIds: selectedCodOrders });
+      const res = await apiClient.post('/cod/cancelBankExport', { selectedRemittanceIds: selectedCodOrders, confirmNotSentToBank: true });
       showToast(res.data?.cancelled?.length ? 'success' : 'error', res.data?.message || 'Bank export cancelled');
       fetchSellerRemittance(sellerPage);
     } catch (err: any) {
@@ -642,6 +667,16 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
     } finally {
       setShowActionMenu(false);
     }
+  };
+
+  // Money not received: a Paid remittance goes back to Pending (bank returned it / marked Paid by mistake)
+  const handleReopenPaid = () => {
+    setShowActionMenu(false); setShowMobileSellerActionMenu(false);
+    if (selectedCodOrders.length !== 1) { showToast('error', 'Select exactly one Paid remittance.'); return; }
+    const row = sellerRemittanceList.find((r) => r.awb === selectedCodOrders[0]);
+    if (!row) { showToast('error', 'Select the remittance again.'); return; }
+    if (row.status !== 'Paid') { showToast('error', `Remittance ${row.awb} is ${row.status}, not Paid.`); return; }
+    setReopenFor({ id: row.awb, seller: `${row.userName || 'Seller'} (${row.userId || '—'})` });
   };
 
   // Parse and submit the bank response file (.xlsx / .xls / .csv — the bank sends Excel).
@@ -1029,6 +1064,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                 {isAdminView && <button onClick={() => { handleExportBankTemplate(); setShowMobileSellerActionMenu(false); }} disabled={bankExportLoading} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2 disabled:opacity-60"><FileText className="w-4 h-4 text-blue-500" />{bankExportLoading ? 'Generating…' : 'Export Bank Template'}</button>}
                 {isAdminView && <button onClick={() => { handleOpenBankResponseUpload(); setShowMobileSellerActionMenu(false); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2"><Upload className="w-4 h-4 text-orange-500" />Upload Bank Response</button>}
                 {isAdminView && <button onClick={() => { handleCancelBankExport(); setShowMobileSellerActionMenu(false); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2"><XCircle className="w-4 h-4 text-red-500" />Cancel Bank Export</button>}
+                {isAdminView && <button onClick={handleReopenPaid} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2"><RotateCcw className="w-4 h-4 text-red-500" />Money Not Received</button>}
                 <div className="border-t border-[#E2E8F0] my-1" />
                 {isAdminView && <button onClick={() => { setShowMobileSellerActionMenu(false); setShowBankHolidays(true); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] flex items-center gap-2"><CalendarOff className="w-4 h-4 text-amber-500" />Bank Holidays</button>}
                 {isAdminView && <button onClick={() => { setShowMobileSellerActionMenu(false); handleTransferCOD('seller'); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#00A86B] hover:bg-[#F0FDF4] flex items-center gap-2"><Send className="w-4 h-4" />Transfer COD</button>}              </div>
@@ -1567,6 +1603,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                     {isAdminView && <button onClick={handleExportBankTemplate} disabled={bankExportLoading} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center gap-2"><FileText className="w-4 h-4 text-blue-500" />{bankExportLoading ? 'Generating…' : 'Export Bank Template'}</button>}
                     {isAdminView && <button onClick={handleOpenBankResponseUpload} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center gap-2"><Upload className="w-4 h-4 text-orange-500" />Upload Bank Response</button>}
                     {isAdminView && <button onClick={handleCancelBankExport} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center gap-2"><XCircle className="w-4 h-4 text-red-500" />Cancel Bank Export</button>}
+                    {isAdminView && <button onClick={handleReopenPaid} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center gap-2"><RotateCcw className="w-4 h-4 text-red-500" />Money Not Received</button>}
                     {isAdminView && <div className="border-t border-[#E2E8F0] my-1" />}
                     {isAdminView && <button onClick={() => { setShowActionMenu(false); handleTransferCOD('seller'); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#00A86B] hover:bg-[#F0FDF4] flex items-center gap-2"><Send className="w-4 h-4" />Transfer COD</button>}
                   </div>
@@ -1658,6 +1695,7 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                         <div className="flex flex-col items-start">
                           <span className={getStatusBadgeClass(order.status)}>{order.status}</span>
                           <CodAdjustmentBadge adjustments={order.adjustments} remittanceId={order.awb} />
+                          {isAdminView && <PaidByLine status={order.status} paidBy={order.paidBy} paidAt={order.paidAt} history={order.paymentHistory} onOpen={() => setHistoryFor(order)} />}
                         </div>
                       </td>
                     </tr>
@@ -1720,6 +1758,11 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
                             {order.adjustments?.length > 0 && (
                               <div className="-mt-1 mb-2">
                                 <CodAdjustmentBadge adjustments={order.adjustments} remittanceId={order.awb} />
+                              </div>
+                            )}
+                            {isAdminView && (order.status === 'Paid' || order.paymentHistory.length > 0) && (
+                              <div className="-mt-1 mb-2">
+                                <PaidByLine status={order.status} paidBy={order.paidBy} paidAt={order.paidAt} history={order.paymentHistory} onOpen={() => setHistoryFor(order)} />
                               </div>
                             )}
 
@@ -2544,6 +2587,27 @@ Only do this if the bank file was NOT sent to the bank. They can then be paid ag
       />
 
       {showBankHolidays && isAdminView && <BankHolidaysModal onClose={() => setShowBankHolidays(false)} />}
+      {historyFor && isAdminView && (
+        <PaymentHistoryModal
+          remittanceId={historyFor.awb}
+          seller={`${historyFor.userName || 'Seller'} (${historyFor.userId || '—'})`}
+          status={historyFor.status}
+          utr={historyFor.utr}
+          paidBy={historyFor.paidBy}
+          paidAt={historyFor.paidAt}
+          paidVia={historyFor.paidVia}
+          history={historyFor.paymentHistory}
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
+      {reopenFor && isAdminView && (
+        <ReopenRemittanceModal
+          remittanceId={reopenFor.id}
+          seller={reopenFor.seller}
+          onClose={() => setReopenFor(null)}
+          onDone={(message) => { setReopenFor(null); setSelectedCodOrders([]); showToast('success', message); fetchSellerRemittance(sellerPage); }}
+        />
+      )}
       <Toast toast={toast} onClose={closeToast} />
     </AdminLayout>
   );

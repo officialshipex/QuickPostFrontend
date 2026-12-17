@@ -1,3 +1,4 @@
+import { appConfirm } from '../../../components/ui/AppDialog';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
@@ -346,7 +347,7 @@ export function PlansTab({ people, notify }: { people: TeamMember[]; notify: Not
   const load = useCallback(() => { salesApiClient.get('/admin/commission-plans').then(r => setPlans(r.data?.plans || [])).catch(() => setPlans([])); }, []);
   useEffect(() => { load(); }, [load]);
   const remove = async (p: Plan) => {
-    if (!window.confirm(`Delete "${p.name}"? Its sales people go back to the default plan.`)) return;
+    if (!await appConfirm(`Delete "${p.name}"? Its sales people go back to the default plan.`)) return;
     try { await salesApiClient.delete(`/admin/commission-plans/${p._id}`); notify(true, 'Plan deleted'); load(); } catch (e) { notify(false, apiError(e)); }
   };
   const def = plans?.find(p => p.isDefault);
@@ -431,7 +432,7 @@ export function OffersTab({ people, notify, autoAdjust }: { people: TeamMember[]
   const load = useCallback(() => { salesApiClient.get('/admin/rate-offers').then(r => setOffers(r.data?.offers || [])).catch(() => setOffers([])); }, []);
   useEffect(() => { load(); salesApiClient.get('/admin/plan-names').then(r => setPlanNames(r.data?.plans || [])).catch(() => {}); }, [load]);
   const remove = async (o: RateOffer) => {
-    if (!window.confirm(`Delete "${o.name}"?`)) return;
+    if (!await appConfirm(`Delete "${o.name}"?`)) return;
     try { await salesApiClient.delete(`/admin/rate-offers/${o._id}`); notify(true, 'Rate deleted'); load(); } catch (e) { notify(false, apiError(e)); }
   };
   if (!offers) return <div className="relative h-60"><TableLoader /></div>;

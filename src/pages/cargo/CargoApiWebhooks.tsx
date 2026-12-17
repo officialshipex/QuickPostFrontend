@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 /* QuickPost Cargo — Settings → API & Webhooks (the Cargo panel's /user/settings/webhook).
    B2B API key: one permanent key per seller; it stays the same until it is regenerated or revoked here.
    B2B webhooks, kept separate from the B2C ones:
@@ -182,7 +183,7 @@ function WebhookCard({ meta, hook, onSaved, showToast }: {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Remove the ${meta.title} webhook? Nothing will be sent to this URL any more.`)) return;
+    if (!await appConfirm(`Remove the ${meta.title} webhook? Nothing will be sent to this URL any more.`)) return;
     setRemoving(true);
     try {
       await apiClient.delete(`/b2b-api/webhooks/${meta.key}`);
@@ -424,7 +425,7 @@ export function CargoApiWebhooks() {
   };
 
   const revoke = async () => {
-    if (!window.confirm('Revoke the API key? Every call made with it will be refused until you generate a new key.')) return;
+    if (!await appConfirm('Revoke the API key? Every call made with it will be refused until you generate a new key.')) return;
     setKeyBusy(true);
     try {
       await apiClient.delete('/b2b-api/key');

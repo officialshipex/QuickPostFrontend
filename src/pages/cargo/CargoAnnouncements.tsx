@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 /* QuickPost Cargo (admin) — Announcements. Same UI as the B2C page (pages/admin/AdminAnnouncements.tsx), kept as a
    separate file so Cargo can diverge. Announcements are account-wide (there is no separate B2B list, same as
    ShipexFrontend), so this reads and writes the main API. */
@@ -217,7 +218,7 @@ export function CargoAnnouncements() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to delete this announcement?')) return;
+    if (!await appConfirm('Are you sure you want to delete this announcement?')) return;
     try {
       const res = await apiClient.delete(`/announcement/delete/${id}`);
       if (res.data.success) { showToast('Announcement deleted!'); fetchAnnouncements(); }

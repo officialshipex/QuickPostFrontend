@@ -1,3 +1,4 @@
+import { appAlert, appConfirm } from '../../components/ui/AppDialog';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
@@ -443,7 +444,7 @@ export function AdminReferral() {
       setTransferError('Amount exceeds available referral balance');
       return;
     }
-    if (!window.confirm(`Transfer ₹${transferAmount} to ${selectedUser.fullname || selectedUser.name}'s wallet?`)) return;
+    if (!await appConfirm(`Transfer ₹${transferAmount} to ${selectedUser.fullname || selectedUser.name}'s wallet?`)) return;
     try {
       setTransferring(true);
       setTransferError('');
@@ -452,7 +453,7 @@ export function AdminReferral() {
         targetUserId: selectedUser._id,
       });
       if (res.data?.success) {
-        alert(res.data.message || 'Transfer successful');
+        appAlert(res.data.message || 'Transfer successful');
         setTransferOpen(false);
         setSelectedUser(null);
         setUserStats(null);

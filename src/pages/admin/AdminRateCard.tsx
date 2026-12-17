@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 ﻿import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { money2 } from "../../utils/money";
@@ -552,7 +553,7 @@ export function AdminRateCard() {
   // Make `plan` the one new sellers get at registration. Existing sellers keep their plans.
   const handleSetDefaultPlan = async (plan: string) => {
     if (!plan || plan === defaultPlan || settingDefault) return;
-    if (!window.confirm(`Give every newly registered seller the "${plan}" plan?\n\nExisting sellers keep their current plans.`)) return;
+    if (!await appConfirm(`Give every newly registered seller the "${plan}" plan?\n\nExisting sellers keep their current plans.`)) return;
     setSettingDefault(true);
     setSaveError('');
     setUploadSuccess('');

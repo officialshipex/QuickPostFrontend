@@ -1,3 +1,4 @@
+import { appAlert } from '../../components/ui/AppDialog';
 import { OrderRefId } from '../../components/ui/OrderRefId';
 import { orderReferenceOf } from '../../utils/customerOrderId';
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -624,13 +625,13 @@ export function CRMShipmentListing() {
                         Track Shipment
                       </button>
                       <button
-                        onClick={() => { alert(`Downloading Proof of Delivery (POD) for ${selectedOrders.length} shipment(s)...`); setShowGlobalActionMenu(false); }}
+                        onClick={() => { appAlert(`Downloading Proof of Delivery (POD) for ${selectedOrders.length} shipment(s)...`); setShowGlobalActionMenu(false); }}
                         className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors"
                       >
                         Download POD
                       </button>
                       <button
-                        onClick={() => { alert(`Opening Support Ticket Escalation dialog for ${selectedOrders.length} shipment(s)...`); setShowGlobalActionMenu(false); }}
+                        onClick={() => { appAlert(`Opening Support Ticket Escalation dialog for ${selectedOrders.length} shipment(s)...`); setShowGlobalActionMenu(false); }}
                         className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors"
                       >
                         Raise Ticket
@@ -1033,8 +1034,8 @@ export function CRMShipmentListing() {
                           >
                             <button className="w-full text-left px-4 py-2 text-[12px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors" onClick={() => navigate(`/admin/order-tracking?id=${row.orderId}`)}>View Details</button>
                             <button className="w-full text-left px-4 py-2 text-[12px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors" onClick={() => navigate(`/admin/order-tracking?id=${row.orderId}`)}>Track Shipment</button>
-                            <button className="w-full text-left px-4 py-2 text-[12px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors" onClick={() => alert('Downloading Proof of Delivery (POD)...')}>Download POD</button>
-                            <button className="w-full text-left px-4 py-2 text-[12px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors" onClick={() => alert('Opening Support Ticket Escalation dialog...')}>Raise Ticket</button>
+                            <button className="w-full text-left px-4 py-2 text-[12px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors" onClick={() => appAlert('Downloading Proof of Delivery (POD)...')}>Download POD</button>
+                            <button className="w-full text-left px-4 py-2 text-[12px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors" onClick={() => appAlert('Opening Support Ticket Escalation dialog...')}>Raise Ticket</button>
                           </div>
                         )}
                       </div>

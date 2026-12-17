@@ -1,3 +1,4 @@
+import { appAlert } from '../../components/ui/AppDialog';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -406,7 +407,7 @@ export function AdminAuditLogs() {
       XLSX.writeFile(wb, `audit-${tab}-${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } };
-      window.alert(e?.response?.data?.message || 'Could not export');
+      appAlert(e?.response?.data?.message || 'Could not export');
     } finally {
       setExporting(false);
     }

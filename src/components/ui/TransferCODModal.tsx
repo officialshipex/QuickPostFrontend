@@ -1,3 +1,4 @@
+import { appConfirm } from './AppDialog';
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiClient } from '../../services/apiClient';
@@ -5,6 +6,7 @@ import { Toast } from './Toast';
 import { useToast } from '../../hooks/useToast';
 import { Wallet, Lock, Building2, UserCircle, FileText, Banknote, Scale, Archive } from 'lucide-react';
 import { CodAdjustmentBadge } from './CodAdjustments';
+import { utrFormatError, normalizeUtr, maskAccount } from '../../utils/utr';
 
 interface Props {
   userId: string;
@@ -124,11 +126,24 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
   }, [remittanceEntries, holdResolved, walletTopUp, frozenIds, adjustMode, walletNegativeOnly]);
 
   const handleSubmit = async () => {
-    if (payableInfo.payableTotal > 0 && !utr.trim()) { showToast('error', 'Please enter UTR'); return; }
+    if (submitting) return;
+    if (payableInfo.payableTotal > 0) {
+      const utrError = utrFormatError(utr);
+      if (utrError) { showToast('error', utrError); return; }
+      // the last look before money is recorded as paid: this UTR must be the transfer to THIS account
+      const ok = await appConfirm(
+        `Mark ₹${payableInfo.payableTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} as PAID with UTR ${normalizeUtr(utr)}?\n\n` +
+        `To: ${bankDetails?.nameAtBank || '—'}\nAccount: ${maskAccount(bankDetails?.accountNumber) || '—'}  IFSC: ${bankDetails?.ifsc || '—'}\n` +
+        `Remittances: ${payableInfo.payableIds.join(', ')}\n\n` +
+        'Check on the bank statement that this UTR is the transfer of this amount to this account, and that it was not returned.',
+        { title: 'Confirm COD payment', confirmText: 'Yes, mark Paid' }
+      );
+      if (!ok) return;
+    }
     setSubmitting(true);
     try {
       const payload = {
-        utr: utr || null,
+        utr: payableInfo.payableTotal > 0 ? normalizeUtr(utr) : (utr || null),
         selectedRemittanceIds: remittanceEntries.map((r: any) => String(r.remittanceId || r._id)),
         payableRemittanceIds: payableInfo.payableIds,
         topUpRemittanceIds: adjustMode === 'full' ? walletTopUp.topUpIds : [],
@@ -517,7 +532,7 @@ export function TransferCODModal({ userId, selectedRemittanceIds, type = 'seller
                     <div className="w-full md:w-auto">
                       <input
                         type="text"
-                        placeholder="Enter 12-digit UTR Number"
+                        placeholder="UTR from the bank statement"
                         value={utr}
                         onChange={(e) => setUtr(e.target.value)}
                         className="w-full md:w-72 h-11 sm:h-12 px-4 rounded-xl border border-white/20 bg-white/5 text-[13px] sm:text-[14px] text-white focus:outline-none focus:border-[#00A86B] focus:ring-1 focus:ring-[#00A86B] placeholder:text-[#64748B] transition-all font-semibold"

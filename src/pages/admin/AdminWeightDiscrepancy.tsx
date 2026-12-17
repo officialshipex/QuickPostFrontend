@@ -1,3 +1,4 @@
+import { appAlert } from '../../components/ui/AppDialog';
 import { TabCountPill } from '../../components/ui/TabCountPill';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -106,7 +107,7 @@ function AcceptModal({ awb, onClose, onDone }: { awb: string; onClose: () => voi
       onDone();
       onClose();
     } catch (e: any) {
-      alert(e?.response?.data?.error || 'Accept failed');
+      appAlert(e?.response?.data?.error || 'Accept failed');
     } finally { setLoading(false); }
   };
   return (
@@ -137,7 +138,7 @@ function UserAcceptModal({ awb, onClose, onDone }: { awb: string; onClose: () =>
       onDone();
       onClose();
     } catch (e: any) {
-      alert(e?.response?.data?.message || 'Accept failed');
+      appAlert(e?.response?.data?.message || 'Accept failed');
     } finally { setLoading(false); }
   };
   return (
@@ -168,7 +169,7 @@ function BulkAcceptModal({ orderIds, label, onClose, onDone }: { orderIds: strin
       onDone();
       onClose();
     } catch (e: any) {
-      alert(e?.response?.data?.message || 'Bulk accept failed');
+      appAlert(e?.response?.data?.message || 'Bulk accept failed');
     } finally { setLoading(false); }
   };
   return (
@@ -222,7 +223,7 @@ function DeclineModal({ awbNumbers, onClose, onDone }: { awbNumbers: string[]; o
       onDone();
       onClose();
     } catch (e: any) {
-      alert(e?.response?.data?.message || 'Decline failed');
+      appAlert(e?.response?.data?.message || 'Decline failed');
     } finally { setLoading(false); }
   };
   return (
@@ -584,7 +585,7 @@ export function AdminWeightDiscrepancy() {
 
   // ── Export
   const handleExport = async () => {
-    if (selectedItems.length === 0) { alert('Select at least one row to export.'); return; }
+    if (selectedItems.length === 0) { appAlert('Select at least one row to export.'); return; }
     try {
       const res = await apiClient.post('/dispreancy/exportWeightDiscrepancy',
         { disputeId: selectedItems }, { responseType: 'blob' });
@@ -592,25 +593,25 @@ export function AdminWeightDiscrepancy() {
       const a = document.createElement('a');
       a.href = url; a.download = 'weight_discrepancy_export.csv';
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    } catch { alert('Export failed'); }
+    } catch { appAlert('Export failed'); }
   };
 
   // ── Bulk decline (admin — Dispute tab)
   const handleBulkDecline = () => {
-    if (selectedItems.length === 0) { alert('Select at least one row.'); return; }
+    if (selectedItems.length === 0) { appAlert('Select at least one row.'); return; }
     const awbs = orders.filter(o => selectedItems.includes(o._id)).map(o => o.awbNumber);
     setDeclineModal({ open: true, awbs });
   };
 
   // ── Bulk accept (admin — accepts selected raised disputes)
   const handleBulkAccept = () => {
-    if (selectedItems.length === 0) { alert('Select at least one row.'); return; }
+    if (selectedItems.length === 0) { appAlert('Select at least one row.'); return; }
     setBulkAcceptModal({ open: true, orderIds: selectedItems, label: 'Bulk Accept Disputes' });
   };
 
   // ── Bulk accept (user — accepts selected pending discrepancies)
   const handleUserBulkAccept = () => {
-    if (selectedItems.length === 0) { alert('Select at least one row.'); return; }
+    if (selectedItems.length === 0) { appAlert('Select at least one row.'); return; }
     setBulkAcceptModal({ open: true, orderIds: selectedItems, label: 'Accept Discrepancies' });
   };
 

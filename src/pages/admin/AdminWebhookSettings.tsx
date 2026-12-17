@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -155,7 +156,7 @@ export function AdminWebhookSettings() {
   };
 
   const handleDelete = async (wh: WebhookRow) => {
-    if (!window.confirm(`Delete webhook for ${wh.url}?`)) return;
+    if (!await appConfirm(`Delete webhook for ${wh.url}?`)) return;
     try {
       await apiClient.delete(`/webhook/manage/${wh._id}`);
       setWebhooks(prev => prev.filter(w => w._id !== wh._id));

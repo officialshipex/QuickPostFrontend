@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
@@ -193,7 +194,7 @@ export function ReferralPlansDialog({ onClose, onSaved }: { onClose: () => void;
   useEffect(() => { apiClient.get('/referral/plans').then(r => setPlans(r.data?.plans || [])).catch(e => setError(errMsg(e))); }, [reload]);
   const def = plans?.find(p => p.isDefault);
   const remove = async (p: ReferralPlan) => {
-    if (!window.confirm(`Delete "${p.name}"? Its referrers go back to the default plan.`)) return;
+    if (!await appConfirm(`Delete "${p.name}"? Its referrers go back to the default plan.`)) return;
     try { const r = await apiClient.delete(`/referral/plans/${p._id}`); onSaved(r.data?.message || 'Plan deleted'); setReload(x => x + 1); } catch (e) { setError(errMsg(e)); }
   };
   return (

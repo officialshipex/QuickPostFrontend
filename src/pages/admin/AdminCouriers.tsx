@@ -1,3 +1,4 @@
+import { appAlert } from '../../components/ui/AppDialog';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -293,7 +294,7 @@ export function AdminCouriers() {
       );
     } catch (err: any) {
       // e.g. Gati refuses a wrong customer code or another account's login: say so and keep the form open
-      window.alert(err?.response?.data?.message || 'Failed to save the courier settings');
+      appAlert(err?.response?.data?.message || 'Failed to save the courier settings');
       return;
     }
     setSelectedCourier(null);

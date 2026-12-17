@@ -1,3 +1,4 @@
+import { appConfirm } from '../ui/AppDialog';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarOff, Loader2, Plus, Trash2, X } from 'lucide-react';
@@ -55,7 +56,7 @@ export function BankHolidaysModal({ onClose }: { onClose: () => void }) {
   };
 
   const remove = async (h: Holiday) => {
-    if (!h._id || !window.confirm(`Remove ${h.name} (${fmt(h.date)})? COD will be remitted on that day if it is a remittance day.`)) return;
+    if (!h._id || !await appConfirm(`Remove ${h.name} (${fmt(h.date)})? COD will be remitted on that day if it is a remittance day.`)) return;
     try { await apiClient.delete(`/cod/bank-holidays/${h._id}`); await load(year); }
     catch (e: any) { setError(e?.response?.data?.message || 'Could not remove the holiday.'); } // eslint-disable-line @typescript-eslint/no-explicit-any
   };

@@ -1,3 +1,4 @@
+import { appConfirm } from '../../components/ui/AppDialog';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
@@ -214,7 +215,7 @@ export function AdminAnnouncements() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to delete this announcement?')) return;
+    if (!await appConfirm('Are you sure you want to delete this announcement?')) return;
     try {
       const res = await apiClient.delete(`/announcement/delete/${id}`);
       if (res.data.success) { showToast('Announcement deleted!'); fetchAnnouncements(); }
