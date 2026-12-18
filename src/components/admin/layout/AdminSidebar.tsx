@@ -9,7 +9,6 @@ import { isAdminPanelPath, isCargoAllowedPath } from '../../../config/cargo';
 import { ModeSwitch } from './ModeSwitch';
 import { AdminCargoSwitch } from './AdminCargoSwitch';
 import { hasPermission, hasAnyView, showAccessDenied } from '../../../utils/permissions';
-import { useEmployeeMonitoringEnabled } from '../../../services/employeeMonitor';
 import {
   Home,
   Wallet,
@@ -67,7 +66,6 @@ interface MenuItem {
   permission?: string;
   noEmployee?: boolean; // owner-only: hidden from all employees regardless of their access rights
   isNew?: boolean;
-  needsEmployeeMonitoring?: boolean; // shown only when the backend switches Employee Monitoring on
 }
 
 interface MenuGroup {
@@ -230,7 +228,7 @@ const MENU_GROUPS: MenuGroup[] = [
       { name: 'Callback Requests', path: '/admin/callback-requests', icon: PhoneCall, permission: 'callbackRequests' },
       { name: 'System Logs', path: '/admin/system-logs', icon: ScrollText, noEmployee: true },
       { name: 'Audit Logs', path: '/admin/audit', icon: History, noEmployee: true },
-      { name: 'Employee Monitoring', path: '/admin/employee-monitoring', icon: UserCheck, noEmployee: true, isNew: true, needsEmployeeMonitoring: true },
+      { name: 'Employee Monitoring', path: '/admin/employee-monitoring', icon: UserCheck, noEmployee: true, isNew: true },
     ]
   },
   {
@@ -260,7 +258,6 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
   const { isAdmin, adminTab, isEmployee, employeeAccessRights, isSalesEmployee, salesHasAdminAccess } = useAdminTab();
   const { logout } = useAuth();
   const isDark = useTheme().theme === 'dark';
-  const employeeMonitoringOn = useEmployeeMonitoringEnabled() === true;
   const isAdminView = isAdmin && adminTab;
   const isImpersonating = !!localStorage.getItem('admin_token_backup');
   const { isCargo } = useShippingMode();
@@ -290,7 +287,6 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
       if (item.userOnly && isAdminView) return false;
       if (cargoView && !isCargoAllowedPath(resolvePath(item.path))) return false;
       if (isEmployee && item.noEmployee) return false;
-      if (item.needsEmployeeMonitoring && !employeeMonitoringOn) return false;
       if (hideLocked && isLocked(item.permission)) return false;
       return true;
     });

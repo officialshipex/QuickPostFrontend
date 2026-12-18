@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { apiClient } from './apiClient';
 
 /* Employee Monitoring (QuickPost's own admin-panel staff: operations, support, sales, interns).
@@ -8,34 +7,8 @@ import { apiClient } from './apiClient';
    - the admin reads it on System → Employee Monitoring (owner only)
    Dates are India time (YYYY-MM-DD). */
 
-/** Employee Monitoring is hidden unless the BACKEND .env has EMPLOYEE_MONITORING_ENABLED=true (read through
- *  GET /feature-flags, asked once per page load). Hidden = no menu item, no page, no tracking / late-login alert.
- *  If the backend can't be reached it stays hidden. */
-let monitoringFlag: boolean | null = null;
-let monitoringFlagRequest: Promise<boolean> | null = null;
-
-function loadEmployeeMonitoringFlag(): Promise<boolean> {
-  if (!monitoringFlagRequest) {
-    monitoringFlagRequest = apiClient
-      .get('/feature-flags')
-      .then(res => res?.data?.employeeMonitoring === true)
-      .catch(() => false)
-      .then(on => { monitoringFlag = on; return on; });
-  }
-  return monitoringFlagRequest;
-}
-
-/** true / false once the backend answered, null while still asking. */
-export function useEmployeeMonitoringEnabled(): boolean | null {
-  const [on, setOn] = useState<boolean | null>(monitoringFlag);
-  useEffect(() => {
-    if (monitoringFlag !== null) return;
-    let alive = true;
-    loadEmployeeMonitoringFlag().then(v => { if (alive) setOn(v); });
-    return () => { alive = false; };
-  }, []);
-  return on;
-}
+// Employee Monitoring is always on (no .env switch): the menu item and page are for the admin only, and
+// the server alone decides who is tracked.
 
 // ─── Types (as the backend sends them) ──────────────────────────────────────────────────────────────
 export interface MonitorSettings {

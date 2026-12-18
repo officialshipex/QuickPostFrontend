@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlarmClock, Check, Clock, ShieldCheck } from 'lucide-react';
 import { useAdminTab } from '../../context/AdminUserContext';
-import { useEmployeeMonitoringEnabled, activityApi, fmtClock, fmtLate, fmtTime, type TrackerDay } from '../../services/employeeMonitor';
+import { activityApi, fmtClock, fmtLate, fmtTime, type TrackerDay } from '../../services/employeeMonitor';
 import { getToken } from '../../utils/session';
 
 /* Runs inside the panel of every employee; the SERVER decides who is tracked (QuickPost's own admin-panel
@@ -104,11 +104,10 @@ function LateLoginAlert({ day, officeStart, onAcknowledge }: { day: TrackerDay; 
   );
 }
 
-/** Off unless the backend switches Employee Monitoring on (services/employeeMonitor.ts useEmployeeMonitoringEnabled). */
+/** Runs for employees only; the server decides whether this login is tracked. */
 export function EmployeeActivityTracker() {
-  const on = useEmployeeMonitoringEnabled() === true;
   const { isEmployee, loadingAdminTab } = useAdminTab();
-  return on && isEmployee && !loadingAdminTab ? <EmployeeActivityTrackerOn /> : null;
+  return isEmployee && !loadingAdminTab ? <EmployeeActivityTrackerOn /> : null;
 }
 
 function EmployeeActivityTrackerOn() {

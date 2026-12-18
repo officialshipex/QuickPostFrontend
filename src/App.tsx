@@ -126,13 +126,10 @@ const AdminPickupManifestDetails = lazy(() => import('./pages/admin/AdminPickupM
 const AdminCatalogue = lazy(() => import('./pages/admin/catalogue/AdminCatalogue').then(m => ({ default: m.AdminCatalogue })));
 const AdminEmployeeMonitoring = lazy(() => import('./pages/admin/monitoring/AdminEmployeeMonitoring').then(m => ({ default: m.AdminEmployeeMonitoring })));
 import { AdminShell } from './components/admin/layout/AdminShell';
-import { useEmployeeMonitoringEnabled } from './services/employeeMonitor';
 
-/** Employee Monitoring page only when the backend switches it on; waits for the answer instead of redirecting early. */
+/** Employee Monitoring page (always on; the backend allows the admin only). */
 function EmployeeMonitoringRoute() {
-  const on = useEmployeeMonitoringEnabled();
-  if (on === null) return null;
-  return on ? <SensitiveGate><AdminEmployeeMonitoring /></SensitiveGate> : <Navigate to="/admin/dashboard" replace />;
+  return <SensitiveGate><AdminEmployeeMonitoring /></SensitiveGate>;
 }
 const UserHome = lazy(() => import('./pages/admin/UserHome').then(m => ({ default: m.UserHome })));
 const BrandedTrackingBuilder = lazy(() => import('./pages/admin/brandedTracking/builder/BrandedTrackingBuilder').then(m => ({ default: m.BrandedTrackingBuilder })));
