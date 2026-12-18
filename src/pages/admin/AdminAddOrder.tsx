@@ -793,6 +793,8 @@ export function AdminAddOrder() {
       // optional Customer Order ID (saved as the order's clientOrderId)
       clientOrderId: customerOrderId.trim(),
       orderType,
+      // a clone of a cancelled Shopify order stays linked to that Shopify order (booking it fulfils it there again)
+      ...(cloneId && !isUpdate ? { cloneOf: cloneId } : {}),
     };
     if (orderType === 'B2C') {
       return {
