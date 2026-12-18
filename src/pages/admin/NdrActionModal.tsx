@@ -15,10 +15,13 @@ interface Props {
   onClose: () => void;
   order: any;
   onSubmit: (payload: any) => Promise<void>;
+  /** opens with this action already chosen ('RE-ATTEMPT' | 'CHANGE_ADDRESS' | 'RTO'), e.g. from the order details page */
+  initialAction?: string;
 }
 
-export function NdrActionModal({ isOpen, onClose, order, onSubmit }: Props) {
-  const [action,        setAction]        = useState('');
+export function NdrActionModal({ isOpen, onClose, order, onSubmit, initialAction }: Props) {
+  // callers mount the popup fresh each time it opens, so it starts from the action they chose (or none)
+  const [action,        setAction]        = useState(initialAction || '');
   const [remarks,       setRemarks]       = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
   const [deliverySlot,  setDeliverySlot]  = useState('');

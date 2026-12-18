@@ -9,7 +9,7 @@ import { confirmBulkAction } from '../../components/ui/BulkActionConfirm';
 import { OrderDetailsMobile } from '../../components/admin/orders/OrderDetailsMobile';
 import {
   ArrowLeft, AlertTriangle, Copy, Check, Truck, ClipboardList, MapPin, Navigation,
-  Package, Receipt, Map, History, X, Phone, Clock, Home, Info, FileText, Loader2, UserCircle,
+  Package, Receipt, Map, History, X, Clock, Home, Info, FileText, Loader2, UserCircle,
 } from 'lucide-react';
 import { Toast } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
@@ -19,6 +19,8 @@ import { OrderRefId } from '../../components/ui/OrderRefId';
 import { b2bBreakupRows, b2bIfApplicable, type B2BWorking } from '../../utils/b2bPriceBreakup';
 import { AddressAccuracyGauge } from '../../components/ui/AddressAccuracy';
 import { RaiseDisputeModal } from '../../components/weightDispute/RaiseDisputeModal';
+import { NdrActionModal } from './NdrActionModal';
+import { NdrStatusModal } from './NdrStatusModal';
 import { disputeTimeLeft } from '../../utils/weightDispute';
 
 // Milestone timeline icons are looked up dynamically by name (see getMilestonesFromStatus).
@@ -112,11 +114,9 @@ export interface OrderData {
   ndrStatus?: string;
   reattempt?: boolean;
   ndrReason?: string | { date?: string; reason?: string };
+  // one entry per NDR attempt, with that attempt's actions (courier raised it, seller re-attempt, ...)
   ndrHistory?: Array<{
-    date?: string;
-    reason?: string;
-    action?: string;
-    status?: string;
+    actions?: Array<{ action?: string; actionBy?: string; remark?: string; source?: string; date?: string }>;
   }>;
   awb_number?: string;
   // B2B: one AWB per extra box (the master is awb_number)
@@ -378,8 +378,18 @@ export function AdminOrderTracking() {
   const [showNdrHistory, setShowNdrHistory] = useState(false);
   const { toast: toastState, showToast: showToastMsg, closeToast } = useToast();
   const setToastMessage = (msg: string | null) => msg ? showToastMsg('success', msg) : closeToast();
-  const [showUpdateInfoModal, setShowUpdateInfoModal] = useState(false);
-  const [newPhoneNumber, setNewPhoneNumber] = useState('');
+
+  // Sends the NDR action to the courier (same endpoint as the NDR page), then reloads the order so its NDR status
+  // and history show the new state. Errors go back to the popup, which shows the courier's / backend's reason.
+  const submitNdrAction = async (payload: any) => {
+    const res = await apiClient.post('/ndr/ndr-process', payload);
+    if (!res.data?.success) throw new Error(res.data?.message || res.data?.data || 'Failed');
+    showToastMsg('success', 'NDR action submitted to the courier.');
+    if (orderId) apiClient.get(`/order/getOrderById/${orderId}`).then(r => setOrder(r.data?.order || r.data?.data || r.data)).catch(() => {});
+  };
+  // NDR action popup (the same one the NDR page uses): null = closed, else the action it opens with.
+  // The buttons here used to only show a "submitted" toast — nothing was sent to the courier.
+  const [ndrModalAction, setNdrModalAction] = useState<string | null>(null);
   const [shipOrder, setShipOrder] = useState<any | null>(null);
 
   // Raise dispute state
@@ -717,9 +727,9 @@ export function AdminOrderTracking() {
         courierLogo={(name) => (name && name !== '—' ? <CourierLogo name={name} size="md" /> : null)}
         onToast={(type, msg) => showToastMsg(type, msg)}
         onShowNdrHistory={() => setShowNdrHistory(true)}
-        onNdrReattempt={() => setToastMessage(`Re-attempt instruction submitted to ${courierName}!`)}
-        onNdrRto={() => setToastMessage(`RTO instruction submitted to ${courierName}!`)}
-        onNdrUpdateInfo={() => { setNewPhoneNumber(order?.receiverAddress?.phoneNumber || ''); setShowUpdateInfoModal(true); }}
+        onNdrReattempt={() => setNdrModalAction('RE-ATTEMPT')}
+        onNdrRto={() => setNdrModalAction('RTO')}
+        onNdrUpdateInfo={() => setNdrModalAction('CHANGE_ADDRESS')}
         onRaiseDispute={() => setShowRaiseDisputeModal(true)}
         canRaiseDispute={canRaiseDispute}
         disputeTimeLabel={disputeWindow?.label || ''}
@@ -1625,7 +1635,7 @@ export function AdminOrderTracking() {
                     )}
                     <button
                       disabled={!ndrButtonsEnabled}
-                      onClick={() => setToastMessage(`Re-attempt instruction submitted to ${courierName}!`)}
+                      onClick={() => setNdrModalAction('RE-ATTEMPT')}
                       className={`w-full text-[12px] font-bold py-2 rounded-lg transition-colors focus:outline-none ${ndrButtonsEnabled ? 'bg-[#00A86B] hover:bg-[#009B63] text-white cursor-pointer' : 'bg-[#E2E8F0] text-[#94A3B8] cursor-not-allowed'}`}
                     >
                       Request Re-attempt
@@ -1633,14 +1643,14 @@ export function AdminOrderTracking() {
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         disabled={!ndrButtonsEnabled}
-                        onClick={() => setToastMessage(`RTO instruction submitted to ${courierName}!`)}
+                        onClick={() => setNdrModalAction('RTO')}
                         className={`text-[12px] font-semibold py-2 rounded-lg transition-colors focus:outline-none ${ndrButtonsEnabled ? 'border border-red-200 bg-red-50/50 hover:bg-red-50 text-red-700 cursor-pointer' : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8] cursor-not-allowed'}`}
                       >
                         Initiate RTO
                       </button>
                       <button
                         disabled={!ndrButtonsEnabled}
-                        onClick={() => { setNewPhoneNumber(order.receiverAddress?.phoneNumber || ''); setShowUpdateInfoModal(true); }}
+                        onClick={() => setNdrModalAction('CHANGE_ADDRESS')}
                         className={`text-[12px] font-semibold py-2 rounded-lg transition-colors focus:outline-none ${ndrButtonsEnabled ? 'border border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#64748B] cursor-pointer' : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8] cursor-not-allowed'}`}
                       >
                         Update Info
@@ -1657,81 +1667,27 @@ export function AdminOrderTracking() {
         </div>
       </div>
 
-      {/* ── NDR HISTORY MODAL ───────────────────────────────────────────────────── */}
+      {/* ── NDR HISTORY: the NDR page's own popup. Each stored entry is one NDR attempt holding its list of
+           actions ({ actions: [{ action, actionBy, remark, source, date }] }); the old popup here read action / date /
+           reason straight off the attempt, so every row showed a bare "NDR Update". ── */}
       {showNdrHistory && (
-        <div className="fixed inset-0 bg-[#000000]/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] w-full max-w-md shadow-2xl overflow-hidden animate-fade-in">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex justify-between items-center bg-slate-50">
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-[#00A86B]" />
-                <h3 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">NDR Lifecycle History</h3>
-              </div>
-              <button onClick={() => setShowNdrHistory(false)} className="text-[#94A3B8] hover:text-[#0F172A] p-1.5 rounded-md hover:bg-slate-200 transition-colors focus:outline-none">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="p-5 max-h-[300px] overflow-y-auto pr-1">
-              <div className="relative pl-6 space-y-5 border-l-2 border-[#F0FDF4]">
-                {(order?.ndrHistory || []).map((h, i) => (
-                  <div key={i} className="relative">
-                    <div className="absolute -left-[31px] top-1.5 w-2 h-2 rounded-full bg-[#00A86B] border border-white" />
-                    <div className="text-[12px] leading-[18px] font-semibold text-[#0F172A]">{h.action || h.status || 'NDR Update'}</div>
-                    {h.date && <div className="text-[12px] leading-[18px] font-normal text-[#64748B] mt-0.5">{formatDate(h.date, true)}</div>}
-                    {h.reason && <div className="text-[12px] leading-[18px] font-normal text-[#94A3B8] mt-0.5">Reason: {h.reason}</div>}
-                  </div>
-                ))}
-                {(!order?.ndrHistory || order.ndrHistory.length === 0) && (
-                  <div className="text-[12px] leading-[18px] font-normal text-[#94A3B8] text-center py-4">No history available</div>
-                )}
-              </div>
-            </div>
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-[#E2E8F0] flex justify-end">
-              <button onClick={() => setShowNdrHistory(false)} className="bg-[#00A86B] hover:bg-[#009B63] text-white text-[12px] font-bold py-1.5 px-4 rounded-lg transition-colors shadow-sm focus:outline-none">
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+        <NdrStatusModal
+          isOpen={showNdrHistory}
+          setIsOpen={setShowNdrHistory}
+          ndrHistory={order?.ndrHistory || []}
+        />
       )}
 
-      {/* ── UPDATE INFO MODAL ───────────────────────────────────────────────────── */}
-      {showUpdateInfoModal && (
-        <div className="fixed inset-0 bg-[#000000]/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] w-full max-w-sm shadow-2xl overflow-hidden animate-fade-in">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex justify-between items-center bg-slate-50">
-              <div className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-[#00A86B]" />
-                <h3 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">Update Alternate Contact</h3>
-              </div>
-              <button onClick={() => setShowUpdateInfoModal(false)} className="text-[#94A3B8] hover:text-[#0F172A] p-1.5 rounded-md hover:bg-slate-200 transition-colors focus:outline-none">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] leading-4 font-semibold text-[#64748B] uppercase tracking-wider">Alternate Phone Number</label>
-                <input
-                  type="tel"
-                  value={newPhoneNumber}
-                  onChange={(e) => setNewPhoneNumber(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-xl border border-[#E2E8F0] text-[13px] bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#00A86B]/20 focus:border-[#00A86B] transition-all font-mono"
-                  placeholder="Enter 10-digit mobile number"
-                />
-              </div>
-            </div>
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-[#E2E8F0] flex justify-end gap-2">
-              <button onClick={() => setShowUpdateInfoModal(false)} className="border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#64748B] text-[12px] font-bold py-1.5 px-4 rounded-lg transition-colors focus:outline-none">
-                Cancel
-              </button>
-              <button
-                onClick={() => { setShowUpdateInfoModal(false); setToastMessage(`Alternate number updated. Instructions sent to ${courierName}!`); }}
-                className="bg-[#00A86B] hover:bg-[#009B63] text-white text-[12px] font-bold py-1.5 px-4 rounded-lg transition-colors shadow-sm focus:outline-none"
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* ── NDR ACTION (real: POST /ndr/ndr-process, same as the NDR page) ─────── */}
+      {order && ndrModalAction && (
+        <NdrActionModal
+          key={ndrModalAction}
+          isOpen
+          initialAction={ndrModalAction}
+          order={order}
+          onClose={() => setNdrModalAction(null)}
+          onSubmit={submitNdrAction}
+        />
       )}
 
       {/* ── RAISE DISPUTE MODAL ─────────────────────────────────────────────────── */}
