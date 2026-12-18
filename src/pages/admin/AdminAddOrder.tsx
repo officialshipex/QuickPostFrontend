@@ -349,21 +349,35 @@ export function AdminAddOrder() {
   }, [pinCode]);
 
   // ── Pickup modal pincode lookup ──
+  // City / state come only from this lookup. A pincode that is not found clears them and the address cannot be
+  // saved (the backend refuses it too) — no courier can pick up from a pincode that does not exist.
+  const [pickupPinCheck, setPickupPinCheck] = useState<{ pin: string; found: boolean } | null>(null);
   useEffect(() => {
-    if (pickupForm.pinCode.length !== 6) return;
+    const pin = pickupForm.pinCode;
+    if (pin.length !== 6) {
+      setPickupForm(prev => (prev.city || prev.state ? { ...prev, city: '', state: '' } : prev));
+      setPickupPinCheck(null);
+      return;
+    }
+    let cancelled = false;
     setPickupPincodeLoading(true);
     apiClient
-      .get(`/order/pincode/${pickupForm.pinCode}`)
+      .get(`/order/pincode/${pin}`)
       .then(res => {
+        if (cancelled) return;
         const data = res.data?.data || res.data;
-        setPickupForm(prev => ({
-          ...prev,
-          city: data?.city || prev.city,
-          state: data?.state || prev.state,
-        }));
+        const city = data?.city || '';
+        const state = data?.state || '';
+        setPickupForm(prev => ({ ...prev, city, state }));
+        setPickupPinCheck({ pin, found: !!(city && state) });
       })
-      .catch(() => {})
-      .finally(() => setPickupPincodeLoading(false));
+      .catch(() => {
+        if (cancelled) return;
+        setPickupForm(prev => ({ ...prev, city: '', state: '' }));
+        setPickupPinCheck({ pin, found: false });
+      })
+      .finally(() => { if (!cancelled) setPickupPincodeLoading(false); });
+    return () => { cancelled = true; };
   }, [pickupForm.pinCode]);
 
   // ── Match prefill pickup once addresses are loaded ──
@@ -538,10 +552,6 @@ export function AdminAddOrder() {
           const rawPin = (a.postcode || '').replace(/\D/g, '').slice(0, 6);
           const pin = rawPin || (data?.display_name || '').match(/\b(\d{6})\b/)?.[1] || '';
 
-          // City: Nominatim uses different fields across Indian cities
-          const city = a.city || a.town || a.municipality || a.city_district || a.village || a.suburb || a.county || '';
-          const state = a.state || '';
-
           // Street: include pedestrian/path/quarter for dense urban Indian areas
           const streetParts = [
             a.house_number,
@@ -551,20 +561,22 @@ export function AdminAddOrder() {
           ].filter(Boolean);
           const streetAddress = streetParts.length ? streetParts.join(', ') : (data?.display_name || '');
 
+          // city / state are NOT taken from the map: they always come from our pincode lookup (the map's
+          // postcode can be wrong, e.g. 300101 for Alwar 301001 — the lookup then says "not found")
           setPickupForm(prev => ({
             ...prev,
             address: streetAddress || prev.address,
             pinCode: pin || prev.pinCode,
-            city: city || prev.city,
-            state: state || prev.state,
           }));
           setPickupLocationSearch(streetAddress || data?.display_name || '');
 
-          // Warn (amber) if critical fields couldn't be filled — not a hard error
-          if (!pin || !city || !state) {
+          // Warn (amber): the pincode from the map must be checked by the seller
+          if (!pin) {
             setLocationDetectWarning(
-              'Location detected but some fields (pincode/city/state) could not be auto-filled. Please complete them manually.'
+              'Location detected but the pincode could not be auto-filled. Please enter the pincode — city and state fill from it.'
             );
+          } else {
+            setLocationDetectWarning(`Pincode ${pin} was taken from your location. Please check it is correct — city and state fill from the pincode.`);
           }
         } catch {
           setLocationDetectError('Could not determine your address from the detected location. Please enter it manually.');
@@ -614,16 +626,13 @@ export function AdminAddOrder() {
   const handlePickupLocationSelect = (item: any) => {
     const a = item.address || {};
     const pin = (a.postcode || '').replace(/\D/g, '').slice(0, 6);
-    const city = a.city || a.town || a.village || a.suburb || a.county || '';
-    const state = a.state || '';
     const streetParts = [a.house_number, a.road || a.neighbourhood, a.suburb].filter(Boolean);
     const streetAddress = streetParts.length ? streetParts.join(', ') : item.display_name;
+    // city / state come only from our pincode lookup, never from the map
     setPickupForm(prev => ({
       ...prev,
       address: streetAddress || prev.address,
       pinCode: pin || prev.pinCode,
-      city: city || prev.city,
-      state: state || prev.state,
     }));
     setPickupLocationSearch(item.display_name);
     setPickupLocationSuggestions([]);
@@ -679,8 +688,8 @@ export function AdminAddOrder() {
     // couriers refuse a pickup address that is only words (same rule as the backend)
     else if (!/\d/.test(pickupForm.address)) e.address = 'Please add House No / Flat No / Plot No. The pickup address cannot be only text.';
     if (!pickupForm.pinCode.trim() || pickupForm.pinCode.length < 6) e.pinCode = 'Valid 6-digit pincode required';
-    if (!pickupForm.city.trim()) e.city = 'Required';
-    if (!pickupForm.state.trim()) e.state = 'Required';
+    else if (pickupPincodeLoading || pickupPinCheck?.pin !== pickupForm.pinCode) e.pinCode = 'Checking the pincode, please wait a moment and save again';
+    else if (!pickupPinCheck.found || !pickupForm.city.trim() || !pickupForm.state.trim()) e.pinCode = `Pincode ${pickupForm.pinCode} was not found. Please check the pincode.`;
     setPickupFormErrors(e);
     if (Object.keys(e).length > 0) {
       // a contact field is wrong: open that section so the message is visible
@@ -1752,6 +1761,9 @@ export function AdminAddOrder() {
                         className={`w-full h-11 px-4 border rounded-full text-[13px] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-1 focus:ring-[#00A86B] ${pickupFormErrors.pinCode ? 'border-red-400' : 'border-[#E2E8F0]'}`} />
                       {pickupPincodeLoading && <Loader2 className="w-4 h-4 text-[#00A86B] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />}
                     </div>
+                    {!pickupFormErrors.pinCode && !pickupPincodeLoading && pickupPinCheck && pickupPinCheck.pin === pickupForm.pinCode && !pickupPinCheck.found && (
+                      <p className="text-[12px] md:text-[11px] text-red-500 mt-1">Pincode {pickupForm.pinCode} was not found. Please check the pincode.</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">City <span className="text-red-500">*</span></label>

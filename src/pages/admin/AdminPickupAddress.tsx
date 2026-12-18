@@ -96,6 +96,9 @@ export function AdminPickupAddress() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [pincodeLoading, setPincodeLoading] = useState(false);
+  // the pincode our lookup checked, and whether it is a real pincode. City / state come only from that lookup;
+  // an address whose pincode is not found cannot be saved (the backend refuses it too).
+  const [pinCheck, setPinCheck] = useState<{ pin: string; found: boolean } | null>(null);
 
   // Same-as-Add-Order drawer extras: tag, geolocation, manual search-autocomplete, collapsibles
   const [addressTag, setAddressTag] = useState<'Home' | 'Work' | 'Warehouse' | 'Other'>('Home');
@@ -170,6 +173,7 @@ export function AdminPickupAddress() {
     const pin = form.pinCode;
     if (pin.length !== 6) {
       setForm(f => ({ ...f, city: '', state: '' }));
+      setPinCheck(null);
       return;
     }
     let cancelled = false;
@@ -178,10 +182,15 @@ export function AdminPickupAddress() {
       .then(res => {
         if (cancelled) return;
         const d = res.data;
-        setForm(f => ({ ...f, city: d.city || d.District || '', state: d.state || d.State || '' }));
+        const city = d.city || d.District || '';
+        const state = d.state || d.State || '';
+        setForm(f => ({ ...f, city, state }));
+        setPinCheck({ pin, found: !!(city && state) });
       })
       .catch(() => {
-        if (!cancelled) setForm(f => ({ ...f, city: '', state: '' }));
+        if (cancelled) return;
+        setForm(f => ({ ...f, city: '', state: '' }));
+        setPinCheck({ pin, found: false });
       })
       .finally(() => { if (!cancelled) setPincodeLoading(false); });
     return () => { cancelled = true; };
@@ -219,8 +228,8 @@ export function AdminPickupAddress() {
     // couriers refuse a pickup address that is only words (same rule as the backend)
     else if (!/\d/.test(form.address)) e.address = 'Please add House No / Flat No / Plot No. The pickup address cannot be only text.';
     if (!form.pinCode.trim() || form.pinCode.length < 6) e.pinCode = 'Valid 6-digit pincode required';
-    if (!form.city.trim()) e.city = 'Pincode lookup failed — enter city manually';
-    if (!form.state.trim()) e.state = 'Pincode lookup failed — enter state manually';
+    else if (pincodeLoading || pinCheck?.pin !== form.pinCode) e.pinCode = 'Checking the pincode, please wait a moment and save again';
+    else if (!pinCheck.found || !form.city.trim() || !form.state.trim()) e.pinCode = `Pincode ${form.pinCode} was not found. Please check the pincode.`;
     return e;
   };
 
@@ -402,8 +411,6 @@ export function AdminPickupAddress() {
 
           const rawPin = (a.postcode || '').replace(/\D/g, '').slice(0, 6);
           const pin = rawPin || (data?.display_name || '').match(/\b(\d{6})\b/)?.[1] || '';
-          const city = a.city || a.town || a.municipality || a.city_district || a.village || a.suburb || a.county || '';
-          const state = a.state || '';
           const streetParts = [
             a.house_number,
             a.road || a.pedestrian || a.footway || a.path,
@@ -412,19 +419,21 @@ export function AdminPickupAddress() {
           ].filter(Boolean);
           const streetAddress = streetParts.length ? streetParts.join(', ') : (data?.display_name || '');
 
+          // city / state are NOT taken from the map: they always come from our pincode lookup (the map's
+          // postcode can be wrong, e.g. 300101 for Alwar 301001 — the lookup then says "not found")
           setForm(prev => ({
             ...prev,
             address: streetAddress || prev.address,
             pinCode: pin || prev.pinCode,
-            city: city || prev.city,
-            state: state || prev.state,
           }));
           setLocationSearch(streetAddress || data?.display_name || '');
 
-          if (!pin || !city || !state) {
+          if (!pin) {
             setLocationDetectWarning(
-              'Location detected but some fields (pincode/city/state) could not be auto-filled. Please complete them manually.'
+              'Location detected but the pincode could not be auto-filled. Please enter the pincode — city and state fill from it.'
             );
+          } else {
+            setLocationDetectWarning(`Pincode ${pin} was taken from your location. Please check it is correct — city and state fill from the pincode.`);
           }
         } catch {
           setLocationDetectError('Could not determine your address from the detected location. Please enter it manually.');
@@ -474,16 +483,13 @@ export function AdminPickupAddress() {
   const handleLocationSelect = (item: any) => {
     const a = item.address || {};
     const pin = (a.postcode || '').replace(/\D/g, '').slice(0, 6);
-    const city = a.city || a.town || a.village || a.suburb || a.county || '';
-    const state = a.state || '';
     const streetParts = [a.house_number, a.road || a.neighbourhood, a.suburb].filter(Boolean);
     const streetAddress = streetParts.length ? streetParts.join(', ') : item.display_name;
+    // city / state come only from our pincode lookup, never from the map
     setForm(prev => ({
       ...prev,
       address: streetAddress || prev.address,
       pinCode: pin || prev.pinCode,
-      city: city || prev.city,
-      state: state || prev.state,
     }));
     setLocationSearch(item.display_name);
     setLocationSuggestions([]);
@@ -1219,6 +1225,9 @@ export function AdminPickupAddress() {
                           className={`w-full h-11 px-4 border rounded-full text-[13px] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-1 focus:ring-[#00A86B] ${errors.pinCode ? 'border-red-400' : 'border-[#E2E8F0]'}`} />
                         {pincodeLoading && <Loader2 className="w-4 h-4 text-[#00A86B] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />}
                       </div>
+                      {!errors.pinCode && !pincodeLoading && pinCheck && pinCheck.pin === form.pinCode && !pinCheck.found && (
+                        <p className="text-[12px] md:text-[11px] text-red-500 mt-1">Pincode {form.pinCode} was not found. Please check the pincode.</p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">City <span className="text-red-500">*</span></label>

@@ -2,33 +2,39 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlarmClock, Check, Clock } from 'lucide-react';
+import { AlarmClock, Check, Clock, ShieldCheck } from 'lucide-react';
 import { useAdminTab } from '../../context/AdminUserContext';
-import {
-  useEmployeeMonitoringEnabled, OFFICE_START_LABEL, acknowledgeLate, dayKey, logActivity, minutesLate, pageLabel, recordLogin, todayRecord, touchActive,
-  type AttendanceRecord, type EmployeeIdentity,
-} from '../../services/employeeMonitor';
-import { getRoleFromToken, getToken } from '../../utils/session';
+import { useEmployeeMonitoringEnabled, activityApi, fmtClock, fmtLate, fmtTime, type TrackerDay } from '../../services/employeeMonitor';
+import { getToken } from '../../utils/session';
 
-/* Runs inside the panel for QuickPost admin-panel employees only (not sellers, not their staff, not the owner).
-   - first load of the day: stores the login time; after 10:00 AM it shows the late-login alert
-   - every page opened is added to the employee's activity log
-   - a heartbeat keeps "last active"; 15 min without input logs "idle", the next input logs "back"
-   UI-only for now — see services/employeeMonitor.ts for the backend TODOs. */
+/* Runs inside the panel of every employee; the SERVER decides who is tracked (QuickPost's own admin-panel
+   staff, not sellers' staff, not "login as employee") and answers { tracked: false } for everyone else.
+   - first load: records the page and shows the late-login alert if the day started late
+   - every page opened is recorded
+   - one tab per browser sends a heartbeat every minute: "active" if there was mouse / keyboard / scroll input
+     (in any tab of the panel) within the idle limit, else "idle"; the server counts the time
+   - after 60 minutes without input the heartbeats stop (shown as offline, idle time stops growing)
+   - logging out records "Logged out" */
 
-const IDLE_MS = 15 * 60 * 1000;
-const HEARTBEAT_MS = 60 * 1000;
+const BEAT_MS = 60 * 1000;
+const TICK_MS = 15 * 1000;
+const STOP_AFTER_IDLE_MS = 60 * 60 * 1000;
+const LEADER_STALE_MS = 75 * 1000;
+const INPUT_KEY = 'qp_emp_last_input';
+const LEADER_KEY = 'qp_emp_beat_leader';
+const NOTICE_KEY = 'qp_emp_monitor_notice_v1';
 const REASONS = ['Traffic', 'Metro / bus delay', 'Doctor appointment', 'Personal work', 'Approved by manager'];
 
-const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
-const fmtLate = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`);
+const readNum = (k: string) => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } };
+const writeStr = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
-function LateLoginAlert({ record, preview = false, onAcknowledge }: { record: AttendanceRecord; preview?: boolean; onAcknowledge: (reason: string) => void }) {
-  const late = record.late;
+function LateLoginAlert({ day, officeStart, onAcknowledge }: { day: TrackerDay; officeStart: string; onAcknowledge: (reason: string) => void }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
   const [reason, setReason] = useState('');
   const [chip, setChip] = useState('');
+  const [busy, setBusy] = useState(false);
+  const start = fmtClock(officeStart);
   const finalReason = (chip && chip !== 'Other' ? chip : '') + (reason.trim() ? (chip && chip !== 'Other' ? ` — ${reason.trim()}` : reason.trim()) : '');
 
   return (
@@ -40,30 +46,18 @@ function LateLoginAlert({ record, preview = false, onAcknowledge }: { record: At
         initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.98 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
       >
-        <div className={`h-1 ${late ? 'bg-[#F59E0B]' : 'bg-[#00A86B]'}`} />
+        <div className="h-1 bg-[#F59E0B]" />
         <div className="p-6">
-          {preview && (
-            <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-xl bg-[#EEF2FF] border border-[#E0E7FF] text-[11.5px] text-[#4338CA]">
-              <span className="px-1.5 py-0.5 rounded bg-[#4338CA] text-white text-[9.5px] font-bold tracking-wider">DEV</span>
-              Development preview — on the live site this appears only for logins after {OFFICE_START_LABEL}.
-            </div>
-          )}
           <div className="flex items-start gap-3.5">
-            <motion.span
-              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${late ? 'bg-[#FFF7ED] text-[#EA580C]' : 'bg-[#E6F9F2] text-[#00A86B]'}`}
-              animate={{ rotate: [0, -12, 10, -8, 6, 0] }} transition={{ duration: 0.9, delay: 0.25 }}
-            >
+            <motion.span className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-[#FFF7ED] text-[#EA580C]"
+              animate={{ rotate: [0, -12, 10, -8, 6, 0] }} transition={{ duration: 0.9, delay: 0.25 }}>
               <AlarmClock className="w-[22px] h-[22px]" />
             </motion.span>
             <div className="min-w-0">
-              <h2 id="late-title" className="text-[16px] font-bold text-[#0F172A] leading-tight">{late ? 'Late login recorded' : 'Login recorded — on time'}</h2>
+              <h2 id="late-title" className="text-[16px] font-bold text-[#0F172A] leading-tight">Late login recorded</h2>
               <p className="text-[13px] text-[#475569] mt-1 leading-relaxed">
-                {late ? (
-                  <>You logged in at <b className="text-[#0F172A]">{fmtTime(record.loginAt)}</b>, which is{' '}
-                  <b className="text-[#C2410C]">{fmtLate(record.lateByMin)}</b> after the {OFFICE_START_LABEL} start time.</>
-                ) : (
-                  <>You logged in at <b className="text-[#0F172A]">{fmtTime(record.loginAt)}</b>, before the {OFFICE_START_LABEL} start time.</>
-                )}
+                You started at <b className="text-[#0F172A]">{fmtTime(day.firstActiveAt)}</b>, which is{' '}
+                <b className="text-[#C2410C]">{fmtLate(day.lateByMin)}</b> after the {start} start time.
               </p>
             </div>
           </div>
@@ -71,20 +65,20 @@ function LateLoginAlert({ record, preview = false, onAcknowledge }: { record: At
           <div className="mt-4 grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-[#E2E8F0] px-3 py-2">
               <div className="text-[11px] text-[#64748B]">Start time</div>
-              <div className="text-[13.5px] font-bold text-[#0F172A] tabular-nums mt-0.5">{OFFICE_START_LABEL}</div>
+              <div className="text-[13.5px] font-bold text-[#0F172A] tabular-nums mt-0.5">{start}</div>
             </div>
-            <div className={`rounded-xl border px-3 py-2 ${late ? 'border-[#FED7AA] bg-[#FFF7ED]' : 'border-[#B9EFDB] bg-[#E6F9F2]'}`}>
-              <div className={`text-[11px] ${late ? 'text-[#9A3412]' : 'text-[#00875A]'}`}>Your login</div>
-              <div className={`text-[13.5px] font-bold tabular-nums mt-0.5 ${late ? 'text-[#C2410C]' : 'text-[#00875A]'}`}>{fmtTime(record.loginAt)}</div>
+            <div className="rounded-xl border px-3 py-2 border-[#FED7AA] bg-[#FFF7ED]">
+              <div className="text-[11px] text-[#9A3412]">You started</div>
+              <div className="text-[13.5px] font-bold tabular-nums mt-0.5 text-[#C2410C]">{fmtTime(day.firstActiveAt)}</div>
             </div>
             <div className="rounded-xl border border-[#E2E8F0] px-3 py-2">
               <div className="text-[11px] text-[#64748B] flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-pulse" />Current time</div>
-              <div className="text-[13.5px] font-bold text-[#0F172A] tabular-nums mt-0.5">{now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })}</div>
+              <div className="text-[13.5px] font-bold text-[#0F172A] tabular-nums mt-0.5">{now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}</div>
             </div>
           </div>
-          <p className="mt-2 text-[11.5px] text-[#64748B] flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-[#94A3B8]" />Today: {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <p className="mt-2 text-[11.5px] text-[#64748B] flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-[#94A3B8]" />Today: {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })}</p>
 
-          {late && <div className="mt-4">
+          <div className="mt-4">
             <div className="text-[12px] font-semibold text-[#334155] mb-2">Reason <span className="font-normal text-[#94A3B8]">(optional, shared with your manager)</span></div>
             <div className="flex flex-wrap gap-1.5">
               {[...REASONS, 'Other'].map(r => (
@@ -94,14 +88,14 @@ function LateLoginAlert({ record, preview = false, onAcknowledge }: { record: At
                 </button>
               ))}
             </div>
-            <textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={200} rows={2} placeholder="Add a note (optional)"
+            <textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={160} rows={2} placeholder="Add a note (optional)"
               className="mt-2 w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] resize-none focus:outline-none focus:border-[#00A86B] focus:ring-[3px] focus:ring-[#00A86B]/12" />
-          </div>}
+          </div>
 
-          <p className="mt-3 text-[11.5px] text-[#94A3B8]">This login time is saved to your attendance. Your activity in the panel is logged for audit.</p>
+          <p className="mt-3 text-[11.5px] text-[#94A3B8]">Your start time is saved to your attendance. Working time is measured from your activity in this panel (pages, mouse and keyboard).</p>
 
-          <button onClick={() => onAcknowledge(finalReason)}
-            className="mt-4 w-full h-10 rounded-full bg-[#0F172A] hover:bg-[#1E293B] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors">
+          <button disabled={busy} onClick={() => { setBusy(true); onAcknowledge(finalReason); }}
+            className="mt-4 w-full h-10 rounded-full bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-60 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors">
             <Check className="w-4 h-4" /> {finalReason ? 'Submit & continue' : 'I understand'}
           </button>
         </div>
@@ -112,91 +106,144 @@ function LateLoginAlert({ record, preview = false, onAcknowledge }: { record: At
 
 /** Off unless the backend switches Employee Monitoring on (services/employeeMonitor.ts useEmployeeMonitoringEnabled). */
 export function EmployeeActivityTracker() {
-  return useEmployeeMonitoringEnabled() === true ? <EmployeeActivityTrackerOn /> : null;
+  const on = useEmployeeMonitoringEnabled() === true;
+  const { isEmployee, loadingAdminTab } = useAdminTab();
+  return on && isEmployee && !loadingAdminTab ? <EmployeeActivityTrackerOn /> : null;
 }
 
 function EmployeeActivityTrackerOn() {
-  const { isEmployee, loadingAdminTab, employeeId, userName, userEmail, isSalesEmployee } = useAdminTab();
   const location = useLocation();
-  const [lateRecord, setLateRecord] = useState<AttendanceRecord | null>(null);
-  const [preview, setPreview] = useState(false);
+  const [tracked, setTracked] = useState(false);
+  const [lateDay, setLateDay] = useState<TrackerDay | null>(null);
+  const [officeStart, setOfficeStart] = useState('10:00');
+  const [notice, setNotice] = useState(false);
+  const idleMs = useRef(5 * 60 * 1000);
   const lastPath = useRef('');
-  const idle = useRef(false);
-  const lastInput = useRef(Date.now());
+  const token = useRef<string | null>(getToken());
 
-  // QuickPost admin-panel employees only. An employee token has no isAdmin flag; the admin side is told by the
-  // employee's parentType (same rule as getRoleFromToken / the employee login redirect).
-  const token = getToken();
-  const adminEmployee = isEmployee && !!token && getRoleFromToken(token) === 'admin';
-  // Development: track every employee login (sales interns included) so the alert can be checked locally.
-  const DEV = import.meta.env.DEV;
-  const active = (DEV ? isEmployee : adminEmployee) && !loadingAdminTab && !!(employeeId || userEmail);
-
+  // start: the server says whether this person is tracked
   useEffect(() => {
-    if (!DEV || loadingAdminTab) return;
-    console.info('[EmployeeMonitor]', { isEmployee, role: token ? getRoleFromToken(token) : null, employeeId, email: userEmail, adminEmployee, active, startTime: OFFICE_START_LABEL });
-  }, [DEV, loadingAdminTab, active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const emp: EmployeeIdentity = { employeeId: employeeId || userEmail, name: userName || userEmail, email: userEmail, team: isSalesEmployee ? 'Sales' : 'Admin panel' };
+    let alive = true;
+    const path = location.pathname;
+    lastPath.current = path;
+    activityApi.start(path).then(r => {
+      if (!alive || !r?.tracked) return;
+      if (r.settings) { idleMs.current = r.settings.idleMinutes * 60 * 1000; setOfficeStart(r.settings.officeStart); }
+      setTracked(true);
+      try { if (!localStorage.getItem(NOTICE_KEY)) setNotice(true); } catch { /* storage blocked */ }
+      const d = r.day;
+      if (d && d.late && !d.lateAckAt) {
+        setLateDay(d);
+        const k = `qp_emp_late_alert_${d.date}`;
+        if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); activityApi.event('late_alert').catch(() => {}); }
+      }
+    }).catch(() => { /* backend down: nothing tracked, panel works as usual */ });
+    return () => { alive = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // login (once per browser session per day)
+  // pages opened (the first one was recorded by start)
   useEffect(() => {
-    if (!active) return;
-    const key = `qp_emp_login_${emp.employeeId}_${dayKey()}`;
-    let record = todayRecord(emp.employeeId);
-    if (!sessionStorage.getItem(key) || !record) {
-      sessionStorage.setItem(key, '1');
-      record = recordLogin(emp).record;
-    }
-    // the late alert stays until the employee acknowledges it (also after a refresh or a second login)
-    if (record.late && !record.lateAckAt) {
-      setLateRecord(record);
-      logActivity(emp, 'late_alert', `Late login alert shown (${record.lateByMin || minutesLate(new Date(record.loginAt))} min late)`);
-    } else if (DEV && !sessionStorage.getItem(`qp_emp_preview_${emp.employeeId}`)) {
-      // development only: show the alert once per session even when on time / already acknowledged
-      setPreview(true);
-      setLateRecord(record);
-    }
-  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // page views
-  useEffect(() => {
-    if (!active) return;
+    if (!tracked) return;
     const path = location.pathname;
     if (path === lastPath.current) return;
     lastPath.current = path;
-    logActivity(emp, 'page_view', `Opened ${pageLabel(path)}`, path);
-    touchActive(emp.employeeId);
-  }, [active, location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+    activityApi.event('page_view', path).catch(() => {});
+  }, [tracked, location.pathname]);
 
-  // heartbeat + idle / back
+  // input (shared by every tab) + heartbeat from one tab
   useEffect(() => {
-    if (!active) return;
+    if (!tracked) return;
+    const tabId = Math.random().toString(36).slice(2);
+    let lastWrite = 0;
+    let localInput = Date.now();
+    let lastSent = 0;
+    let prevState: 'active' | 'idle' | 'away' | null = null;
+    writeStr(INPUT_KEY, String(localInput));
+
     const onInput = () => {
-      lastInput.current = Date.now();
-      if (idle.current) { idle.current = false; logActivity(emp, 'return', 'Back after being idle'); touchActive(emp.employeeId); }
+      localInput = Date.now();
+      if (localInput - lastWrite > 5000) { lastWrite = localInput; writeStr(INPUT_KEY, String(localInput)); }
     };
+
     const tick = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (!idle.current && Date.now() - lastInput.current > IDLE_MS) { idle.current = true; logActivity(emp, 'idle', 'Idle for 15 min'); return; }
-      if (!idle.current) touchActive(emp.employeeId);
+      const now = Date.now();
+      const lastInput = Math.max(localInput, readNum(INPUT_KEY));
+      const quiet = now - lastInput;
+      const state: 'active' | 'idle' | 'away' = quiet >= STOP_AFTER_IDLE_MS ? 'away' : quiet >= idleMs.current ? 'idle' : 'active';
+
+      // one tab sends: the one that holds the leader mark, or any tab once the mark is stale
+      let leader: { tab: string; at: number } | null;
+      try { leader = JSON.parse(localStorage.getItem(LEADER_KEY) || 'null'); } catch { leader = null; }
+      const iLead = !leader || leader.tab === tabId || now - Number(leader.at || 0) > LEADER_STALE_MS;
+      if (!iLead) { prevState = null; return; }
+      writeStr(LEADER_KEY, JSON.stringify({ tab: tabId, at: now }));
+
+      if (prevState && prevState !== state) {
+        if (state === 'idle' && prevState === 'active') activityApi.event('idle').catch(() => {});
+        if (state === 'active' && prevState !== 'active') { activityApi.event('return', lastPath.current).catch(() => {}); lastSent = 0; }
+      }
+      prevState = state;
+      if (state === 'away') return; // no heartbeat: shown as offline, idle time stops
+      if (now - lastSent >= BEAT_MS - 2000) {
+        lastSent = now;
+        activityApi.heartbeat(state, lastPath.current).catch(() => {});
+      }
     };
-    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
-    events.forEach(e => window.addEventListener(e, onInput, { passive: true }));
-    const t = window.setInterval(tick, HEARTBEAT_MS);
-    return () => { events.forEach(e => window.removeEventListener(e, onInput)); window.clearInterval(t); };
-  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const onVisible = () => { if (document.visibilityState === 'visible') { onInput(); tick(); } };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
+    events.forEach(e => window.addEventListener(e, onInput, { passive: true, capture: true }));
+    let lastMove = 0;
+    const onMove = () => { const t = Date.now(); if (t - lastMove > 2000) { lastMove = t; onInput(); } };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    document.addEventListener('visibilitychange', onVisible);
+    const t = window.setInterval(tick, TICK_MS);
+    const first = window.setTimeout(tick, 2000);
+    return () => {
+      events.forEach(e => window.removeEventListener(e, onInput, { capture: true }));
+      window.removeEventListener('pointermove', onMove);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(t);
+      window.clearTimeout(first);
+      try { const l = JSON.parse(localStorage.getItem(LEADER_KEY) || 'null'); if (l?.tab === tabId) localStorage.removeItem(LEADER_KEY); } catch { /* ignore */ }
+    };
+  }, [tracked]);
+
+  // logged out: the panel unmounts and the token is gone from storage
+  useEffect(() => {
+    if (!tracked) return;
+    const t = token.current;
+    return () => {
+      if (t && !getToken()) activityApi.logoutBeacon(t);
+    };
+  }, [tracked]);
 
   return createPortal(
     <AnimatePresence>
-      {lateRecord && (
+      {notice && !lateDay && (
+        <motion.div key="notice" role="status"
+          className="qp-jakarta fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-[380px] z-[1100] bg-white rounded-2xl border border-[#E2E8F0] shadow-[0_20px_50px_-20px_rgba(15,23,42,0.35)] p-4"
+          initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>
+          <div className="flex gap-3">
+            <span className="w-9 h-9 rounded-xl bg-[#E6F9F2] text-[#00A86B] flex items-center justify-center shrink-0"><ShieldCheck className="w-[18px] h-[18px]" /></span>
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold text-[#0F172A]">Working time is recorded</div>
+              <p className="text-[12px] text-[#475569] mt-0.5 leading-relaxed">
+                While you use this panel, your start time ({fmtClock(officeStart)} start), the pages you open and whether you are active or idle are saved for attendance.
+                Nothing outside this panel is recorded: no screen, camera, other tabs or apps.
+              </p>
+              <button onClick={() => { try { localStorage.setItem(NOTICE_KEY, '1'); } catch { /* ignore */ } setNotice(false); }}
+                className="mt-2.5 h-8 px-4 rounded-full bg-[#0F172A] hover:bg-[#1E293B] text-white text-[12px] font-semibold">Got it</button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+      {lateDay && (
         <LateLoginAlert
-          record={lateRecord}
-          preview={preview}
+          day={lateDay}
+          officeStart={officeStart}
           onAcknowledge={reason => {
-            if (lateRecord.late && !lateRecord.lateAckAt) acknowledgeLate(emp, lateRecord.id, reason || undefined);
-            if (preview) sessionStorage.setItem(`qp_emp_preview_${emp.employeeId}`, '1');
-            setPreview(false);
-            setLateRecord(null);
+            activityApi.lateAck(reason).catch(() => {}).finally(() => setLateDay(null));
           }}
         />
       )}

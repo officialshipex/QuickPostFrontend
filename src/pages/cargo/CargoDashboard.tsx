@@ -17,7 +17,7 @@ import { TruncatedText } from '../../components/ui/TruncatedText';
 import { ProtectedAdImage } from '../../components/ui/ProtectedAdImage';
 import { useUserSearchFilter } from '../../hooks/filters/useUserSearchFilter';
 import { UserOnboarding } from '../../components/admin/dashboard/UserOnboarding';
-import { MobileDateFilter } from '../../components/admin/dashboard/MobileDateFilter';
+import { DashboardToolbar } from '../../components/admin/dashboard/DashboardToolbar';
 import {
   RefreshCcw, Package, IndianRupee, Users, CreditCard, Search, X,
   ShoppingCart, Clock, AlertTriangle, CheckCircle2, RotateCcw,
@@ -396,41 +396,18 @@ export function CargoDashboard() {
         {/* Admin announcements (seller's own Cargo dashboard) */}
         <AnnouncementBanner enabled={!isAdminView} className="mb-4" />
 
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 mb-4">
-          <div className="flex items-center justify-between gap-3 lg:contents">
-            {/* Mobile — short title with the active range */}
-            <div className="lg:hidden min-w-0">
-              <p className="text-[15px] font-bold text-[#0F172A] leading-5">My Dashboard</p>
-              <p className="text-[11px] font-medium text-[#94A3B8] leading-4 truncate">{fd(filters.dateRange.start)} – {fd(filters.dateRange.end)}</p>
-            </div>
-            {/* Dashboard name + range label — desktop only */}
-            <div className="hidden lg:flex items-center gap-2 text-[11px] font-medium text-[#64748B] min-w-0">
-              {isUserRoute ? 'My Dashboard' : userMongoId ? `${userQuery.split(' (')[0]}'s Dashboard` : 'Platform Dashboard'}
-              {' — '}{filters.dateRange.label} ({fd(filters.dateRange.start)} – {fd(filters.dateRange.end)})
-            </div>
-
-            {/* Below lg the navbar has no date filter — show it here with refresh on the right */}
-            {!isAdminView && (
-              <div className="lg:hidden flex items-center h-9 rounded-full border border-[#E2E8F0] bg-white shrink-0">
-                <MobileDateFilter bare />
-                <span className="w-px h-4 bg-[#E2E8F0]" aria-hidden />
-                <button
-                  type="button"
-                  onClick={fetchAll}
-                  title="Refresh"
-                  aria-label="Refresh dashboard"
-                  className="h-9 w-9 rounded-r-full flex items-center justify-center text-[#64748B] active:bg-[#F8FAFC]"
-                >
-                  <RefreshCcw className="w-3.5 h-3.5" />
-                </button>
+        {/* Filter bar: range pills (Today / 7 / 30 / 90 days, Yesterday, This Month, Last Month) + custom range,
+            admin user search, refresh — same as the B2C dashboard. Writes DashboardFilterContext, which fetchAll uses. */}
+        <div className="mb-4">
+          <DashboardToolbar onRefresh={fetchAll} refreshing={loading}
+            mobileTitle={!isAdminView ? (
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#00A86B]">Cargo</p>
+                <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#0F172A] leading-tight">My Dashboard</h1>
               </div>
-            )}
-          </div>
-
-          {isAdminView && (
-            <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
-              <div className="relative flex-1 min-w-0 sm:flex-none sm:w-[260px]">
+            ) : undefined}
+            right={isAdminView ? (
+              <div className="relative flex-1 min-w-0 lg:flex-none lg:w-[280px]">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8] pointer-events-none" />
                 <input
                   type="text"
@@ -466,22 +443,13 @@ export function CargoDashboard() {
                   </>
                 )}
               </div>
-              <button
-                onClick={fetchAll}
-                title="Refresh"
-                className="w-10 h-10 rounded-full bg-[#00A86B] hover:bg-[#009960] text-white flex items-center justify-center shrink-0 shadow-sm transition-colors"
-              >
-                <RefreshCcw className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {!isAdminView && (
-            <RefreshCcw
-              className="hidden lg:block w-3 h-3 cursor-pointer hover:text-[#0F172A] transition-colors text-[#64748B]"
-              onClick={fetchAll}
-            />
-          )}
+            ) : undefined}
+          />
+          {/* whose dashboard + the active range */}
+          <p className="hidden lg:block mt-2 text-[11px] font-medium text-[#64748B]">
+            {isUserRoute ? 'My Dashboard' : userMongoId ? `${userQuery.split(' (')[0]}'s Dashboard` : 'Platform Dashboard'}
+            {' — '}{filters.dateRange.label} ({fd(filters.dateRange.start)} – {fd(filters.dateRange.end)})
+          </p>
         </div>
 
         {/* KYC Banner — never shown to employees (they're linked to parent user, not themselves) */}
