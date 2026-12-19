@@ -3,6 +3,11 @@
 export interface B2BWorking {
   zone?: string;
   billable_weight?: number;
+  /** how the chargeable weight was reached: boxes × weight, L×W×H×boxes ÷ this card's divisor, card minimum */
+  dead_weight?: number;
+  volumetric_weight?: number;
+  volumetric_divisor?: number;
+  min_chargeable_weight?: number;
   rate?: number;
   freight?: number;
   docket_charges?: number;
@@ -35,10 +40,27 @@ const money = (v: unknown) => `₹${Number(v || 0).toFixed(2)}`;
  *  page; same rows as ShipexFrontend's utils/b2bPriceBreakup.js). Every charged line is listed, so the rows add up
  *  to the total. Core rows always show; optional charges (handling, package handling, appointment, COD, green tax,
  *  min. LR billing top-up) only when they are charged, so ₹0 lines don't look like double charges. */
+/** How the courier's chargeable weight was reached. Each rate card has its own volumetric divisor (e.g. 4500),
+ *  so it can differ from the order's standard (÷5000) applicable weight. Empty for rates from older backends. */
+const b2bWeightRows = (w: B2BWorking): [string, string, boolean][] => {
+  if (!w.volumetric_divisor) return [];
+  const kg = (v: unknown) => `${Number(v || 0)} kg`;
+  const rows: [string, string, boolean][] = [
+    ['Dead Weight', kg(w.dead_weight), true],
+    [`Volumetric Weight (L×W×H ÷ ${w.volumetric_divisor})`, kg(w.volumetric_weight), true],
+  ];
+  const minW = Number(w.min_chargeable_weight || 0);
+  if (minW > 0 && Number(w.billable_weight || 0) === minW && minW > Math.max(Number(w.dead_weight || 0), Number(w.volumetric_weight || 0))) {
+    rows.push(['Minimum Chargeable Weight', kg(minW), true]);
+  }
+  return rows;
+};
+
 export const b2bBreakupRows = (w: B2BWorking = {}): [string, string][] => {
   const rows: [string, string, boolean][] = [
     // [label, value, always shown]
     ['Zone', w.zone || '—', true],
+    ...b2bWeightRows(w),
     ['Chargeable Weight', `${w.billable_weight || 0} kg`, true],
     ['Freight / Kg', money(w.rate ?? 0), true],
     ['Freight Charges', money(w.freight), true],

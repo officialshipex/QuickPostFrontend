@@ -439,7 +439,7 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
             </div>
 
             <div>
-              <p className="text-[11px] font-medium text-[#94A3B8] mb-1">Applicable Weight (in Kg)</p>
+              <p className="text-[11px] font-medium text-[#94A3B8] mb-1">{cargo ? 'Applicable Weight (standard ÷5000)' : 'Applicable Weight (in Kg)'}</p>
               <div
                 className="relative inline-block"
                 onMouseEnter={(e) => setHoveredSidebar({ id: 'weight', rect: e.currentTarget.getBoundingClientRect() })}
@@ -742,9 +742,10 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
                     <div className="space-y-1">
                       <div className="flex justify-between"><span className="text-[#94A3B8]">Boxes:</span><span className="font-semibold">{b2bBoxes}</span></div>
                       <div className="flex justify-between"><span className="text-[#94A3B8]">Dead Weight:</span><span className="font-semibold">{b2bDead.toFixed(2)} kg</span></div>
-                      <div className="flex justify-between"><span className="text-[#94A3B8]">Volumetric:</span><span className="font-semibold">{b2bVol.toFixed(2)} kg</span></div>
+                      <div className="flex justify-between"><span className="text-[#94A3B8]">Volumetric (÷5000):</span><span className="font-semibold">{b2bVol.toFixed(2)} kg</span></div>
                       <div className="flex justify-between border-t border-[#F1F5F9] pt-1"><span className="text-[#0F172A] font-semibold">Applicable:</span><span className="font-semibold text-[#00A86B]">{applicableWeight} kg</span></div>
                     </div>
+                    <p className="mt-1.5 text-[#64748B]">Each courier may use its own volumetric divisor (e.g. ÷4500), so its chargeable weight can differ — see the courier's price breakup.</p>
                   </motion.div>,
                   document.body
                 );
@@ -960,7 +961,7 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
                     {mobileSheet.type === 'weight' && (
                       <div className="rounded-xl bg-[#F8FAFC] px-3.5 py-0.5 text-[12px]">
                         {(cargo
-                          ? [['Boxes', String(b2bBoxes)], ['Dead Weight', `${b2bDead.toFixed(2)} kg`], ['Volumetric Weight', `${b2bVol.toFixed(2)} kg`]]
+                          ? [['Boxes', String(b2bBoxes)], ['Dead Weight', `${b2bDead.toFixed(2)} kg`], ['Volumetric Weight (÷5000)', `${b2bVol.toFixed(2)} kg`]]
                           : [
                               ['Dead Weight', `${pkg?.weight || pkg?.applicableWeight || applicableWeight} kg`],
                               ...(volW ? [['L × W × H', `${volW.length}×${volW.width}×${volW.height} cm`], ['Volumetric Weight', `${volWeightKg} kg`]] : []),
