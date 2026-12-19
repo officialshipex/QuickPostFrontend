@@ -3,8 +3,12 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import {
   ArrowLeft, Upload, Trash2, Plus, Minus, ChevronDown, ChevronUp, Loader2,
-  PackagePlus, X, CheckCircle2, MapPin, Search, Pencil, AlertTriangle
+  PackagePlus, X, CheckCircle2, MapPin, Search, Pencil, AlertTriangle, FileText
 } from 'lucide-react';
+import {
+  INVOICE_NUMBER_HINT, INVOICE_DOC_ACCEPT, MAX_INVOICE_DOC_MB, todayIst,
+  invoiceNumberError, invoiceDateError, invoiceFileError, uploadInvoiceDoc, openInvoiceDoc,
+} from '../../utils/sellerInvoice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { apiClient } from '../../services/apiClient';
@@ -68,6 +72,8 @@ export function AdminAddOrder() {
   const isAdminView = isAdmin && adminTab;
   const cloneId = searchParams.get('cloneId');
   const updateId = searchParams.get('updateId');
+  // sent here from Ship Now: this Cargo order cannot be booked until it has its invoice number + date
+  const needInvoice = !!updateId && searchParams.get('needInvoice') === '1';
   const isUpdate = !!updateId;
 
   // ── Pickup ──
@@ -158,6 +164,16 @@ export function AdminAddOrder() {
   const [gstin, setGstin] = useState('');
   const [ewaybill, setEwaybill] = useState('');
 
+  // ── Invoice Details (Cargo only): the seller's own invoice — number + date required (also for booking);
+  //    the copy is optional: without it the system generates the invoice PDF ──
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [invoiceDate, setInvoiceDate] = useState(''); // YYYY-MM-DD
+  const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
+  const [savedInvoiceDoc, setSavedInvoiceDoc] = useState(''); // name of the copy already uploaded (edit)
+  const [openingInvoiceDoc, setOpeningInvoiceDoc] = useState(false);
+  const invoiceFileRef = useRef<HTMLInputElement>(null);
+  const invoiceCardRef = useRef<HTMLDivElement>(null);
+
   // ── Bulk Upload ──
   const [showBulkModal, setShowBulkModal] = useState(false);
 
@@ -165,6 +181,13 @@ export function AdminAddOrder() {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingPrefill, setLoadingPrefill] = useState(false);
+
+  // sent from Ship Now: bring the invoice card into view once the order has loaded
+  useEffect(() => {
+    if (needInvoice && !loadingPrefill && orderType === 'B2B') {
+      invoiceCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [needInvoice, loadingPrefill, orderType]);
 
   // ── Computations ──
   const subTotal = products.reduce((sum, p) => sum + p.unitPrice * p.qty, 0);
@@ -328,6 +351,12 @@ export function AdminAddOrder() {
         setResellerName(od.resellerName || '');
         setGstin(od.gstin || '');
         setEwaybill(od.ewaybill || '');
+        // the invoice belongs to this shipment: kept when editing, never copied into a clone
+        if (isUpdate) {
+          setInvoiceNumber(order.sellerInvoice?.number || '');
+          setInvoiceDate(order.sellerInvoice?.date || '');
+          setSavedInvoiceDoc(order.sellerInvoice?.docKey ? (order.sellerInvoice?.docName || 'invoice') : '');
+        }
       })
       .catch(() => {})
       .finally(() => setLoadingPrefill(false));
@@ -752,6 +781,14 @@ export function AdminAddOrder() {
     }
     if (!paymentMode) e.paymentMode = 'Select payment mode';
     if (totalOrderValue >= 50000 && !ewaybill.trim()) e.ewaybill = 'E-Waybill is required for orders ≥ ₹50,000';
+    if (orderType === 'B2B') {
+      const numErr = invoiceNumberError(invoiceNumber);
+      const dateErr = invoiceDateError(invoiceDate);
+      const fileErr = invoiceFileError(invoiceFile);
+      if (numErr) e.invoiceNumber = numErr;
+      if (dateErr) e.invoiceDate = dateErr;
+      if (fileErr) e.invoiceFile = fileErr;
+    }
     // Customer Order ID (optional): no spaces, max 100 characters, must include a number (duplicates: server)
     const coid = customerOrderId.trim();
     if (coid && coid !== savedCustomerOrderId) {
@@ -816,6 +853,8 @@ export function AdminAddOrder() {
           volumetricWeight: {},
         },
         rovType,
+        // the seller's invoice (value = the order total)
+        sellerInvoice: { number: invoiceNumber.trim(), date: invoiceDate },
         B2BPackageDetails: {
           applicableWeight: b2bApplicable,
           volumetricWeight: b2bTotalVol,
@@ -840,6 +879,7 @@ export function AdminAddOrder() {
     setSubmitting(true);
     try {
       const payload = buildPayload();
+      let savedId = '';
       if (isUpdate) {
         await apiClient.put(`/order/updateOrder/${updateId}`, payload);
         // updateOrder only covers the B2C package fields — B2B boxes are saved through the B2B packages
@@ -847,12 +887,25 @@ export function AdminAddOrder() {
         if (orderType === 'B2B') {
           await apiClient.put(`/b2b/orders/${updateId}/b2b-packages`, { packages: b2bPayloadPackages() });
         }
+        savedId = String(updateId || '');
       } else {
-        await apiClient.post('/order/neworder', payload);
+        const res = await apiClient.post('/order/neworder', payload);
+        savedId = String(res.data?.shipment?._id || '');
       }
-      navigate(isAdminView ? '/admin/orders' : '/user/orders', {
-        state: { toast: { type: 'success', text: isUpdate ? 'Order updated successfully' : 'Order created successfully' } },
-      });
+      // Cargo: the invoice copy, once the order exists. The order is saved even if this upload fails.
+      let toast = {
+        type: 'success',
+        text: needInvoice ? 'Invoice details saved. You can ship this order now.' : isUpdate ? 'Order updated successfully' : 'Order created successfully',
+      };
+      if (orderType === 'B2B' && invoiceFile && savedId) {
+        try {
+          await uploadInvoiceDoc(savedId, invoiceFile);
+        } catch (upErr) {
+          const why = (upErr as { response?: { data?: { message?: string } } })?.response?.data?.message || 'please try again';
+          toast = { type: 'error', text: `Order ${isUpdate ? 'updated' : 'created'}, but the invoice copy was not uploaded (${why}). Edit the order to upload it.` };
+        }
+      }
+      navigate(isAdminView ? '/admin/orders' : '/user/orders', { state: { toast } });
     } catch (err: any) {
       setErrors({
         submit:
@@ -1165,13 +1218,21 @@ export function AdminAddOrder() {
                   <div className="flex flex-col md:flex-row gap-3 md:gap-4 md:items-end">
                     <div className="w-full md:flex-1">
                       {index === 0 && <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">Product Name <span className="text-red-500">*</span></label>}
-                      <CatalogueProductSearch
-                        value={product.name}
-                        onChange={v => { updateProduct(product.id, 'name', v); clearRowCatalogue(product.id); }}
-                        onPick={cp => applyCatalogueProduct(product.id, cp)}
-                        onNew={name => setNewProductFor({ rowId: product.id, name })}
-                        placeholder="Search your catalogue by name or SKU"
-                        className={fieldCls()} />
+                      {orderType === 'B2B' ? (
+                        // Cargo: no Catalogue here — it is a B2C feature (B2C parcel weight + box, no Cargo
+                        // boxes) and is not in the Cargo menu. Boxes are entered under Package Details.
+                        <input type="text" value={product.name}
+                          onChange={e => updateProduct(product.id, 'name', e.target.value)}
+                          placeholder="Enter Product Name" className={fieldCls()} />
+                      ) : (
+                        <CatalogueProductSearch
+                          value={product.name}
+                          onChange={v => { updateProduct(product.id, 'name', v); clearRowCatalogue(product.id); }}
+                          onPick={cp => applyCatalogueProduct(product.id, cp)}
+                          onNew={name => setNewProductFor({ rowId: product.id, name })}
+                          placeholder="Search your catalogue by name or SKU"
+                          className={fieldCls()} />
+                      )}
                     </div>
                     <div className="grid grid-cols-2 md:flex gap-3 md:gap-4">
                       <div className="w-full md:w-[110px]">
@@ -1512,6 +1573,90 @@ export function AdminAddOrder() {
               </div>
             </div>
           </div>
+
+          {/* ── Invoice Details (Cargo) ── */}
+          {orderType === 'B2B' && (
+            <div ref={invoiceCardRef} className={`bg-white rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04),0_2px_8px_rgba(16,24,40,0.05)] overflow-hidden scroll-mt-4 ${needInvoice ? 'ring-2 ring-amber-300' : ''}`}>
+              <div className="px-3 md:px-6 py-2.5 md:py-4 border-b border-[#E2E8F0]">
+                <h2 className="text-[14px] font-semibold text-[#0F172A] flex items-center gap-2"><FileText className="w-4 h-4 text-[#00A86B]" />Invoice Details</h2>
+                <p className="text-[12px] text-[#64748B] mt-0.5">Your invoice for this shipment. The courier receives these details.</p>
+                {needInvoice && (
+                  <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-800">
+                    This order can't be shipped yet. Add the invoice number and invoice date, save, then ship it again.
+                  </div>
+                )}
+              </div>
+              <div className="p-3 md:p-6 flex flex-col gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-5">
+                  <div>
+                    <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">Invoice number <span className="text-red-500">*</span></label>
+                    <input type="text" value={invoiceNumber} maxLength={16}
+                      onChange={e => setInvoiceNumber(e.target.value.replace(/\s/g, ''))}
+                      placeholder="e.g. INV/26/0412" className={fieldCls(errors.invoiceNumber)} />
+                    {errors.invoiceNumber
+                      ? <p className="text-[11px] text-red-500 mt-1">{errors.invoiceNumber}</p>
+                      : <p className="text-[11px] text-[#94A3B8] mt-1">{INVOICE_NUMBER_HINT}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">Invoice value</label>
+                    <input type="text" readOnly tabIndex={-1}
+                      value={`₹${totalOrderValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      className={`${fieldCls()} bg-[#F8FAFC] text-[#64748B] cursor-not-allowed`} />
+                    <p className="text-[11px] text-[#94A3B8] mt-1">Same as the order total</p>
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">Invoice date <span className="text-red-500">*</span></label>
+                    <input type="date" value={invoiceDate} max={todayIst()} min="2017-07-01"
+                      onChange={e => setInvoiceDate(e.target.value)} className={fieldCls(errors.invoiceDate)} />
+                    {errors.invoiceDate && <p className="text-[11px] text-red-500 mt-1">{errors.invoiceDate}</p>}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-bold text-[#64748B] mb-1.5">
+                    Invoice copy <span className="font-medium text-[#94A3B8]">(Optional)</span>
+                  </label>
+                  <input ref={invoiceFileRef} type="file" accept={INVOICE_DOC_ACCEPT} className="hidden"
+                    onChange={e => { setInvoiceFile(e.target.files?.[0] || null); e.target.value = ''; }} />
+                  <div
+                    onClick={() => invoiceFileRef.current?.click()}
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) setInvoiceFile(f); }}
+                    className={`rounded-xl border-2 border-dashed ${errors.invoiceFile ? 'border-red-300' : 'border-[#CBD5E1]'} hover:border-[#00A86B] px-4 py-5 flex flex-col items-center justify-center gap-1 text-center cursor-pointer transition-colors`}
+                  >
+                    <Upload className="w-5 h-5 text-[#94A3B8]" />
+                    {invoiceFile ? (
+                      <span className="text-[13px] font-semibold text-[#0F172A] break-all">{invoiceFile.name}</span>
+                    ) : (
+                      <span className="text-[13px] text-[#475569]">{savedInvoiceDoc ? 'Upload a new copy to replace it' : 'Upload invoice document'}</span>
+                    )}
+                    <span className="text-[11px] text-[#94A3B8]">PDF, JPG, PNG or WEBP · max {MAX_INVOICE_DOC_MB} MB</span>
+                  </div>
+                  {errors.invoiceFile && <p className="text-[11px] text-red-500 mt-1">{errors.invoiceFile}</p>}
+                  <div className="flex flex-wrap items-center gap-3 mt-2 text-[12px]">
+                    {invoiceFile && (
+                      <button type="button" onClick={() => setInvoiceFile(null)} className="text-red-500 hover:underline">Remove selected file</button>
+                    )}
+                    {savedInvoiceDoc && isUpdate && (
+                      <span className="text-[#64748B]">
+                        Uploaded: <span className="font-semibold text-[#0F172A]">{savedInvoiceDoc}</span>{' '}
+                        <button type="button" disabled={openingInvoiceDoc}
+                          onClick={async () => {
+                            setOpeningInvoiceDoc(true);
+                            try { await openInvoiceDoc(String(updateId)); }
+                            catch { setErrors(prev => ({ ...prev, invoiceFile: 'Could not open the uploaded copy. Please try again.' })); }
+                            finally { setOpeningInvoiceDoc(false); }
+                          }}
+                          className="text-[#00A86B] font-semibold hover:underline disabled:opacity-60">View</button>
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] px-3 py-2 text-[12px] text-[#166534]">
+                    We recommend uploading a copy of the invoice for a smoother pickup and to avoid delays. If you don't, the system generates the invoice from these details.
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* ── Other Details ── */}
           <div className="bg-white rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04),0_2px_8px_rgba(16,24,40,0.05)] overflow-hidden">

@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Truck, Plane, Info, X, Loader2, Send, Star, MapPin, Building2, ChevronsRight } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { apiClient } from '../../../services/apiClient';
 import { TableLoader } from '../../ui/TableLoader';
 import { NetworkError } from '../../ui/NetworkError';
@@ -87,6 +88,47 @@ interface RateItem {
 const ODA_DAYS_TIP = "The pickup or delivery pincode is outside the courier's regular delivery area (ODA), so delivery takes this many extra days.";
 const odaDaysText = (n?: number) => (n && n > 0 ? `+${n} day${n > 1 ? 's' : ''} (ODA)` : '');
 
+/** A hover popup fixed next to a trigger, placed from its MEASURED height so it is always fully on screen: below the
+    trigger when it fits there, else above, else shifted up / down to fit (it may then cover the row — it ignores the
+    mouse). Taller than the window: it starts at the top and is capped at the window height. (Was placed from a
+    guessed height, so on the last services of a short window the Cargo price breakup ran off the bottom.) */
+function FloatingTip({ rect, width, className, children }: { rect: DOMRect; width: number; className: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const GAP = 8;
+    const vh = window.innerHeight;
+    const h = Math.min(el.offsetHeight, vh - GAP * 2);
+    let t: number;
+    if (rect.bottom + GAP + h <= vh - GAP) t = rect.bottom + GAP; // below
+    else if (rect.top - GAP - h >= GAP) t = rect.top - GAP - h; // above
+    else t = Math.max(GAP, Math.min(rect.top - h / 2, vh - GAP - h)); // neither side has room: as close as fits
+    setTop(t);
+  }, [rect, width, children]);
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: top === null ? 0 : 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      transition={{ duration: 0.12 }}
+      className={className}
+      style={{
+        width,
+        top: top ?? 0,
+        maxHeight: 'calc(100vh - 16px)',
+        overflow: 'hidden',
+        visibility: top === null ? 'hidden' : 'visible',
+        left: Math.min(Math.max(rect.right - width, 8), window.innerWidth - width - 8),
+      }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 /** GET /b2b/shipNow/:id rate → the row shape this modal renders. */
 const fromB2BRate = (r: any): RateItem => ({
   _id: r.courierServiceName,
@@ -166,6 +208,17 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
 
   const orderId = order?._id || order?.orderId;
 
+  // Cargo: the backend refuses Ship Now / booking until the order has its invoice number + date —
+  // answer code INVOICE_REQUIRED. Like Shiprocket, take the seller straight to Edit Order to add it.
+  const navigate = useNavigate();
+  const location = useLocation();
+  const sentToInvoice = (err: { response?: { data?: { code?: string } } } | undefined) => {
+    if (!cargo || err?.response?.data?.code !== 'INVOICE_REQUIRED' || !order?._id) return false;
+    onClose();
+    navigate(`${location.pathname.startsWith('/admin') ? '/admin' : '/user'}/add-order?updateId=${order._id}&needInvoice=1`);
+    return true;
+  };
+
   useEffect(() => {
     let cancelled = false;
     const fetchRates = async () => {
@@ -186,6 +239,7 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
           }
         }
       } catch (err: any) {
+        if (!cancelled && sentToInvoice(err)) return;
         if (!cancelled) setError(cargo && (err?.response?.data?.error || err?.response?.data?.message)
           ? `Failed to load courier options: ${err.response.data.error || err.response.data.message}`
           : 'Failed to load courier options. Please try again.');
@@ -236,6 +290,7 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
       onShipped?.();
       onClose();
     } catch (err: any) {
+      if (sentToInvoice(err)) return;
       const status = err?.response?.status;
       // A B2B provider without a booking route answers 404 — say so instead of a generic failure.
       if (cargo && status === 404) {
@@ -626,9 +681,7 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
               if (!item) return null;
               const rect = hoveredInfo.rect;
               const ifApplicable = cargo ? b2bIfApplicable(item.working) : [];
-              const TIP_H = cargo ? 470 + ifApplicable.length * 18 : 140;
               const TIP_W = cargo ? 270 : 208;
-              const showBelow = rect.top < TIP_H + 16;
               const rows: [string, string][] = cargo
                 ? b2bBreakupRows(item.working)
                 : [
@@ -637,18 +690,11 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
                     ['GST', `₹${Number(item.forward?.gst || 0).toFixed(2)}`],
                   ];
               return createPortal(
-                <motion.div
-                  initial={{ opacity: 0, y: 4, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 4, scale: 0.96 }}
-                  transition={{ duration: 0.12 }}
+                <FloatingTip
+                  key={hoveredInfo.id}
+                  rect={rect}
+                  width={TIP_W}
                   className="fixed z-[300] bg-[#0F172A] text-white rounded-[10px] p-3 shadow-xl pointer-events-none"
-                  style={{
-                    width: TIP_W,
-                    top: showBelow ? rect.bottom + 8 : undefined,
-                    bottom: showBelow ? undefined : window.innerHeight - rect.top + 8,
-                    left: Math.min(Math.max(rect.right - TIP_W, 8), window.innerWidth - TIP_W - 8),
-                  }}
                 >
                   <p className={`${TXT.label} text-slate-300 mb-1.5 border-b border-slate-700 pb-1.5`}>Price Breakup</p>
                   {rows.map(([label, val]) => (
@@ -667,7 +713,7 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
                       {ifApplicable.map((t) => <p key={t} className="text-[11px] text-slate-400 leading-snug">{t}</p>)}
                     </div>
                   )}
-                </motion.div>,
+                </FloatingTip>,
                 document.body
               );
             })()}
