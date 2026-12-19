@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
 import { lookupPincode } from '../../utils/pincodeLookup';
-import { b2bBreakupRows, b2bIfApplicable, type B2BWorking } from '../../utils/b2bPriceBreakup';
+import { b2bBreakupRows, b2bIfApplicable, B2B_VOLUMETRIC_DIVISOR, type B2BWorking } from '../../utils/b2bPriceBreakup';
 
 /* QuickPost Cargo — Shipment Rate Calculator (B2B / multi-box), single column.
    Pincodes resolve city/state underneath; service options are compact toggles; box rows carry
@@ -15,7 +15,7 @@ import { b2bBreakupRows, b2bIfApplicable, type B2BWorking } from '../../utils/b2
    the same call ShipexFrontend's B2B cost estimation makes). */
 
 const MIN_CHARGEABLE_KG = 20;
-const VOL_DIVISOR_CM = 5000;          // L×W×H (cm) / 5000 → kg
+const VOL_DIVISOR_CM = B2B_VOLUMETRIC_DIVISOR; // L×W×H (cm) / 4500 → kg (each courier's card may use its own)
 const INCH_TO_CM = 2.54;
 
 type Unit = 'cm' | 'inch';

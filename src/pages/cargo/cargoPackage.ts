@@ -11,6 +11,8 @@ export interface CargoPackage {
   vol: number;
 }
 
+import { B2B_VOLUMETRIC_DIVISOR } from '../../utils/b2bPriceBreakup';
+
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 export const kg = (v: number) => `${Number(v.toFixed(2))} KG`;
 export const boxesLabel = (n: number) => `${n} ${n === 1 ? 'Box' : 'Boxes'}`;
@@ -38,7 +40,7 @@ export function orderCargoPackage(order: any): CargoPackage {
     const n = num(p.noOfBox);
     boxes += n;
     dead += n * num(p.weightPerBox);
-    vol += n * (num(p.length) * num(p.width) * num(p.height)) / 5000;
+    vol += n * (num(p.length) * num(p.width) * num(p.height)) / B2B_VOLUMETRIC_DIVISOR;
   }
   return {
     boxes: boxes || 1,

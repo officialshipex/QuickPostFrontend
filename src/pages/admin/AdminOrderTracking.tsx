@@ -16,7 +16,7 @@ import { useToast } from '../../hooks/useToast';
 import { copyToClipboard } from '../../utils/clipboard';
 import { orderReferenceOf } from '../../utils/customerOrderId';
 import { OrderRefId } from '../../components/ui/OrderRefId';
-import { b2bBreakupRows, b2bIfApplicable, type B2BWorking } from '../../utils/b2bPriceBreakup';
+import { b2bBreakupRows, b2bIfApplicable, B2B_VOLUMETRIC_DIVISOR, type B2BWorking } from '../../utils/b2bPriceBreakup';
 import { AddressAccuracyGauge } from '../../components/ui/AddressAccuracy';
 import { RaiseDisputeModal } from '../../components/weightDispute/RaiseDisputeModal';
 import { NdrActionModal } from './NdrActionModal';
@@ -556,7 +556,7 @@ export function AdminOrderTracking() {
   const b2bBoxes = b2bRows.reduce((s, p) => s + (Number(p.noOfBox) || 0), 0);
   const b2bDead = b2bRows.reduce((s, p) => s + (Number(p.noOfBox) || 0) * (Number(p.weightPerBox) || 0), 0);
   const b2bVol = Number(order?.B2BPackageDetails?.volumetricWeight) || b2bRows.reduce((s, p) =>
-    s + (Number(p.noOfBox) || 0) * ((Number(p.length) || 0) * (Number(p.width) || 0) * (Number(p.height) || 0)) / 5000, 0);
+    s + (Number(p.noOfBox) || 0) * ((Number(p.length) || 0) * (Number(p.width) || 0) * (Number(p.height) || 0)) / B2B_VOLUMETRIC_DIVISOR, 0);
   const b2bApplicable = Number(order?.B2BPackageDetails?.applicableWeight) || Math.max(b2bDead, b2bVol);
   const b2bTotal = Number(order?.rateBreakup?.grand_total ?? order?.totalFreightCharges);
   const b2bFreight = Number(order?.rateBreakup?.freight);

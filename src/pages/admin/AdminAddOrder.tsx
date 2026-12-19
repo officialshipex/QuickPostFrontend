@@ -23,6 +23,7 @@ import { ORDER_PREFILL_KEY } from './customers/customersStore';
 import { CatalogueProductSearch } from '../../components/admin/orders/CatalogueProductSearch';
 import { ProductFormModal } from './catalogue/ProductFormModal';
 import { EMPTY_PRODUCT, dimsOf, saveProduct, type Product as CatalogueProduct, type ProductInput } from './catalogue/catalogueStore';
+import { B2B_VOLUMETRIC_DIVISOR } from '../../utils/b2bPriceBreakup';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Product {
@@ -210,7 +211,7 @@ export function AdminAddOrder() {
   const b2bTotalVol = b2bPackages.reduce(
     (sum, pkg) =>
       sum +
-      ((Number(pkg.length || 0) * Number(pkg.width || 0) * Number(pkg.height || 0)) / 5000) *
+      ((Number(pkg.length || 0) * Number(pkg.width || 0) * Number(pkg.height || 0)) / B2B_VOLUMETRIC_DIVISOR) *
         Number(pkg.noOfBox || 0),
     0
   );

@@ -34,6 +34,10 @@ export interface B2BWorking {
   if_applicable?: string[];
 }
 
+/** Cargo (B2B) volumetric divisor: L × W × H (cm) × boxes ÷ 4500 = kg — the order's own applicable weight (same as the
+ *  backend's B2B/utils/b2bWeight.js). A courier's rate card can set its own divisor for pricing. B2C stays ÷5000. */
+export const B2B_VOLUMETRIC_DIVISOR = 4500;
+
 const money = (v: unknown) => `₹${Number(v || 0).toFixed(2)}`;
 
 /** Price breakup rows of a B2B rate — shown the same everywhere (Cargo Ship Now, the rate calculators, the order
@@ -41,7 +45,7 @@ const money = (v: unknown) => `₹${Number(v || 0).toFixed(2)}`;
  *  to the total. Core rows always show; optional charges (handling, package handling, appointment, COD, green tax,
  *  min. LR billing top-up) only when they are charged, so ₹0 lines don't look like double charges. */
 /** How the courier's chargeable weight was reached. Each rate card has its own volumetric divisor (e.g. 4500),
- *  so it can differ from the order's standard (÷5000) applicable weight. Empty for rates from older backends. */
+ *  so it can differ from the order's own (÷4500) applicable weight. Empty for rates from older backends. */
 const b2bWeightRows = (w: B2BWorking): [string, string, boolean][] => {
   if (!w.volumetric_divisor) return [];
   const kg = (v: unknown) => `${Number(v || 0)} kg`;
