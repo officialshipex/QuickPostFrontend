@@ -475,7 +475,11 @@ export function AdminOrderTracking() {
     const res = await fetch(`${BACKEND_BASE_URL}${path}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      // the backend's own reason (e.g. a Cargo AWB still being generated), else the status code
+      const reason = await res.json().then((b: { message?: string }) => b?.message).catch(() => null);
+      throw new Error(reason || `HTTP ${res.status}`);
+    }
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = filename;
@@ -490,13 +494,13 @@ export function AdminOrderTracking() {
       if (order.orderType === 'B2B') await downloadFile(`/b2b/generate-label/${order._id}`, `B2B-Label-${displayOrderId}.pdf`);
       else await downloadFile(`/printlabel/generate-pdf/${order._id}`, `Label-${displayOrderId}.pdf`);
     }
-    catch { setToastMessage('Failed to download label. Please try again.'); }
+    catch (e) { setToastMessage(e instanceof Error && !/^HTTP /.test(e.message) ? e.message : 'Failed to download label. Please try again.'); }
   };
 
   const handleInvoice = async () => {
     if (!order?._id) return;
     try { await downloadFile(`/printinvoice/download-invoice/${order._id}`, `Invoice-${displayOrderId}.pdf`); }
-    catch { setToastMessage('Failed to download invoice. Please try again.'); }
+    catch (e) { setToastMessage(e instanceof Error && !/^HTTP /.test(e.message) ? e.message : 'Failed to download invoice. Please try again.'); }
   };
 
   const handleManifest = async () => {

@@ -315,7 +315,11 @@ const downloadBlob = async (path: string, filename: string, body?: unknown) => {
   const res = await fetch(`${BACKEND_BASE}${path}`, body === undefined
     ? { headers }
     : { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
+  if (!res.ok) {
+    // the backend's own reason (e.g. the AWB is still being generated), else the status code
+    const reason = await res.json().then((b: { message?: string; error?: string }) => b?.message || b?.error).catch(() => null);
+    throw new Error(reason || `Download failed: HTTP ${res.status}`);
+  }
   const blob = await res.blob();
   const blobUrl = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -886,17 +890,27 @@ export function CargoOrders() {
     }
   };
 
+  // A booked Cargo shipment gets its AWB a little after booking (Shiprocket Cargo: about a minute). Until then
+  // the label / invoice / manifest would carry no shipment details, so they are not offered (the backend refuses
+  // them too — B2B/utils/awbPending.js).
+  const isAwbPending = (o?: { status?: string; awb?: string; awb_number?: string } | null) => !!o && !['new', 'New', 'processing', 'Cancelled'].includes(o.status || 'New') && !(o.awb || o.awb_number);
+  const downloadFailed = (what: string) => (e: unknown) => {
+    console.error(`${what} download failed`, e);
+    const msg = e instanceof Error ? e.message : '';
+    showToast('error', msg && !/^Download failed/.test(msg) ? msg : `Could not download the ${what.toLowerCase()}. Please try again.`);
+  };
+
   // ── Per-order action handlers ──
   // B2B box labels: one label per box (master + child AWBs, LRN), four to an A4 page, with the seller's
   // Cargo label options (Settings → Label in Cargo).
   const handleLabel = async (id: string) => {
     try { await downloadBlob(`/b2b/generate-label/${id}`, `B2B-Label-${id}.pdf`); }
-    catch (e) { console.error('Label download failed', e); }
+    catch (e) { downloadFailed('Label')(e); }
   };
 
   const handleInvoice = async (id: string) => {
     try { await downloadBlob(`/printinvoice/download-invoice/${id}`, `invoice-${id}.pdf`); }
-    catch (e) { console.error('Invoice download failed', e); }
+    catch (e) { downloadFailed('Invoice')(e); }
   };
 
   // Gati's own docket (LR) copy — Gati's pickup person collects it at pickup.
@@ -911,7 +925,7 @@ export function CargoOrders() {
 
   const handleManifest = async (id: string) => {
     try { await downloadBlob(`/manifest/generate-pdf?orderIds=${id}`, `manifest-${id}.pdf`); }
-    catch (e) { console.error('Manifest download failed', e); }
+    catch (e) { downloadFailed('Manifest')(e); }
   };
 
   const handleCancelOrder = async (order: any) => {
@@ -1255,12 +1269,16 @@ export function CargoOrders() {
     );
     if (activeTab === 'Ready to Ship') return (
       <>
+        {isAwbPending(rowOrder) ? (
+          <div className="px-4 py-2.5 text-[12px] leading-[18px] font-medium text-[#B45309] bg-amber-50 max-w-[240px]">AWB is being generated. Label, invoice and manifest will be available in a few minutes — please refresh shortly.</div>
+        ) : (<>
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleLabel(rowOrder._id); close(); }}>Download Label</button>
         {isGatiDocket(rowOrder) && (
           <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleGatiDocket(rowOrder._id); close(); }}>Gati Docket Copy</button>
         )}
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleInvoice(rowOrder._id); close(); }}>Download Invoice</button>
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleManifest(rowOrder._id); close(); }}>Download Manifest</button>
+        </>)}
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { navigate(`${isAdminView ? '/admin' : '/user'}/add-order?cloneId=${rowOrder._id}`); close(); }}>Clone Order</button>
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#EF4444] hover:bg-red-50 mt-1 cursor-pointer" onClick={() => { handleCancelOrder(rowOrder); close(); }}>Cancel Order</button>
       </>
@@ -1275,12 +1293,16 @@ export function CargoOrders() {
     );
     return (
       <>
+        {isAwbPending(rowOrder) ? (
+          <div className="px-4 py-2.5 text-[12px] leading-[18px] font-medium text-[#B45309] bg-amber-50 max-w-[240px]">AWB is being generated. Label, invoice and manifest will be available in a few minutes — please refresh shortly.</div>
+        ) : (<>
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleLabel(rowOrder._id); close(); }}>Download Label</button>
         {isGatiDocket(rowOrder) && (
           <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleGatiDocket(rowOrder._id); close(); }}>Gati Docket Copy</button>
         )}
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleInvoice(rowOrder._id); close(); }}>Download Invoice</button>
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleManifest(rowOrder._id); close(); }}>Download Manifest</button>
+        </>)}
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { navigate(`${isAdminView ? '/admin' : '/user'}/add-order?cloneId=${rowOrder._id}`); close(); }}>Clone Order</button>
       </>
     );
@@ -1958,6 +1980,7 @@ export function CargoOrders() {
                                 )}
                                 <div className="flex items-center gap-1 group/copy">
                                   <div onClick={() => order.awb && navigate(`${isAdminView ? '/admin' : '/user'}/tracking?awb=${order.awb}`)} title="Track shipment" className="text-[12px] leading-[18px] font-semibold text-[#009D64] underline hover:text-[#009B63] cursor-pointer truncate max-w-[120px]">{order.awb}</div>
+                                  {isAwbPending(order) && <span className="text-[12px] leading-[18px] font-medium text-[#B45309]" title="The courier assigns the AWB a few minutes after booking">Generating AWB…</span>}
                                   {order.awb && <button onClick={(e) => { e.stopPropagation(); copyToClipboard(order.awb, 'AWB'); }} className="opacity-100 md:opacity-0 md:group-hover/copy:opacity-100 transition-opacity shrink-0 focus:outline-none" title="Copy AWB"><Copy className="w-3 h-3 text-[#94A3B8] hover:text-[#00A86B]" /></button>}
                                 </div>
                               </div>
@@ -2137,7 +2160,7 @@ export function CargoOrders() {
                                     </button>
                                   </>
                                 ) : (
-                                  <span className="text-[12px] font-semibold text-[#94A3B8] truncate">AWB not generated</span>
+                                  <span className={`text-[12px] font-semibold truncate ${isAwbPending(order) ? 'text-[#B45309]' : 'text-[#94A3B8]'}`}>{isAwbPending(order) ? 'Generating AWB…' : 'AWB not generated'}</span>
                                 )}
                               </div>
                             </div>
