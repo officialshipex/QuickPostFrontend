@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
-import { ArrowLeft, FileText, Download, BookOpen, CheckCircle2, X } from 'lucide-react';
+import { ArrowLeft, FileText, Download, BookOpen, CheckCircle2, X, AlertTriangle, Clock } from 'lucide-react';
+import { AGREEMENT_UPDATED_EVENT } from '../../components/agreement/agreementEvents';
 import { Toast } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 
@@ -15,7 +16,14 @@ interface Agreement {
   readAt?: string;
   isAccepted: boolean;
   acceptedAt?: string;
+  isLatest?: boolean;
+  /** The latest version's acceptance deadline (QuickPost): after it, bookings pause until it is accepted */
+  acceptBy?: string | null;
 }
+
+const fmtDateTime = (d?: string | null) => d
+  ? new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
+  : '';
 
 const fmtDate = (d?: string) => {
   if (!d) return 'N/A';
@@ -30,13 +38,21 @@ export function AdminAgreementSettings() {
   // came back — browsers block a tab opened that late (always on phones), so the seller saw nothing at all.
   const [viewer, setViewer] = useState<{ ag: Agreement; html: string | null } | null>(null);
   const [accepting, setAccepting] = useState(false);
+  // the explicit "I have read and agree" tick in the viewer (reset each time it opens)
+  const [agreeTick, setAgreeTick] = useState(false);
+  // only the account owner can accept (not their employees, not an admin signed in as them) — the server says
+  const [ownerNote, setOwnerNote] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
   const { toast, showToast: _showToast, closeToast } = useToast();
   const showToast = (msg: string, ok = true) => _showToast(ok ? 'success' : 'error', msg);
 
   const fetchAgreements = async () => {
     try {
       const res = await apiClient.get('/agreement/user/list');
-      if (res.data.success) setAgreements(res.data.agreements || []);
+      if (res.data.success) {
+        setAgreements(res.data.agreements || []);
+        setOwnerNote(res.data.canAccept === false ? (res.data.ownerNote || 'Only the account owner can accept the agreement.') : null);
+      }
     } catch {
       setAgreements([]);
     } finally {
@@ -47,6 +63,7 @@ export function AdminAgreementSettings() {
   useEffect(() => { fetchAgreements(); }, []);
 
   const handleRead = async (ag: Agreement) => {
+    setAgreeTick(false);
     setViewer({ ag, html: null });
     let html: string;
     try {
@@ -72,12 +89,14 @@ export function AdminAgreementSettings() {
 
   const handleAccept = async (agreementId: string) => {
     try {
-      const res = await apiClient.get(`/agreement/user/accept/${agreementId}`);
+      const res = await apiClient.post(`/agreement/user/accept/${agreementId}`);
       if (res.data.success) {
         setAgreements(prev =>
-          prev.map(a => a._id === agreementId ? { ...a, isAccepted: true, acceptedAt: new Date().toISOString() } : a)
+          prev.map(a => a._id === agreementId ? { ...a, isAccepted: true, acceptedAt: new Date().toISOString(), acceptBy: null } : a)
         );
         showToast('Agreement accepted');
+        // the reminder / "bookings paused" notices everywhere else refresh
+        window.dispatchEvent(new Event(AGREEMENT_UPDATED_EVENT));
       }
     } catch (err: any) {
       showToast(err?.response?.data?.message || 'Failed to accept agreement', false);
@@ -85,12 +104,28 @@ export function AdminAgreementSettings() {
   };
 
   const acceptFromViewer = async () => {
-    if (!viewer) return;
+    if (!viewer || !agreeTick || ownerNote) return;
     setAccepting(true);
     await handleAccept(viewer.ag._id);
     setAccepting(false);
     setViewer(null);
   };
+
+  // ?read=<id> (the reminder's "Read & accept" button) opens that version straight away
+  const readParam = params.get('read');
+  useEffect(() => {
+    if (!readParam || loading) return;
+    const ag = agreements.find(a => a._id === readParam) || agreements.find(a => a.isLatest);
+    setParams(p => { p.delete('read'); return p; }, { replace: true });
+    if (!ag) return;
+    // not cancelled on cleanup: removing ?read= above re-runs this effect, and its cleanup would cancel the open
+    setTimeout(() => { void handleRead(ag); }, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readParam, loading]);
+
+  const latest = agreements.find(a => a.isLatest);
+  // when the page opened (render must stay pure): enough to tell whether the deadline has passed
+  const [openedAt] = useState(() => Date.now());
 
   const handleDownload = async (ag: Agreement) => {
     if (!ag.isAccepted) {
@@ -128,6 +163,33 @@ export function AdminAgreementSettings() {
           <h1 className="text-[20px] font-bold text-[#0F172A]">Agreement</h1>
           <p className="text-[12px] text-[#64748B] mt-0.5">Read and accept platform agreements</p>
         </div>
+
+        {/* The latest version still to accept: its deadline, or that bookings are paused */}
+        {latest && !latest.isAccepted && (() => {
+          const overdue = !!latest.acceptBy && new Date(latest.acceptBy).getTime() < openedAt;
+          return (
+            <div role="status" className={`mb-5 flex items-start gap-3 rounded-2xl border px-4 py-3.5 ${overdue ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200'}`}>
+              {overdue ? <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" /> : <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />}
+              <div className="min-w-0 flex-1">
+                <p className={`text-[13px] font-bold ${overdue ? 'text-red-700' : 'text-amber-800'}`}>
+                  {overdue ? 'Bookings are paused' : `Please accept the Merchant Agreement ${latest.versionName}`}
+                </p>
+                <p className="text-[12.5px] text-[#475569] mt-0.5">
+                  {overdue
+                    ? `The Merchant Agreement ${latest.versionName} was due by ${fmtDateTime(latest.acceptBy)}. Read and accept it to book shipments again — everything else keeps working.`
+                    : latest.acceptBy
+                      ? `Read and accept it by ${fmtDateTime(latest.acceptBy)}. After that, new bookings pause until it is accepted.`
+                      : 'Read the new version and accept it.'}
+                </p>
+                {ownerNote && <p className="text-[12px] text-[#64748B] mt-1">{ownerNote}</p>}
+              </div>
+              <button onClick={() => handleRead(latest)}
+                className="shrink-0 h-9 px-4 rounded-lg bg-[#00A86B] text-white text-[12px] font-bold hover:bg-[#009B63]">
+                Read &amp; accept
+              </button>
+            </div>
+          );
+        })()}
 
         {/* Desktop Table */}
         <div className="hidden md:block bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden shadow-sm">
@@ -183,10 +245,10 @@ export function AdminAgreementSettings() {
                         </span>
                       ) : (
                         <button
-                          onClick={() => handleAccept(ag._id)}
-                          disabled={!ag.isRead}
+                          onClick={() => handleRead(ag)}
+                          disabled={!!ownerNote}
                           className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors shadow-sm ${
-                            ag.isRead
+                            !ownerNote
                               ? 'bg-[#00A86B] text-white hover:bg-[#009B63]'
                               : 'bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed'
                           }`}
@@ -273,10 +335,10 @@ export function AdminAgreementSettings() {
                       </span>
                     ) : (
                       <button
-                        onClick={() => handleAccept(ag._id)}
-                        disabled={!ag.isRead}
+                        onClick={() => handleRead(ag)}
+                        disabled={!!ownerNote}
                         className={`flex-1 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
-                          ag.isRead
+                          !ownerNote
                             ? 'bg-[#00A86B] text-white hover:bg-[#009B63]'
                             : 'bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed'
                         }`}
@@ -313,14 +375,26 @@ export function AdminAgreementSettings() {
                   <iframe title="Agreement" srcDoc={viewer.html} sandbox="" className="w-full h-full bg-white border-0" />
                 )}
               </div>
-              <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[#E2E8F0]">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-5 py-3 border-t border-[#E2E8F0]">
+                {!viewer.ag.isAccepted && (ownerNote
+                  ? <p className="flex-1 text-[12px] text-[#B45309] font-semibold">{ownerNote}</p>
+                  : (
+                    <label className="flex-1 flex items-start gap-2 text-[12.5px] text-[#334155] cursor-pointer select-none">
+                      <input type="checkbox" checked={agreeTick} onChange={e => setAgreeTick(e.target.checked)} disabled={viewer.html === null}
+                        className="mt-0.5 w-4 h-4 accent-[#00A86B] shrink-0" />
+                      <span>I have read the Merchant Agreement {viewer.ag.versionName} and agree to it on behalf of my business.</span>
+                    </label>
+                  ))}
+                {viewer.ag.isAccepted && <div className="flex-1" />}
+                <div className="flex items-center justify-end gap-2">
                 <button onClick={() => setViewer(null)} className="h-9 px-4 rounded-lg border border-[#E2E8F0] text-[12px] font-semibold text-[#475569] hover:bg-[#F8FAFC]">Close</button>
-                {!viewer.ag.isAccepted && (
-                  <button onClick={acceptFromViewer} disabled={viewer.html === null || accepting}
+                {!viewer.ag.isAccepted && !ownerNote && (
+                  <button onClick={acceptFromViewer} disabled={viewer.html === null || accepting || !agreeTick}
                     className="h-9 px-4 rounded-lg bg-[#00A86B] text-white text-[12px] font-bold hover:bg-[#009B63] disabled:opacity-50 inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5" />{accepting ? 'Accepting…' : 'I accept this agreement'}
                   </button>
                 )}
+                </div>
               </div>
             </motion.div>
           </div>

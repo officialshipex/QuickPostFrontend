@@ -210,7 +210,10 @@ export function SignupCard({ onBack }: SignupCardProps) {
             className="mt-0.5 h-4 w-4 rounded border-[#E2E8F0] accent-[#00A86B] cursor-pointer"
           />
           <label htmlFor="terms" className="text-xs text-[#475569] cursor-pointer">
-            I agree to the <span className="text-[#00A86B] font-semibold">Terms of Service</span> and <span className="text-[#00A86B] font-semibold">Privacy Policy</span>
+            I agree to the{' '}
+            <Link to="/merchant-agreement" target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-[#00A86B] font-semibold hover:underline">Merchant Agreement</Link>,{' '}
+            <Link to="/terms-and-conditions" target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-[#00A86B] font-semibold hover:underline">Terms of Service</Link> and{' '}
+            <Link to="/privacy-policy" target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-[#00A86B] font-semibold hover:underline">Privacy Policy</Link>
           </label>
         </div>
         {errors.checked && <p className="text-xs text-red-500 -mt-2">{errors.checked.message}</p>}

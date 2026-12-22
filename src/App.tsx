@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Home } from './pages/Home';
 const Track = lazy(() => import('./pages/Track').then(m => ({ default: m.Track })));
 const Terms = lazy(() => import('./pages/Terms').then(m => ({ default: m.Terms })));
+const MerchantAgreement = lazy(() => import('./pages/MerchantAgreement').then(m => ({ default: m.MerchantAgreement })));
 const RefundPolicy = lazy(() => import('./pages/RefundPolicy').then(m => ({ default: m.RefundPolicy })));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 const Careers = lazy(() => import('./pages/Careers').then(m => ({ default: m.Careers })));
@@ -57,6 +58,7 @@ const AdminCompanies = lazy(() => import('./pages/admin/companies/AdminCompanies
 const AdminAuditLogs = lazy(() => import('./pages/admin/AdminAuditLogs').then(m => ({ default: m.AdminAuditLogs })));
 import { SensitiveGate } from './components/security/SensitiveGate';
 import { SensitiveOtpListener } from './components/security/SensitiveOtpListener';
+import { AgreementGate } from './components/agreement/AgreementGate';
 const AdminWeightDiscrepancy = lazy(() => import('./pages/admin/AdminWeightDiscrepancy').then(m => ({ default: m.AdminWeightDiscrepancy })));
 const AdminAnnouncements = lazy(() => import('./pages/admin/AdminAnnouncements').then(m => ({ default: m.AdminAnnouncements })));
 const AdminManageVas = lazy(() => import('./pages/admin/AdminManageVas').then(m => ({ default: m.AdminManageVas })));
@@ -270,6 +272,8 @@ function App() {
           <GlobalOrderClickInterceptor />
           {/* OTP popup when a protected action is refused on this computer (backend SENSITIVE_OTP_ENABLED) */}
           <SensitiveOtpListener />
+          {/* Merchant Agreement reminder / "bookings paused" popup on seller pages (QuickPost) */}
+          <AgreementGate />
           {/* Every page except the landing page and login is loaded on demand (lazy imports above), so a visitor
               downloads only the pages they open instead of the whole app. */}
           <Suspense fallback={<div className="min-h-screen" />}>
@@ -282,6 +286,7 @@ function App() {
             <Route path="/track" element={<Track />} />
             <Route path="/track/:storeSlug" element={<BrandedTrackingPublicPage />} />
             <Route path="/terms-and-conditions" element={<Terms />} />
+            <Route path="/merchant-agreement" element={<MerchantAgreement />} />
             <Route path="/refund-and-cancellation-policy" element={<RefundPolicy />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="/careers" element={<Careers />} />

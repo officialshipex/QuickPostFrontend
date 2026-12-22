@@ -2,6 +2,7 @@ import axios from 'axios';
 import { getToken, setToken, removeToken, isEmployeeToken } from '../utils/session';
 import { isCargoUrl } from '../utils/shippingMode';
 import { getDeviceId } from '../utils/deviceId';
+import { AGREEMENT_REQUIRED_CODE, AGREEMENT_REQUIRED_EVENT } from '../components/agreement/agreementEvents';
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1',
@@ -45,7 +46,11 @@ apiClient.interceptors.response.use(
       removeToken();
       window.location.href = wasEmployee ? '/employee-login' : '/login';
     }
-    if (error.response?.status === 403) {
+    // Booking refused until the Merchant Agreement is accepted: the agreement popup, not "Access Restricted"
+    // (components/agreement/AgreementGate.tsx)
+    if (error.response?.status === 403 && error.response?.data?.code === AGREEMENT_REQUIRED_CODE) {
+      window.dispatchEvent(new CustomEvent(AGREEMENT_REQUIRED_EVENT, { detail: error.response.data.message }));
+    } else if (error.response?.status === 403) {
       window.dispatchEvent(new CustomEvent('access-denied', {
         detail: error.response?.data?.message || 'You do not have permission to perform this action.',
       }));
