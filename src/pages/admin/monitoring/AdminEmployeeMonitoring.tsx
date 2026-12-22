@@ -4,9 +4,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronLeft, ChevronRight, Download, RefreshCw, Search, X, User, Clock, CheckCircle2, AlarmClock, Activity,
   Monitor, Users, Timer, MessageSquare, Settings, LogIn, LogOut, Eye, Moon, Sun, FileText, CalendarDays, AlertTriangle,
-  Wifi, WifiOff, BarChart3, Save, Info, Loader2,
+  Wifi, WifiOff, BarChart3, Save, Info, Loader2, Sparkles,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { AdminLayout } from '../../../components/admin/layout/AdminLayout';
+import { AdvancedReports } from './advanced/AdvancedReports';
 import { StatusRibbon } from '../../../components/ui/StatusRibbon';
 import { Toast } from '../../../components/ui/Toast';
 import { useToast } from '../../../hooks/useToast';
@@ -21,7 +23,7 @@ import {
    and idle, what they opened, and a range report. Settings: start time, grace, idle limit, working days,
    target hours. */
 
-type Tab = 'attendance' | 'activity' | 'report';
+type Tab = 'attendance' | 'activity' | 'report' | 'advanced';
 type StatusFilter = 'all' | 'online' | 'late' | 'absent';
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
@@ -559,7 +561,23 @@ function ReportTab({ q, onOpen }: { q: string; onOpen: (id: string) => void }) {
 export function AdminEmployeeMonitoring() {
   const today = istDay();
   const [date, setDate] = useState(today);
-  const [tab, setTab] = useState<Tab>('attendance');
+  const [sp, setSp] = useSearchParams();
+  const [tab, setTabState] = useState<Tab>(() => (sp.get('view') === 'advanced' ? 'advanced' : 'attendance'));
+  // the sidebar's "Advanced Reports" link (…?view=advanced) opens that tab even when the page is already open
+  const viewParam = sp.get('view');
+  const [seenView, setSeenView] = useState(viewParam);
+  if (viewParam !== seenView) { setSeenView(viewParam); if (viewParam === 'advanced') setTabState('advanced'); }
+  // Advanced reports keep their filters in the URL (shareable); the other tabs don't.
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    setSp(prev => {
+      const n = new URLSearchParams(prev);
+      if (t === 'advanced') n.set('view', 'advanced');
+      else [...n.keys()].filter(k => k === 'view' || k.startsWith('r_') || k.startsWith('c_')).forEach(k => n.delete(k));
+      return n;
+    }, { replace: true });
+  };
+  const adv = tab === 'advanced';
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [data, setData] = useState<Overview | null>(null);
@@ -659,7 +677,7 @@ export function AdminEmployeeMonitoring() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {tab !== 'report' && (
+            {tab !== 'report' && !adv && (
               <div className="flex items-center h-9 rounded-full border border-[#E2E8F0] bg-white">
                 <button onClick={() => setDate(d => shiftDay(d, -1))} aria-label="Previous day" className="w-9 h-full flex items-center justify-center text-[#64748B] hover:text-[#00A86B]"><ChevronLeft className="w-4 h-4" /></button>
                 <label className="relative flex items-center gap-1.5 px-1 text-[12.5px] font-semibold text-[#0F172A] cursor-pointer">
@@ -682,14 +700,14 @@ export function AdminEmployeeMonitoring() {
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Logs database is {Math.round(data.storage.usage * 100)}% full. Page-by-page activity stops being saved at 90%, attendance at 97%.
             </div>
           )}
-          {data && !workDay && tab !== 'report' && (
+          {data && !workDay && tab !== 'report' && !adv && (
             <div className="mx-3 md:mx-6 mt-3 flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] text-[#64748B] shrink-0">
               <Info className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" /> {fmtDay(data.date)} is not a working day in the settings, so nobody is late or absent.
             </div>
           )}
 
           {/* KPIs */}
-          {tab !== 'report' && (
+          {tab !== 'report' && !adv && (
             <div className="px-3 md:px-6 pt-3 md:pt-4 pb-3 shrink-0">
               <div className={`grid grid-cols-2 gap-2 md:gap-3 ${kpis.length > 5 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
                 {kpis.map((k, i) => (
@@ -709,7 +727,7 @@ export function AdminEmployeeMonitoring() {
           {/* Tabs + search */}
           <div className="flex flex-col md:flex-row md:items-center gap-2.5 px-3 md:px-6 py-2.5 border-y border-[#F1F5F9] shrink-0">
             <div className="flex gap-1 items-center bg-[#F7FEFC] rounded-full p-1 self-start">
-              {([['attendance', 'Attendance', Clock], ['activity', 'Activity log', Activity], ['report', 'Report', BarChart3]] as const).map(([t, l, I]) => (
+              {([['attendance', 'Attendance', Clock], ['activity', 'Activity log', Activity], ['report', 'Report', BarChart3], ['advanced', 'Advanced reports', Sparkles]] as const).map(([t, l, I]) => (
                 <button key={t} onClick={() => setTab(t)}
                   className={`relative px-4 py-1.5 text-[13px] font-semibold rounded-full inline-flex items-center gap-1.5 transition-colors ${tab === t ? 'text-[#00875A]' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
                   {tab === t && <motion.span layoutId="mon-tab" className="absolute inset-0 -z-0 rounded-full bg-white border border-[#B9EFDB] shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
@@ -717,12 +735,12 @@ export function AdminEmployeeMonitoring() {
                 </button>
               ))}
             </div>
-            <div className="relative md:w-[260px]">
+            {!adv && <div className="relative md:w-[260px]">
               <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
               <input value={q} onChange={e => setQ(e.target.value)} placeholder={tab === 'activity' ? 'Search employee, page or activity' : 'Search employee, ID or team'}
                 className="w-full h-9 pl-9 pr-8 rounded-full border border-[#E2E8F0] bg-white text-[12.5px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-2 focus:ring-[#00A86B]/10" />
               {q && <button onClick={() => setQ('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8]"><X className="w-3.5 h-3.5" /></button>}
-            </div>
+            </div>}
             {tab === 'attendance' && (
               <div className="flex items-center gap-1 h-9 p-1 rounded-full bg-[#F1F5F9] self-start md:self-auto overflow-x-auto">
                 {([['all', 'All'], ...(isToday ? [['online', 'Online']] : []), ['late', 'Late'], ['absent', isToday ? 'Not started' : 'Absent']] as [StatusFilter, string][]).map(([v, l]) => (
@@ -734,7 +752,8 @@ export function AdminEmployeeMonitoring() {
           </div>
 
           {/* Body */}
-          {tab === 'activity' ? <ActivityTab date={date} staff={staff} q={q} onOpen={setViewing} />
+          {adv ? <AdvancedReports showToast={showToast} />
+            : tab === 'activity' ? <ActivityTab date={date} staff={staff} q={q} onOpen={setViewing} />
             : tab === 'report' ? <ReportTab q={q} onOpen={setViewing} />
             : shownErr ? <ErrorBox text={shownErr} onRetry={() => { setErr(null); load(); }} />
             : loading ? <div className="flex-1 flex items-center justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-[#00A86B]" /></div>

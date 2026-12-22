@@ -52,6 +52,7 @@ import {
   LifeBuoy,
   Boxes,
   UserCheck,
+  LineChart,
 } from 'lucide-react';
 
 const LOGO_URL = '/logo-white.png';
@@ -231,6 +232,7 @@ const MENU_GROUPS: MenuGroup[] = [
       { name: 'System Logs', path: '/admin/system-logs', icon: ScrollText, noEmployee: true },
       { name: 'Audit Logs', path: '/admin/audit', icon: History, noEmployee: true },
       { name: 'Employee Monitoring', path: '/admin/employee-monitoring', icon: UserCheck, noEmployee: true, isNew: true },
+      { name: 'Advanced Reports', path: '/admin/employee-monitoring?view=advanced', icon: LineChart, noEmployee: true, isNew: true },
     ]
   },
   {
