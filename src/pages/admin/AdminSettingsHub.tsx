@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { useShippingMode } from '../../context/shippingMode';
 import {
-  User, ShieldCheck, Smartphone, Lock, Tag, CreditCard, Users, MessageCircle, Activity, FileText, MapPin, ChevronRight, ShoppingCart, Truck,
+  User, ShieldCheck, Smartphone, Lock, Tag, CreditCard, Users, MessageCircle, Activity, FileText, MapPin, ChevronRight, ShoppingCart, Truck, BookOpen,
 } from 'lucide-react';
 
 interface SettingsCard {
@@ -27,6 +27,7 @@ const SETTINGS_CARDS: SettingsCard[] = [
   { title: 'Notification Settings', description: 'Manage Notification for status update', icon: MessageCircle, path: '/user/notification' },
   { title: 'Webhook', description: 'Manage your webhooks and logs', icon: Activity, path: '/user/settings/webhook' },
   { title: 'Agreement', description: 'Read and accept platform agreements', icon: FileText, path: '/user/settings/agreement' },
+  { title: 'Operational SOPs', description: 'Shipping, billing, dispute and claim rules and deadlines', icon: BookOpen, path: '/user/support/sop' },
 ];
 
 // In the Cargo panel the Webhook page is the B2B API key + B2B webhooks page (pages/cargo/CargoApiWebhooks.tsx)

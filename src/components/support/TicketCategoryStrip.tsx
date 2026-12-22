@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   BadgeCheck, ChevronLeft, ChevronRight, Code2, FileWarning, HelpCircle, PackageSearch, Receipt, Truck, Undo2, Wallet,
 } from 'lucide-react';
@@ -33,7 +34,7 @@ export function TicketCategoryStrip({ onRaise }: { onRaise: (category: string) =
       <div className="flex items-center justify-between mb-3">
         <div>
           <h2 className="text-[15px] font-semibold text-[#0F172A]">How can we help?</h2>
-          <p className="text-[12.5px] text-[#64748B]">Pick a topic to raise a ticket. We reply within working hours.</p>
+          <p className="text-[12.5px] text-[#64748B]">Pick a topic to raise a ticket. We reply within working hours. Deadlines and documents for each issue: <Link to="/user/support/sop" className="font-semibold text-[#00A86B] hover:underline">Operational SOPs</Link>.</p>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => scrollBy(-1)} disabled={edge.start} aria-label="Scroll left"

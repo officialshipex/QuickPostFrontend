@@ -210,6 +210,7 @@ const ROUTE_MODULES: [string, string | null][] = [
   ['/vendors', 'couriers'],
   ['/rate-card', 'rateCard'],
   ['/support', 'support'],
+  ['/claims', 'support'],
   ['/referral', 'referral'],
   ['/seller-feedback', 'sellerFeedback'],
   ['/callback-requests', 'callbackRequests'],

@@ -6,7 +6,7 @@ import { DISPUTE_PHOTOS, DISPUTE_WINDOW_HOURS, disputeTimeLeft, formatDisputeDea
 
 /* One "Raise dispute" popup for every screen (Weight Discrepancy B2C + Cargo, order tracking).
    A dispute needs a remark and 4 clear photos (utils/weightDispute.ts DISPUTE_PHOTOS), and can only be raised until the
-   discrepancy's deadline (48 h from upload); the backend checks both again. */
+   discrepancy's deadline (24 h from upload); the backend checks both again. */
 
 const MAX_MB = 8;
 

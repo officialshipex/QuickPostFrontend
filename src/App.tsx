@@ -45,6 +45,9 @@ const AdminUsers = lazy(() => import('./pages/admin/AdminUsers').then(m => ({ de
 const AdminVendors = lazy(() => import('./pages/admin/AdminVendors').then(m => ({ default: m.AdminVendors })));
 const AdminCouriers = lazy(() => import('./pages/admin/AdminCouriers').then(m => ({ default: m.AdminCouriers })));
 const AdminSupport = lazy(() => import('./pages/admin/AdminSupport').then(m => ({ default: m.AdminSupport })));
+const SellerSop = lazy(() => import('./pages/support/SellerSop').then(m => ({ default: m.SellerSop })));
+const SellerClaims = lazy(() => import('./pages/support/SellerClaims').then(m => ({ default: m.SellerClaims })));
+const AdminClaims = lazy(() => import('./pages/admin/AdminClaims').then(m => ({ default: m.AdminClaims })));
 const AdminReportsHub = lazy(() => import('./pages/admin/AdminReportsHub').then(m => ({ default: m.AdminReportsHub })));
 const AdminPerformance = lazy(() => import('./pages/admin/AdminPerformance').then(m => ({ default: m.AdminPerformance })));
 const AdminCOD = lazy(() => import('./pages/admin/AdminCOD').then(m => ({ default: m.AdminCOD })));
@@ -327,6 +330,10 @@ function App() {
                   <Route path="/admin/performance" element={<AdminPerformance />} />
                   <Route path="/admin/support" element={<AdminSupport />} />
                   <Route path="/admin/support/:tabSlug" element={<AdminSupport />} />
+                  {/* Customer Operational SOPs (static path wins over :tabSlug) */}
+                  <Route path="/admin/support/sop" element={<SellerSop />} />
+                  {/* Lost & damage claims: review, approve (wallet credit) / reject */}
+                  <Route path="/admin/claims" element={<AdminClaims />} />
                   {/* <Route path="/admin/settings" element={<AdminSettings />} /> */}
                   {/* Old "System → Admin Accounts" link: same page as Setup & Manage → Employees */}
                   <Route path="/admin/accounts" element={<Navigate to="/admin/roles" replace />} />
@@ -386,6 +393,8 @@ function App() {
                   <Route path="/user/referral" element={<SensitiveGate><UserReferral /></SensitiveGate>} />
                   <Route path="/user/support" element={<AdminSupport />} />
                   <Route path="/user/support/:tabSlug" element={<AdminSupport />} />
+                  <Route path="/user/support/sop" element={<SellerSop />} />
+                  <Route path="/user/claims" element={<SellerClaims />} />
                   <Route path="/user/rate-calculator" element={<ModeRoute b2c={<AdminRateCalculator />} cargo={<CargoRateCalculator />} />} />
                   <Route path="/user/add-order" element={<AdminAddOrder />} />
                   <Route path="/user/tracking" element={<AdminTracking />} />

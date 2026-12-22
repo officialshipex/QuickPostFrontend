@@ -14,7 +14,9 @@ import {
   Filter, MoreHorizontal, Wrench, Headphones, StickyNote, ArrowLeftRight, Target, Undo2,
   Loader2,
   ChevronDown,
+  BookOpen,
 } from 'lucide-react';
+import { TicketSopHint } from '../../components/support/TicketSopHint';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { GlassSingleSelect } from '../../components/ui/GlassSingleSelect';
@@ -136,7 +138,7 @@ const SUBCATEGORIES: Record<string, string[]> = {
 
 // Subcategories that need the AWB — same list as the server's (backend services/ticketRules.js AWB_REQUIRED),
 // which also checks the rest: no second open ticket of the same kind or for the same AWB, pickup / delivery only
-// once late, weight disputes / claims only in their 48-hour windows. Its message is shown as is.
+// once late, weight disputes / claims only in their windows (24 hours for QuickPost). Its message is shown as is.
 const AWB_REQUIRED: Record<string, string[]> = {
   'Shipment Dispute': ['Issue Over Weight Discrepancy', 'Issues with Delivered Shipment', 'Status Mismatch Issues', 'Delivered Not Received', 'Wrong/Damaged/Partial/Empty Package Delivered'],
   'Pickup & Delivery': ['Delay in Forward Delivery', 'Delay in RTO Delivery', 'Delay in Pickup', 'Shipment Showing as Lost/Damaged in Tracking', 'Shipment picked up but status is incorrect'],
@@ -145,17 +147,19 @@ const AWB_REQUIRED: Record<string, string[]> = {
   'Finance': ['Request to Revise shipping charges'],
   'Claims': ['Issues with Lost/Damaged/Wrong delivery etc claim amount'],
 };
+// Documents the SOPs make mandatory for a seller's ticket — same list as the server's (backend
+// services/ticketSopRules.js ATTACHMENT_REQUIRED). The server also sends lost / damage claims to Support › Claims
+// (refusal code CLAIM_FORM), COD / wallet requests only when there is something to ask about, etc.
+const ATTACHMENT_REQUIRED: Record<string, string> = {
+  'Shipment picked up but status is incorrect': "the signed pickup manifest (pickup executive's signature, date and piece count)",
+  'Issues with Delivered Shipment': "the POD copy or the consignee's statement",
+};
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const isAwbRequired = (category: string, subcategory: string) => (AWB_REQUIRED[category] || []).includes(subcategory);
-// When a ticket of this kind is accepted — shown under the AWB field so the seller knows before writing
-const TICKET_HINT: Record<string, string> = {
-  'Delay in Pickup': 'Can be raised once the estimated pickup date has passed and the shipment is still not picked up.',
-  'Delay in Forward Delivery': 'Can be raised once the expected delivery date (EDD) has passed.',
-  'Issue Over Weight Discrepancy': 'Within 48 hours of the discrepancy, raise the dispute from Weight Discrepancy (with photos) instead.',
-  'Delivered Not Received': 'Must be raised within 48 hours of delivery.',
-  'Wrong/Damaged/Partial/Empty Package Delivered': 'Must be raised within 48 hours of delivery.',
-  'Issues with Lost/Damaged/Wrong delivery etc claim amount': 'Claims must be raised within 48 hours of delivery / the shipment being marked lost or damaged.',
-};
+// When a ticket of this kind is accepted and what to attach: the Customer Operational SOPs per subcategory
+// (config/sellerSop.ts TICKET_SOP), shown by TicketSopHint under the subcategory and in the ticket details.
+const SELLER_SOP_PATH = '/user/support/sop';
+const STAFF_SOP_PATH = '/admin/support/sop';
 
 // ─── Create Ticket Modal ──────────────────────────────────────────────────────
 
@@ -167,6 +171,8 @@ interface CreateTicketModalProps {
   prefill?: TicketPrefill | null;
   /** Set when opened from a category card: the category is fixed. */
   presetCategory?: string | null;
+  /** Staff: the server does not check the SOP rules for them, so neither does the form. */
+  staff?: boolean;
 }
 
 const useIsDesktopMQ = () => {
@@ -175,8 +181,9 @@ const useIsDesktopMQ = () => {
   return d;
 };
 
-function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: CreateTicketModalProps) {
+function CreateTicketModal({ onClose, onCreated, prefill, presetCategory, staff }: CreateTicketModalProps) {
   const desktop = useIsDesktopMQ();
+  const navigate = useNavigate();
   const [category, setCategory]       = useState(presetCategory || '');
   const [subcategory, setSubcategory] = useState('');
   const [awbNumbers, setAwbNumbers]   = useState(prefill?.awb || '');
@@ -237,6 +244,7 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
 
   const subcategoryOptions = category ? (SUBCATEGORIES[category] || []) : [];
   const awbNeeded = isAwbRequired(category, subcategory);
+  const fileNeeded = staff ? undefined : ATTACHMENT_REQUIRED[subcategory];
   // the order reference goes in front of the message, so it counts towards the length
   const refPrefix = orderRef.trim() ? `Order ID: #${orderRef.trim().replace(/^#/, '')}\n\n` : '';
   const messageMax = TICKET_MESSAGE_MAX - refPrefix.length;
@@ -259,6 +267,10 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
     }
     if (awbNeeded && !awbNumbers.trim()) {
       setError(`Please enter the AWB number for "${subcategory}".`);
+      return;
+    }
+    if (fileNeeded && images.length === 0) {
+      setError(`Please attach ${fileNeeded} — the SOP needs it for "${subcategory}".`);
       return;
     }
     if (!userInfo) {
@@ -322,6 +334,18 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
                 onClose={() => { setError(''); setRefusal(null); }} />
             );
           })()}
+          {/* A lost / damage claim the shipment qualifies for: raised from Support › Claims with its proofs */}
+          {error && refusal?.code === 'CLAIM_FORM' && !staff && (
+            <div className="flex flex-wrap gap-2 -mt-2">
+              {refusal.when.map(w => w.awb).filter((a): a is string => !!a).map(awb => (
+                <button key={awb} type="button"
+                  onClick={() => { onClose(); navigate(`/user/claims?new=1&awb=${encodeURIComponent(awb)}`); }}
+                  className="h-9 px-4 rounded-full bg-[#00A86B] hover:bg-[#009660] text-white text-[12px] font-semibold transition-colors">
+                  Raise a claim for AWB {awb}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-4">
           {/* Category */}
@@ -348,6 +372,9 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
             />
           </div>
           </div>
+
+          {/* What the SOPs ask for this kind of ticket: when, what to attach */}
+          {subcategory && <TicketSopHint subcategory={subcategory} sopPath={SELLER_SOP_PATH} awb={awbNumbers} />}
 
           {/* Order ID — shown when ticket was raised from an order without an AWB */}
           {!!prefill?.orderId && !prefill?.awb && (
@@ -376,9 +403,6 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
               placeholder="AWB123, AWB456"
               className={`w-full h-10 px-3.5 rounded-xl border text-[12px] font-medium focus:outline-none focus:ring-2 focus:ring-[#00A86B]/15 focus:border-[#00A86B] transition-colors ${awbWarning ? 'border-amber-400 bg-amber-50' : 'border-[#E2E8F0]'}`}
             />
-            {TICKET_HINT[subcategory] && (
-              <p className="text-[11.5px] text-[#64748B] mt-1">{TICKET_HINT[subcategory]}</p>
-            )}
             {awbValidating && (
               <p className="text-[12px] text-[#64748B] mt-1">Validating AWB(s)…</p>
             )}
@@ -416,6 +440,11 @@ function CreateTicketModal({ onClose, onCreated, prefill, presetCategory }: Crea
             </p>
           </div>
 
+          {fileNeeded && (
+            <p className="text-[12px] font-semibold text-[#B45309] -mb-3">
+              Required: attach {fileNeeded}.
+            </p>
+          )}
           <TicketImagePicker files={images} onChange={setImages} />
         </div>
 
@@ -801,6 +830,14 @@ export function AdminSupport() {
             >
               <Filter className="w-4 h-4" />
             </button>
+            {/* Customer Operational SOPs */}
+            <button
+              onClick={() => navigate(isAdminView ? STAFF_SOP_PATH : SELLER_SOP_PATH)}
+              className="w-9 h-9 rounded-full border border-[#E2E8F0] flex items-center justify-center text-[#475569] bg-white shrink-0"
+              title="Operational SOPs" aria-label="Operational SOPs"
+            >
+              <BookOpen className="w-4 h-4" />
+            </button>
             {/* Create Ticket icon */}
             {!isAdminView && (
               <button
@@ -842,6 +879,12 @@ export function AdminSupport() {
                   ))}
                 </div>
               ))}
+              <button
+                onClick={() => navigate(isAdminView ? STAFF_SOP_PATH : SELLER_SOP_PATH)}
+                className="h-8 px-3 rounded-full border border-[#E2E8F0] inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#475569] hover:border-[#00A86B] hover:text-[#00A86B] transition-colors"
+              >
+                <BookOpen className="w-4 h-4" /> Operational SOPs
+              </button>
               <button
                 onClick={fetchTickets}
                 className={`w-8 h-8 rounded-full border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:bg-[#F8FAFC] ${loading ? 'animate-spin' : ''}`}
@@ -1300,6 +1343,9 @@ export function AdminSupport() {
               </details>
               )}
 
+              {/* Staff: what the SOPs require for this kind of ticket, to check the seller sent it */}
+              {isAdminView && <TicketSopHint subcategory={selectedTicket.subcategory} sopPath={STAFF_SOP_PATH} staff />}
+
               {/* Conversation — WhatsApp-style thread */}
               <div>
                 <h4 className="text-xs font-bold text-[#64748B] uppercase tracking-wide mb-3">Conversation</h4>
@@ -1501,6 +1547,7 @@ export function AdminSupport() {
             onCreated={ticket => setTickets(prev => [ticket, ...prev])}
             prefill={ticketPrefill}
             presetCategory={presetCategory}
+            staff={isAdmin}
           />
         )}
       </AnimatePresence>

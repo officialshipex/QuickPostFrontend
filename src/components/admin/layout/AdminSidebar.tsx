@@ -28,6 +28,7 @@ import {
   Route,
   Calendar,
   Mail,
+  ShieldAlert,
   Building2,
   Target, Gauge, PhoneCall, BellRing,
   RotateCcw,
@@ -221,6 +222,7 @@ const MENU_GROUPS: MenuGroup[] = [
     adminOnly: true,
     items: [
       { name: 'Support Tickets', path: '/admin/support', icon: Mail, permission: 'support' },
+      { name: 'Claims', path: '/admin/claims', icon: ShieldAlert, permission: 'support', isNew: true },
       // { name: 'System Settings', path: '/admin/settings', icon: Settings, noEmployee: true },
       { name: 'Companies', path: '/admin/companies', icon: Building2, noEmployee: true },
       { name: 'Sales Management', path: '/admin/sales-management', icon: Target, permission: 'salesTeam|salesKyc' },
@@ -242,6 +244,14 @@ const MENU_GROUPS: MenuGroup[] = [
     label: 'Support',
     icon: HelpCircle,
     path: '/admin/support',
+    userOnly: true,
+    permission: 'support',
+  },
+  // lost & damage claims (/user/claims; B2C only — Cargo's allowed paths leave it out)
+  {
+    label: 'Claims',
+    icon: ShieldAlert,
+    path: '/admin/claims',
     userOnly: true,
     permission: 'support',
   },

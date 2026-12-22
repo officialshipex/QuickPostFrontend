@@ -1,4 +1,4 @@
-import { appAlert, appPrompt } from '../../components/ui/AppDialog';
+import { appAlert, appConfirm, appPrompt } from '../../components/ui/AppDialog';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { apiClient } from '../../services/apiClient';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -575,7 +575,27 @@ export function AdminCOD() {
     try {
       const params = new URLSearchParams();
       selectedCodOrders.forEach(id => params.append('selectedRemittanceIds', id));
-      const res = await apiClient.get(`/cod/exportBankTemplate?${params.toString()}`);
+      let res;
+      try {
+        res = await apiClient.get(`/cod/exportBankTemplate?${params.toString()}`);
+      } catch (e: unknown) {
+        // sellers whose IFSC was not found when their bank account was verified: the bank may refuse them
+        type IfscSeller = { userId: string | number; name: string; ifsc: string; remittanceIds: string[] };
+        const r = (e as { response?: { status?: number; data?: { code?: string; message?: string; sellersIfscNotFound?: IfscSeller[] } } })?.response;
+        if (r?.status !== 409 || r.data?.code !== 'IFSC_NOT_FOUND') throw e;
+        const list = r.data.sellersIfscNotFound || [];
+        const lines = list.slice(0, 15).map((s) => `• ${s.name || 'Seller'} (${s.userId}) — IFSC ${s.ifsc} — remittance ${s.remittanceIds.join(', ')}`);
+        if (list.length > 15) lines.push(`• …and ${list.length - 15} more`);
+        const go = await appConfirm(`${r.data.message}\n\n${lines.join('\n')}`, {
+          title: 'IFSC not found for some sellers',
+          tone: 'warning',
+          confirmText: 'Export anyway',
+          cancelText: 'Go back',
+        });
+        if (!go) return;
+        params.append('confirmIfscNotFound', '1');
+        res = await apiClient.get(`/cod/exportBankTemplate?${params.toString()}`);
+      }
       const rows = res.data.rows || [];
       // Negative wallets adjusted from COD, remittances kept OUT of the file (hold amount) and sellers skipped:
       // say which and why — a popup, so it is not missed like a 3-second toast.

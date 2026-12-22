@@ -1,8 +1,10 @@
 /* Weight discrepancy — the seller's time to raise a dispute (same rule as the backend's WeightDispreancy/disputeWindow.js):
-   a discrepancy uploaded from 2026-12 carries `disputeDeadline` (upload + 48 hours); older ones keep 7 days from upload.
+   a discrepancy uploaded from 2026-12 carries `disputeDeadline` (upload + 24 hours for QuickPost, per the Customer
+   Operational SOPs; it was 48 hours before 2026-12-21); older ones keep 7 days from upload. Always show the record's
+   own deadline — the hours below are only the rule's wording.
    After the deadline the dispute can no longer be raised and the charge is accepted automatically (hourly job). */
 
-export const DISPUTE_WINDOW_HOURS = 48;
+export const DISPUTE_WINDOW_HOURS = 24;
 const LEGACY_WINDOW_DAYS = 7;
 
 /** The 4 photos a dispute needs: multipart field name → label (same as the backend). */

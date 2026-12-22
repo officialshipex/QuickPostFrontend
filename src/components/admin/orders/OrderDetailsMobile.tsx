@@ -42,7 +42,7 @@ export interface OrderDetailsMobileProps {
   onNdrRto: () => void;
   onNdrUpdateInfo: () => void;
   onRaiseDispute: () => void;
-  /** the discrepancy is open and its 48 h to raise a dispute are not over */
+  /** the discrepancy is open and its 24 h to raise a dispute are not over */
   canRaiseDispute?: boolean;
   disputeTimeLabel?: string;
 }

@@ -632,7 +632,7 @@ export function AdminWeightDiscrepancy() {
   // ── Courier options for GlassDropdown
   const courierDropOptions = courierOptions.map(c => ({ label: c, value: c }));
 
-  // ── Time left to raise a dispute (48 h from upload; utils/weightDispute.ts)
+  // ── Time left to raise a dispute (24 h from upload; utils/weightDispute.ts)
 
   // ── Pagination range
   const startIdx = total === 0 ? 0 : (page - 1) * rowsPerPage + 1;

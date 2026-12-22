@@ -1,4 +1,4 @@
-import { appConfirm } from '../../components/ui/AppDialog';
+import { appAlert, appConfirm } from '../../components/ui/AppDialog';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -234,8 +234,14 @@ function BankEditModal({ userId, onClose, onSuccess }: { userId: string; onClose
       if (res.data.success) {
         const d = res.data.data;
         setVerified({ bankName: d.bank, branchName: d.branch, nameAtBank: d.nameAtBank, city: d.city });
-        showToast('success', 'Bank account verified successfully!');
-        setTimeout(() => { onSuccess(); onClose(); }, 1000);
+        if (res.data.ifscNotFound) {
+          // saved, but the IFSC is not in the IFSC list: the bank may refuse COD payments to it
+          await appAlert(res.data.message, { title: 'Check the IFSC', tone: 'warning' });
+          onSuccess(); onClose();
+        } else {
+          showToast('success', 'Bank account verified successfully!');
+          setTimeout(() => { onSuccess(); onClose(); }, 1000);
+        }
       } else {
         showToast('error', res.data.message || 'Verification failed');
       }
