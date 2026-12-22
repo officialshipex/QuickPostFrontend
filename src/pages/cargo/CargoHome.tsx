@@ -104,6 +104,8 @@ interface RateQuote {
   estimatedDeliveryDate?: string | null;
   rating?: number | string;
   forward: { finalCharges: number | null };
+  /** tentative rate (ODA not confirmed): this much (incl. GST) is added if the route is out of delivery area */
+  odaIfApplicable?: number;
 }
 
 interface OfferCard {
@@ -417,6 +419,7 @@ export function CargoHome() {
         courierServiceName: r.courierServiceName,
         estimatedDeliveryDate: null,
         forward: { finalCharges: r.working?.grand_total ?? null },
+        odaIfApplicable: r.working?.rate_tentative ? Number(r.working?.oda_if_applicable_with_gst || 0) : 0,
       })).filter((c: RateQuote) => c.forward?.finalCharges != null);
       if (data.length === 0) setRateError(res.data?.message || 'No courier is serviceable for this route.');
       setRateResults(data.sort((a, b) => (a.forward.finalCharges ?? 0) - (b.forward.finalCharges ?? 0)));
@@ -683,7 +686,14 @@ export function CargoHome() {
                                   <span>EDD {days !== null ? <>within <span className="text-[#334155]">{days} {days === 1 ? 'day' : 'days'}</span></> : 'unavailable'}</span>
                                 </div>
                               </div>
-                              <div className="text-[15px] md:text-[16px] font-bold text-[#0F172A] shrink-0">₹{fmtAmt(c.forward.finalCharges ?? 0)}</div>
+                              <div className="text-right shrink-0">
+                                <div className="text-[15px] md:text-[16px] font-bold text-[#0F172A]">₹{fmtAmt(c.forward.finalCharges ?? 0)}</div>
+                                {(c.odaIfApplicable ?? 0) > 0 && (
+                                  <div className="text-[10.5px] font-medium text-amber-700" title="Tentative rate: if the pickup or delivery pincode is out of the carrier's delivery area (ODA), this is added. Ship Now on the order shows the exact price.">
+                                    Tentative · +₹{fmtAmt(c.odaIfApplicable ?? 0)} if ODA
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           );
                         })}

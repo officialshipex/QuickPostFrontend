@@ -32,7 +32,24 @@ export interface B2BWorking {
   grand_total?: number;
   /** charges billed only if that event happens (appointment, floor delivery, …) — never in the total */
   if_applicable?: string[];
+  /** a quote without an order (rate calculator) whose ODA the courier has not confirmed: grand_total is the regular
+   *  rate, and oda_if_applicable (+ GST) is added if the route is out of delivery area. Ship Now gives the exact price. */
+  rate_tentative?: boolean;
+  oda_if_applicable?: number;
+  oda_if_applicable_with_gst?: number;
+  /** the courier's route-level quote suggests an out-of-area pincode (not confirmed for this carrier) */
+  oda_likely?: boolean;
 }
+
+/** Tentative-rate note for a quote whose ODA is not confirmed yet (empty when the rate is exact). */
+export const b2bTentativeOdaNote = (w: B2BWorking = {}): string => {
+  const amount = Number(w.oda_if_applicable_with_gst || 0);
+  if (!w.rate_tentative || !(amount > 0)) return '';
+  const inr = `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return w.oda_likely
+    ? `Tentative rate: this route may be out of delivery area (ODA). If so, ${inr} (incl. GST) is added. Exact price at Ship Now.`
+    : `Tentative rate: if this route is out of delivery area (ODA), ${inr} (incl. GST) is added. Exact price at Ship Now.`;
+};
 
 /** Cargo (B2B) volumetric divisor: L × W × H (cm) × boxes ÷ 4500 = kg — the order's own applicable weight (same as the
  *  backend's B2B/utils/b2bWeight.js). A courier's rate card can set its own divisor for pricing. B2C stays ÷5000. */

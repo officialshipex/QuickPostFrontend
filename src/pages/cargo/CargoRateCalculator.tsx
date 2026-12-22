@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, ChevronDown, Clock, Loader2, MapPin, Plane, Plus, Scale, Trash2, Truck, Zap, BadgeIndianRupee } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronDown, Clock, Loader2, MapPin, Plane, Plus, Scale, Trash2, Truck, Zap, BadgeIndianRupee } from 'lucide-react';
 import { getCourierBrandLogo } from '../../utils/courierLogo';
 import { Link } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
 import { lookupPincode } from '../../utils/pincodeLookup';
-import { b2bBreakupRows, b2bIfApplicable, B2B_VOLUMETRIC_DIVISOR, type B2BWorking } from '../../utils/b2bPriceBreakup';
+import { b2bBreakupRows, b2bIfApplicable, b2bTentativeOdaNote, B2B_VOLUMETRIC_DIVISOR, type B2BWorking } from '../../utils/b2bPriceBreakup';
 
 /* QuickPost Cargo — Shipment Rate Calculator (B2B / multi-box), single column.
    Pincodes resolve city/state underneath; service options are compact toggles; box rows carry
@@ -54,6 +54,7 @@ const IMPORTANT_TERMS = [
   `Volumetric weight is calculated per box as L × W × H (in cm) ÷ ${VOL_DIVISOR_CM}, multiplied by the number of boxes. Dimensions entered in inches are converted to centimetres.`,
   'Secure Shipment (carrier risk) / owner risk and COD charges are calculated on the declared invoice value.',
   'Rates are indicative and may change with fuel surcharge revisions and carrier base-rate updates.',
+  'A rate marked "Tentative" does not include the ODA (out of delivery area) charge. If the pickup or delivery pincode is out of the carrier\'s delivery area, the ODA amount shown with that rate is added. Ship Now on the order shows the exact price.',
 ];
 
 const labelCls = 'block text-[12px] font-semibold text-[#475569] mb-1.5';
@@ -163,6 +164,12 @@ function CarrierRow({ q, cheapest, fastest, delta, index }: { q: CargoQuote; che
         </div>
 
       </div>
+      {b2bTentativeOdaNote(q.working) && (
+        <div className="mx-4 mb-3 -mt-1 flex items-start gap-2 rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-[12px] leading-snug text-amber-800">
+          <AlertTriangle className="w-3.5 h-3.5 mt-[1px] shrink-0" />
+          <span>{b2bTentativeOdaNote(q.working)}</span>
+        </div>
+      )}
       {showBreakup && q.working && (
         <div className="mx-4 mb-4 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF2F6]">
           <PriceBreakup w={q.working} />
