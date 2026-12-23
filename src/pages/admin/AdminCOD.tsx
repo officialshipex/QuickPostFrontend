@@ -1,5 +1,6 @@
 import { appAlert, appConfirm, appPrompt } from '../../components/ui/AppDialog';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { apiClient } from '../../services/apiClient';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,7 +10,7 @@ import { useAdminTab } from '../../context/AdminUserContext';
 import { useUserSearchFilter } from '../../hooks/filters/useUserSearchFilter';
 import {
   ChevronDown, ChevronRight, RefreshCcw, Check, User, Truck, Banknote, Clock, Upload, Download,
-  Wallet, Send, MinusCircle, MoreVertical, FileText, AlertCircle, CheckCircle2, X, XCircle, Package, Search, Filter, Copy, RotateCcw
+  Wallet, Send, MinusCircle, MoreVertical, FileText, AlertCircle, CheckCircle2, X, XCircle, Package, Search, Filter, Copy, RotateCcw, Info
 } from 'lucide-react';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { GlassDateFilter } from '../../components/ui/GlassDateFilter';
@@ -104,7 +105,56 @@ const mapSellerRemittance = (item: any) => ({
   paidAt: item.paidAt || '',
   paidVia: item.paidVia || '',
   paymentHistory: Array.isArray(item.paymentHistory) ? item.paymentHistory : [],
+  // bank payment file: in a file waiting for the bank / left out of the last bank export (admin list only)
+  bankBatchId: item.bankBatchId ? String(item.bankBatchId) : '',
+  bankExportSkip: item.bankExportSkip?.reason ? { reason: String(item.bankExportSkip.reason), at: item.bankExportSkip.at || '' } : null,
+  // checked live by the server on every load: would Export Bank Template take it right now?
+  exportCheck: item.exportCheck ? { ok: !!item.exportCheck.ok, problems: Array.isArray(item.exportCheck.problems) ? item.exportCheck.problems.map(String) : [] } : null,
 });
+
+// Pending remittance, bank file state as a small (i) icon beside the status: the details show only on hover (tap on
+// mobile). Colour = state: amber in a bank file waiting for the bank, red not ready for a bank export right now
+// (checked LIVE on every load), green skipped at an earlier export but ready now. No icon when nothing to say.
+type ExportCheck = { ok: boolean; problems: string[] } | null | undefined;
+function BankFileBadge({ status, bankBatchId, bankExportSkip, exportCheck }: { status: string; bankBatchId?: string; bankExportSkip?: { reason: string; at: string } | null; exportCheck?: ExportCheck }) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  if (status !== 'Pending') return null;
+  const when = bankExportSkip?.at ? new Date(bankExportSkip.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+  const earlier = bankExportSkip ? `Skipped at the bank export${when ? ' on ' + when : ''}: ${bankExportSkip.reason}` : '';
+  let tone = '', title = '', lines: string[] = [];
+  if (bankBatchId) {
+    tone = 'text-amber-500'; title = 'In bank file · waiting for the bank'; lines = [`Bank file ${bankBatchId}`, 'Upload the bank response to settle it.'];
+  } else if (exportCheck && !exportCheck.ok) {
+    tone = 'text-red-500'; title = 'Not ready for bank export'; lines = [...exportCheck.problems.map((p) => `• ${p}`), ...(earlier ? [earlier] : [])];
+  } else if (exportCheck?.ok && bankExportSkip) {
+    tone = 'text-green-600'; title = 'Ready to export again'; lines = ['Checked now: nothing blocks it.', earlier];
+  } else if (!exportCheck && bankExportSkip) {
+    tone = 'text-red-500'; title = 'Skipped at bank export'; lines = [earlier];
+  } else return null;
+  const show = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const width = 260;
+    setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8)) });
+  };
+  return (
+    <span className="inline-flex" onMouseEnter={(e) => show(e.currentTarget)} onMouseLeave={() => setPos(null)}
+      onClick={(e) => { e.stopPropagation(); if (pos) setPos(null); else show(e.currentTarget); }}>
+      <Info className={`w-4 h-4 cursor-help ${tone}`} aria-label={title} />
+      {pos && createPortal(
+        <div className="fixed z-[9999] w-[260px] rounded-lg border border-[#E2E8F0] bg-white shadow-lg px-3 py-2 text-[11px] text-[#475569] pointer-events-none" style={{ top: pos.top, left: pos.left }}>
+          <p className={`font-semibold mb-1 ${tone}`}>{title}</p>
+          {lines.filter(Boolean).map((l, i) => <p key={i} className="leading-snug">{l}</p>)}
+        </div>,
+        document.body
+      )}
+    </span>
+  );
+}
+
+const BANK_FILE_OPTIONS = [
+  { label: 'In bank file (waiting for bank)', value: 'in_bank_file' },
+  { label: 'Skipped at export', value: 'skipped_at_export' },
+];
 
 const mapCourierRemittance = (item: any) => ({
   id: String(item._id || item.orderID || ''),
@@ -270,6 +320,7 @@ export function AdminCOD() {
   const [remittanceSearchTerm, setRemittanceSearchTerm] = useState('');
   const [selectedUtrs, setSelectedUtrs] = useState<string[]>([]);
   const [selectedCodStatuses, setSelectedCodStatuses] = useState<string[]>([]);
+  const [selectedBankFileFilter, setSelectedBankFileFilter] = useState<string[]>([]);
   const { dateStart: codDateStart, dateEnd: codDateEnd, setDateStart: setCodDateStart, setDateEnd: setCodDateEnd, onDateChange: onCodDateChange } = useDateRangeFilter();
   const [selectedCodOrders, setSelectedCodOrders] = useState<string[]>([]);
   const [bankExportLoading, setBankExportLoading] = useState(false);
@@ -448,6 +499,7 @@ export function AdminCOD() {
       if (codDateStart) params.startDate = toISOStart(codDateStart);
       if (codDateEnd) params.endDate = toISOEnd(codDateEnd);
       if (selectedCodStatuses.length === 1) params.statusFilter = selectedCodStatuses[0];
+      if (isAdminView && selectedBankFileFilter.length === 1) params.bankFileFilter = selectedBankFileFilter[0];
       const endpoint = isAdminView ? '/cod/getAdminCodRemitanceData' : '/cod/getUserCodRemittanceData';
       const res = await apiClient.get(endpoint, { params });
       setSellerRemittanceList((res.data.results || []).map(mapSellerRemittance));
@@ -467,7 +519,7 @@ export function AdminCOD() {
     } finally {
       setIsLoading(false);
     }
-  }, [sellerUserMongoId, sellerRemittanceId, codDateStart, codDateEnd, selectedCodStatuses, isAdminView, currentUserId, sellerRowsPerPage]);
+  }, [sellerUserMongoId, sellerRemittanceId, codDateStart, codDateEnd, selectedCodStatuses, selectedBankFileFilter, isAdminView, currentUserId, sellerRowsPerPage]);
 
   const fetchCourierRemittance = useCallback(async (page: number) => {
     setIsLoading(true);
@@ -599,7 +651,7 @@ export function AdminCOD() {
       const rows = res.data.rows || [];
       // Negative wallets adjusted from COD, remittances kept OUT of the file (hold amount) and sellers skipped:
       // say which and why — a popup, so it is not missed like a 3-second toast.
-      const leftOut: { remittanceId: string; seller: string; reason: string }[] = res.data.leftOut || [];
+      const leftOut: { remittanceId: string; seller: string; amount?: number; reason: string }[] = res.data.leftOut || [];
       const adjusted: { remittanceId: string; seller: string; toWallet: number; toBank: number; walletBefore: number }[] = res.data.adjusted || [];
       const userErrors: string[] = res.data.userErrors || [];
       const skippedPaid = Number(res.data.skippedPaid || 0);
@@ -616,10 +668,29 @@ export function AdminCOD() {
             '',
           ] : []),
           ...(adjusted.length ? ['Negative wallet adjusted from COD (already credited to the wallet):', ...adjusted.slice(0, 15).map((a) => `• ${a.remittanceId} — ${a.seller}: wallet was ${inr(a.walletBefore)}, ${inr(a.toWallet)} to wallet, ${a.toBank > 0 ? `${inr(a.toBank)} in the bank file` : 'nothing to the bank (fully adjusted)'}`), ...(adjusted.length > 15 ? [`• …and ${adjusted.length - 15} more`] : []), ''] : []),
-          ...(leftOut.length ? ['Not in the bank file (still Pending):', ...leftOut.slice(0, 15).map((l) => `• ${l.remittanceId} — ${l.seller}: ${l.reason}`), ...(leftOut.length > 15 ? [`• …and ${leftOut.length - 15} more`] : [])] : []),
-          ...(userErrors.length ? ['', 'Skipped sellers:', ...userErrors.slice(0, 10).map((e) => `• ${e}`)] : []),
-          ...(skippedPaid ? ['', `${skippedPaid} remittance(s) already Paid — skipped.`] : []),
+          ...(leftOut.length ? [
+            `NOT in the bank file: ${leftOut.length} remittance(s), total ${inr(leftOut.reduce((t, l) => t + Number(l.amount || 0), 0))}. The full list was downloaded as an Excel (skipped_remittances_….xlsx), and they show "Skipped at export" in the list:`,
+            ...leftOut.slice(0, 15).map((l) => `• ${l.remittanceId} — ${l.seller}: ${inr(Number(l.amount || 0))} — ${l.reason}`),
+            ...(leftOut.length > 15 ? [`• …and ${leftOut.length - 15} more (see the Excel)`] : []),
+          ] : []),
+          // every skipped seller is in leftOut with its remittances; this is only for an old server
+          ...(!leftOut.length && userErrors.length ? ['', 'Skipped sellers:', ...userErrors.slice(0, 10).map((e) => `• ${e}`)] : []),
+          ...(!leftOut.length && skippedPaid ? ['', `${skippedPaid} remittance(s) already Paid — skipped.`] : []),
         ];
+        if (leftOut.length) {
+          // the skipped list as its own Excel (never mixed into the bank file), so the COD team can follow each one up
+          const XLSXs = await import('xlsx');
+          const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+          const aoaSkip = [
+            ['Remittance ID', 'Seller', 'Amount', 'Why not in the bank file', 'Bank file made with this export'],
+            ...leftOut.map((l) => [String(l.remittanceId), l.seller, Math.round(Number(l.amount || 0) * 100) / 100, l.reason, res.data.batchId || 'none (nothing payable)']),
+          ];
+          const wsSkip = XLSXs.utils.aoa_to_sheet(aoaSkip);
+          wsSkip['!cols'] = [{ wch: 16 }, { wch: 34 }, { wch: 12 }, { wch: 70 }, { wch: 30 }];
+          const wbSkip = XLSXs.utils.book_new();
+          XLSXs.utils.book_append_sheet(wbSkip, wsSkip, 'Skipped');
+          XLSXs.writeFile(wbSkip, `skipped_remittances_${stamp}.xlsx`);
+        }
         appAlert(`${rows.length ? `Bank file: ${rows.length} record(s).` : 'No bank file made — nothing payable.'}\n\n${lines.join('\n')}`, { title: rows.length ? 'Bank file created' : 'No bank file created', tone: rows.length ? 'success' : 'warning' });
       }
       if (!rows.length) { showToast(adjusted.length ? 'info' : 'error', adjusted.length ? 'Negative wallet adjusted — nothing left to pay by bank.' : 'No payable remittances to export.'); return; }
@@ -651,15 +722,11 @@ export function AdminCOD() {
   };
 
   // Validate + open bank response upload
-  const handleOpenBankResponseUpload = async () => {
-    if (selectedCodOrders.length === 0) { showToast('error', 'Select remittances first.'); return; }
-    try {
-      const res = await apiClient.post('/cod/validateExportedStatus', { selectedRemittanceIds: selectedCodOrders });
-      if (res.data?.success) { setShowBankResponseUpload(true); setShowActionMenu(false); }
-      else showToast('error', res.data?.message || 'Some remittances not exported yet. Export bank template first.');
-    } catch (err: any) {
-      showToast('error', err?.response?.data?.message || 'Failed to validate remittances');
-    }
+  // Upload Bank Response: no selection needed, and any selection is ignored — the bank's rows are always matched
+  // against every bank file of this company still waiting for the bank (one export or several, in any order).
+  const handleOpenBankResponseUpload = () => {
+    setShowBankResponseUpload(true);
+    setShowActionMenu(false);
   };
 
   // Cancel Bank Export — only for a bank file that was NOT sent to the bank: its remittances can then be paid again
@@ -748,12 +815,25 @@ Type NOT SENT to confirm:`,
 
     let data: any;
     try {
-      data = (await apiClient.post('/cod/uploadBankResponse', { rows: mappedRows, selectedRemittanceIds: selectedCodOrders })).data;
+      data = (await apiClient.post('/cod/uploadBankResponse', { rows: mappedRows })).data;
     } catch (err: any) {
       throw new Error(err?.response?.data?.message || 'Failed to process bank response');
     }
     const { successCount = 0, failedCount = 0, skippedCount = 0, errorCount = 0, results = [] } = data || {};
     fetchSellerRemittance(sellerPage);
+    // Row-by-row outcome as an Excel whenever a row was not paid, so every bank row can be checked (not just 3)
+    if (results.some((r: any) => r.status !== 'success')) {
+      const label: Record<string, string> = { success: 'Paid', failed: 'Failed at bank (can be paid again)', skipped: 'No change', error: 'NOT matched / not paid' };
+      const aoaRes = [
+        ['Bank row', 'Beneficiary Account', 'Amount', 'Remittance ID', 'Result', 'UTR', 'Reason'],
+        ...results.map((r: any, i: number) => [i + 1, String(r.beneficiaryAccount || ''), Number(r.amount || 0), String(r.remittanceId || ''), label[r.status] || r.status, String(r.utr || ''), String(r.reason || '')]),
+      ];
+      const wsRes = XLSX.utils.aoa_to_sheet(aoaRes);
+      wsRes['!cols'] = [{ wch: 9 }, { wch: 20 }, { wch: 12 }, { wch: 15 }, { wch: 32 }, { wch: 22 }, { wch: 80 }];
+      const wbRes = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wbRes, wsRes, 'Result');
+      XLSX.writeFile(wbRes, `bank_response_result_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.xlsx`);
+    }
     // why rows were not paid (wrong amount, not selected, still pending at the bank ...)
     const notes = results
       .filter((r: any) => r.status !== 'success' && r.reason)
@@ -866,13 +946,13 @@ Type NOT SENT to confirm:`,
   const hasCodOrderFiltersUi = useFilterApplyState(JSON.stringify([codOrderId, codAwb, selectedStatuses, selectedCouriers, dateStart, dateEnd, codUserMongoId]), !!hasCodOrderFilters);
 
   const clearSellerRemittanceFilters = () => {
-    setSellerRemittanceId(''); setSelectedCodStatuses([]); setCodDateStart(defStart); setCodDateEnd(defEnd);
+    setSellerRemittanceId(''); setSelectedCodStatuses([]); setSelectedBankFileFilter([]); setCodDateStart(defStart); setCodDateEnd(defEnd);
     if (isAdminView) { clearSellerUserFilter(); }
     setSellerPage(1);
     setRefreshTrigger(t => t + 1);
   };
-  const hasSellerRemittanceFilters = !!(sellerRemittanceId || selectedCodStatuses.length || (codDateStart && codDateEnd && !(codDateStart === defStart && codDateEnd === defEnd)) || (isAdminView && sellerUserMongoId));
-  const hasSellerRemittanceFiltersUi = useFilterApplyState(JSON.stringify([sellerRemittanceId, selectedCodStatuses, codDateStart, codDateEnd, sellerUserMongoId]), !!hasSellerRemittanceFilters);
+  const hasSellerRemittanceFilters = !!(sellerRemittanceId || selectedCodStatuses.length || selectedBankFileFilter.length || (codDateStart && codDateEnd && !(codDateStart === defStart && codDateEnd === defEnd)) || (isAdminView && sellerUserMongoId));
+  const hasSellerRemittanceFiltersUi = useFilterApplyState(JSON.stringify([sellerRemittanceId, selectedCodStatuses, selectedBankFileFilter, codDateStart, codDateEnd, sellerUserMongoId]), !!hasSellerRemittanceFilters);
 
   const clearCourierRemittanceFilters = () => {
     setCourierOrderId(''); setCourierAwb(''); setSelectedCourierCodStatuses([]); setSelectedCourierCouriers([]);
@@ -1600,6 +1680,7 @@ Type NOT SENT to confirm:`,
               <input type="text" placeholder="Remittance ID" value={sellerRemittanceId} onChange={e => setSellerRemittanceId(e.target.value)}
                 className="glass-search-input w-[140px] shrink-0" />
               <GlassDropdown label="Status" options={STATUS_OPTIONS} selected={selectedCodStatuses} onChange={setSelectedCodStatuses} placeholder="Status..." icon={<CheckCircle2 className="w-3.5 h-3.5" />} />
+              {isAdminView && <GlassDropdown label="Bank file" options={BANK_FILE_OPTIONS} selected={selectedBankFileFilter} onChange={(v: string[]) => setSelectedBankFileFilter(v.slice(-1))} placeholder="Bank file..." icon={<Upload className="w-3.5 h-3.5" />} />}
               <GlassDateFilter startDate={codDateStart} endDate={codDateEnd} onDateChange={onCodDateChange} defaultStart={defStart} defaultEnd={defEnd} />
               {/* Seller side: "Apply Filters" while changes are pending, then "Clear All" once applied */}
               {(isAdminView || hasSellerRemittanceFiltersUi.showApply) && (
@@ -1612,7 +1693,14 @@ Type NOT SENT to confirm:`,
                   Clear All
                 </button>
               )}
-              <div className="relative shrink-0 ml-auto action-dropdown-container">
+              {/* works with nothing selected: the bank's rows are matched against every bank file waiting for the bank */}
+              {isAdminView && (
+                <button onClick={handleOpenBankResponseUpload}
+                  className="ml-auto py-2 px-4 shrink-0 rounded-[32px] border border-orange-200 bg-white text-orange-600 text-xs font-medium leading-[18px] hover:bg-orange-50 transition-colors cursor-pointer flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />Upload Bank Response
+                </button>
+              )}
+              <div className={`relative shrink-0 ${isAdminView ? '' : 'ml-auto'} action-dropdown-container`}>
                 <button onClick={() => selectedCodOrders.length > 0 && setShowActionMenu(!showActionMenu)} disabled={selectedCodOrders.length === 0}
                   className={`py-2 pl-4 pr-8 rounded-[32px] border text-xs leading-[18px] flex items-center font-medium relative transition-colors ${selectedCodOrders.length > 0 ? 'border-[#03C27D] bg-white text-[#64748B] hover:bg-[#F0FDF9] cursor-pointer' : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#CBD5E1] cursor-not-allowed'}`}>
                   Actions <ChevronDown className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2" />
@@ -1713,7 +1801,10 @@ Type NOT SENT to confirm:`,
                       <td className="p-3 font-normal text-xs text-[#00A86B]">{fmtCurrency(order.remittanceAmount)}</td>
                       <td className="p-4">
                         <div className="flex flex-col items-start">
-                          <span className={getStatusBadgeClass(order.status)}>{order.status}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className={getStatusBadgeClass(order.status)}>{order.status}</span>
+                            {isAdminView && <BankFileBadge status={order.status} bankBatchId={order.bankBatchId} bankExportSkip={order.bankExportSkip} exportCheck={order.exportCheck} />}
+                          </div>
                           <CodAdjustmentBadge adjustments={order.adjustments} remittanceId={order.awb} />
                           {isAdminView && <PaidByLine status={order.status} paidBy={order.paidBy} paidAt={order.paidAt} history={order.paymentHistory} onOpen={() => setHistoryFor(order)} />}
                         </div>
@@ -1778,6 +1869,11 @@ Type NOT SENT to confirm:`,
                             {order.adjustments?.length > 0 && (
                               <div className="-mt-1 mb-2">
                                 <CodAdjustmentBadge adjustments={order.adjustments} remittanceId={order.awb} />
+                              </div>
+                            )}
+                            {isAdminView && order.status === 'Pending' && (order.bankBatchId || order.bankExportSkip || (order.exportCheck && !order.exportCheck.ok)) && (
+                              <div className="-mt-1 mb-2 flex items-center gap-1 text-[12px] font-medium text-[#64748B]">
+                                Bank file <BankFileBadge status={order.status} bankBatchId={order.bankBatchId} bankExportSkip={order.bankExportSkip} exportCheck={order.exportCheck} />
                               </div>
                             )}
                             {isAdminView && (order.status === 'Paid' || order.paymentHistory.length > 0) && (
@@ -2072,8 +2168,8 @@ Type NOT SENT to confirm:`,
           <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-[11px] text-blue-700">
             <p className="font-bold mb-1">How it works:</p>
             <ul className="list-disc list-inside space-y-0.5">
-              <li>Select the remittances of this bank file first.</li>
-              <li>Matched by the <strong>COD Payment &lt;id&gt;</strong> remark, else by <strong>Beneficiary Account + exact Amount</strong>.</li>
+              <li>No selection needed: rows are matched against <strong>every bank file waiting for the bank</strong> (one or several exports, any order). Selected rows make no difference.</li>
+              <li>Matched by the <strong>COD Payment &lt;id&gt;</strong> remark, else by <strong>Beneficiary Account + exact Amount</strong> saved at export.</li>
               <li><strong>Success</strong> + UTR → marked <strong>Paid</strong>; failed / returned → can be paid again; pending → stays in the bank file.</li>
             </ul>
           </div>
@@ -2425,6 +2521,21 @@ Type NOT SENT to confirm:`,
                     ))}
                   </select>
                 </div>
+                {isAdminView && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Bank file</label>
+                    <select
+                      value={selectedBankFileFilter[0] || ''}
+                      onChange={(e) => setSelectedBankFileFilter(e.target.value ? [e.target.value] : [])}
+                      className="w-full h-11 px-3 rounded-full border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-[#00A86B] bg-white"
+                    >
+                      <option value="">All</option>
+                      {BANK_FILE_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="px-6 py-4 border-t border-[#E2E8F0] flex items-center gap-3 sticky bottom-0 bg-white">
