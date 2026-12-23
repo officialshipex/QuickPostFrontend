@@ -339,13 +339,14 @@ export function AdminWeightDiscrepancy() {
 
   // ── Filters
   const [searchInput, setSearchInput] = useState('');
-  // what the table is actually searched by: set only by Apply Filters / Enter (typing used to search on every key)
-  const [appliedSearch, setAppliedSearch] = useState('');
-  // a changed search re-fetches through fetchDiscrepancy's dependencies; an unchanged one is fetched again directly
-  // (only one request either way — calling both raced an answer for the old text against the new one)
+  // What the table, counts and export actually use: copied from the picked filters only by Apply Filters / Enter
+  // (search, courier, dates, seller). Picking a filter used to reload the table straight away.
+  // A changed set re-fetches through fetchDiscrepancy's dependencies; an unchanged one is fetched again directly
+  // (only one request either way — calling both raced an answer for the old values against the new ones)
   const applySearch = () => {
     setPage(1);
-    if (searchInput.trim() !== appliedSearch) setAppliedSearch(searchInput.trim());
+    const next = { search: searchInput.trim(), searchBy, couriers: selectedCouriers, start: dateStart, end: dateEnd, user: userMongoId };
+    if (JSON.stringify(next) !== JSON.stringify(applied)) setApplied(next);
     else fetchDiscrepancy();
   };
   const [searchBy, setSearchBy] = useState('awbNumber');
@@ -358,6 +359,7 @@ export function AdminWeightDiscrepancy() {
     selectUser: selectUserSuggestion,
     clearUser: clearUserSearchFilter,
   } = useUserSearchFilter(isAdminView);
+  const [applied, setApplied] = useState(() => ({ search: '', searchBy: 'awbNumber', couriers: [] as string[], start: dateStart, end: dateEnd, user: '' }));
 
   // ── Global search (navbar search bar) ──
   const [globalSearchQuery, setGlobalSearchQuery] = useState((window as any).__adminSearchQuery?.toLowerCase() || '');
@@ -424,7 +426,7 @@ export function AdminWeightDiscrepancy() {
   const fetchCounts = useCallback(async () => {
     try {
       const userParams: Record<string, any> = {};
-      if (isAdminView && userMongoId) userParams.userSearch = userMongoId;
+      if (isAdminView && applied.user) userParams.userSearch = applied.user;
       else if (!isAdminView && currentUserId) userParams.userSearch = currentUserId;
 
       const statuses = [
@@ -449,25 +451,25 @@ export function AdminWeightDiscrepancy() {
       });
       setCounts(map);
     } catch { /* ignore */ }
-  }, [isAdminView, userMongoId, currentUserId]);
+  }, [isAdminView, applied.user, currentUserId]);
 
   // ── Fetch discrepancies
   // ── Shared params builder for discrepancy fetches/exports ──
   const buildDiscrepancyParams = useCallback((pg: number, limit: number) => {
     const params: Record<string, any> = { page: pg, limit };
     if (TAB_STATUS[activeTab]) params.status = TAB_STATUS[activeTab];
-    if (selectedCouriers.length) params.courierService = selectedCouriers.join(',');
+    if (applied.couriers.length) params.courierService = applied.couriers.join(',');
 
     // isAdminView user filter
-    if (isAdminView && userMongoId) params.userSearch = userMongoId;
+    if (isAdminView && applied.user) params.userSearch = applied.user;
     else if (!isAdminView && currentUserId) params.userSearch = currentUserId;
 
-    if (dateStart) params.fromDate = new Date(dateStart).toISOString();
-    if (dateEnd) params.toDate = new Date(dateEnd).toISOString();
-    if (appliedSearch) params[searchBy] = appliedSearch;
+    if (applied.start) params.fromDate = new Date(applied.start).toISOString();
+    if (applied.end) params.toDate = new Date(applied.end).toISOString();
+    if (applied.search) params[applied.searchBy] = applied.search;
     if (globalSearchQuery) params.searchQuery = globalSearchQuery;
     return params;
-  }, [activeTab, selectedCouriers, isAdminView, userMongoId, currentUserId, dateStart, dateEnd, appliedSearch, searchBy, globalSearchQuery]);
+  }, [activeTab, applied, isAdminView, currentUserId, globalSearchQuery]);
 
   const fetchDiscrepancy = useCallback(async () => {
     setLoading(true);
@@ -618,7 +620,7 @@ export function AdminWeightDiscrepancy() {
   // ── Clear filters
   const clearFilters = () => {
     setSearchInput('');
-    setAppliedSearch('');
+    setApplied({ search: '', searchBy, couriers: [], start: defStart, end: defEnd, user: '' });
     setSelectedCouriers([]);
     setDateStart(defStart);
     setDateEnd(defEnd);
@@ -910,7 +912,7 @@ export function AdminWeightDiscrepancy() {
               label="Courier"
               options={courierDropOptions}
               selected={selectedCouriers}
-              onChange={v => { setSelectedCouriers(v); setPage(1); }}
+              onChange={v => setSelectedCouriers(v)}
               placeholder="Search courier..."
               icon={<Truck className="w-3.5 h-3.5" />}
             />
@@ -920,7 +922,7 @@ export function AdminWeightDiscrepancy() {
               align="right"
               startDate={dateStart}
               endDate={dateEnd}
-              onDateChange={(s, e) => { onDateChange(s, e); setPage(1); }}
+              onDateChange={onDateChange}
               defaultStart={defStart}
               defaultEnd={defEnd}
             />
@@ -1496,7 +1498,7 @@ export function AdminWeightDiscrepancy() {
                   className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-12 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
                   startDate={dateStart}
                   endDate={dateEnd}
-                  onDateChange={(s, e) => { onDateChange(s, e); setPage(1); }}
+                  onDateChange={onDateChange}
                   defaultStart={defStart}
                   defaultEnd={defEnd}
                 />
@@ -1551,7 +1553,7 @@ export function AdminWeightDiscrepancy() {
                     <div className="relative">
                       <select
                         value={searchBy}
-                        onChange={e => { setSearchBy(e.target.value); setPage(1); }}
+                        onChange={e => setSearchBy(e.target.value)}
                         className="w-full h-12 px-4 pr-10 rounded-full border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-[#00A86B] bg-white appearance-none"
                       >
                         <option value="awbNumber">Search by AWB Number</option>
@@ -1567,7 +1569,7 @@ export function AdminWeightDiscrepancy() {
                   label="Courier"
                   options={courierDropOptions}
                   selected={selectedCouriers}
-                  onChange={v => { setSelectedCouriers(v); setPage(1); }}
+                  onChange={v => setSelectedCouriers(v)}
                   placeholder="Courier Service"
                   className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-12 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
                 />

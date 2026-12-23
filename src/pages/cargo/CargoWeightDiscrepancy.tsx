@@ -333,6 +333,16 @@ export function CargoWeightDiscrepancy() {
     selectUser: selectUserSuggestion,
     clearUser: clearUserSearchFilter,
   } = useUserSearchFilter(isAdminView);
+  // What the table, counts and export actually use: copied from the picked filters only by Apply Filters / Enter
+  // (search, courier, dates, seller). Picking a filter or typing used to reload the table straight away.
+  const [applied, setApplied] = useState(() => ({ search: '', searchBy: 'awbNumber', couriers: [] as string[], start: dateStart, end: dateEnd, user: '' }));
+  // a changed set re-fetches through fetchDiscrepancy's dependencies; an unchanged one is fetched again directly
+  const applyFilters = () => {
+    setPage(1);
+    const next = { search: searchInput.trim(), searchBy, couriers: selectedCouriers, start: dateStart, end: dateEnd, user: userMongoId };
+    if (JSON.stringify(next) !== JSON.stringify(applied)) setApplied(next);
+    else fetchDiscrepancy();
+  };
 
   // ── Global search (navbar search bar) ──
   const [globalSearchQuery, setGlobalSearchQuery] = useState((window as any).__adminSearchQuery?.toLowerCase() || '');
@@ -399,7 +409,7 @@ export function CargoWeightDiscrepancy() {
   const fetchCounts = useCallback(async () => {
     try {
       const userParams: Record<string, any> = {};
-      if (isAdminView && userMongoId) userParams.userSearch = userMongoId;
+      if (isAdminView && applied.user) userParams.userSearch = applied.user;
       else if (!isAdminView && currentUserId) userParams.userSearch = currentUserId;
 
       const statuses = [
@@ -423,25 +433,25 @@ export function CargoWeightDiscrepancy() {
       });
       setCounts(map);
     } catch { /* ignore */ }
-  }, [isAdminView, userMongoId, currentUserId]);
+  }, [isAdminView, applied.user, currentUserId]);
 
   // ── Fetch discrepancies
   // ── Shared params builder for discrepancy fetches/exports ──
   const buildDiscrepancyParams = useCallback((pg: number, limit: number) => {
     const params: Record<string, any> = { page: pg, limit };
     if (TAB_STATUS[activeTab]) params.status = TAB_STATUS[activeTab];
-    if (selectedCouriers.length) params.courierService = selectedCouriers.join(',');
+    if (applied.couriers.length) params.courierService = applied.couriers.join(',');
 
     // isAdminView user filter
-    if (isAdminView && userMongoId) params.userSearch = userMongoId;
+    if (isAdminView && applied.user) params.userSearch = applied.user;
     else if (!isAdminView && currentUserId) params.userSearch = currentUserId;
 
-    if (dateStart) params.fromDate = new Date(dateStart).toISOString();
-    if (dateEnd) params.toDate = new Date(dateEnd).toISOString();
-    if (searchInput.trim()) params[searchBy] = searchInput.trim();
+    if (applied.start) params.fromDate = new Date(applied.start).toISOString();
+    if (applied.end) params.toDate = new Date(applied.end).toISOString();
+    if (applied.search) params[applied.searchBy] = applied.search;
     if (globalSearchQuery) params.searchQuery = globalSearchQuery;
     return params;
-  }, [activeTab, selectedCouriers, isAdminView, userMongoId, currentUserId, dateStart, dateEnd, searchInput, searchBy, globalSearchQuery]);
+  }, [activeTab, applied, isAdminView, currentUserId, globalSearchQuery]);
 
   const fetchDiscrepancy = useCallback(async () => {
     setLoading(true);
@@ -592,6 +602,7 @@ export function CargoWeightDiscrepancy() {
   // ── Clear filters
   const clearFilters = () => {
     setSearchInput('');
+    setApplied({ search: '', searchBy, couriers: [], start: defStart, end: defEnd, user: '' });
     setSelectedCouriers([]);
     setDateStart(defStart);
     setDateEnd(defEnd);
@@ -658,7 +669,7 @@ export function CargoWeightDiscrepancy() {
                 type="text"
                 placeholder="AWB/Order ID tracking"
                 value={searchInput}
-                onChange={e => { setSearchInput(e.target.value); setPage(1); }}
+                onChange={e => setSearchInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') applyFilters(); }}
                 className="w-full h-9 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-2 focus:ring-[#00A86B]/10 transition-all"
               />
             </div>
@@ -872,7 +883,7 @@ export function CargoWeightDiscrepancy() {
 
             {/* AWB search */}
             <input type="text" placeholder="Search AWB..."
-              value={searchInput} onChange={e => { setSearchInput(e.target.value); setPage(1); }}
+              value={searchInput} onChange={e => setSearchInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') applyFilters(); }}
               className="glass-search-input w-[160px] shrink-0" />
 
             {/* Courier filter */}
@@ -880,7 +891,7 @@ export function CargoWeightDiscrepancy() {
               label="Courier"
               options={courierDropOptions}
               selected={selectedCouriers}
-              onChange={v => { setSelectedCouriers(v); setPage(1); }}
+              onChange={v => setSelectedCouriers(v)}
               placeholder="Search courier..."
               icon={<Truck className="w-3.5 h-3.5" />}
             />
@@ -890,14 +901,14 @@ export function CargoWeightDiscrepancy() {
               align="right"
               startDate={dateStart}
               endDate={dateEnd}
-              onDateChange={(s, e) => { onDateChange(s, e); setPage(1); }}
+              onDateChange={onDateChange}
               defaultStart={defStart}
               defaultEnd={defEnd}
             />
 
             {/* Seller side: "Apply Filters" while changes are pending, then "Clear All" once applied */}
             {(isAdminView || hasFiltersUi.showApply) && (
-              <button onClick={() => { (() => { setPage(1); fetchDiscrepancy(); })(); hasFiltersUi.markApplied(); }}
+              <button onClick={() => { applyFilters(); hasFiltersUi.markApplied(); }}
                 className="py-2 px-4 shrink-0 rounded-[32px] bg-[#009D64] border border-[#009D64] text-white text-xs font-medium leading-[18px] hover:bg-[#008a57] transition-colors cursor-pointer">
                 Apply Filters
               </button>
@@ -1449,7 +1460,7 @@ export function CargoWeightDiscrepancy() {
                   className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-12 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
                   startDate={dateStart}
                   endDate={dateEnd}
-                  onDateChange={(s, e) => { onDateChange(s, e); setPage(1); }}
+                  onDateChange={onDateChange}
                   defaultStart={defStart}
                   defaultEnd={defEnd}
                 />
@@ -1495,7 +1506,7 @@ export function CargoWeightDiscrepancy() {
                       type="text"
                       placeholder="Search AWB Number"
                       value={searchInput}
-                      onChange={e => { setSearchInput(e.target.value); setPage(1); }}
+                      onChange={e => setSearchInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') applyFilters(); }}
                       className="w-full h-12 px-4 rounded-full border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-[#00A86B] placeholder:text-slate-400"
                     />
 
@@ -1503,7 +1514,7 @@ export function CargoWeightDiscrepancy() {
                     <div className="relative">
                       <select
                         value={searchBy}
-                        onChange={e => { setSearchBy(e.target.value); setPage(1); }}
+                        onChange={e => setSearchBy(e.target.value)}
                         className="w-full h-12 px-4 pr-10 rounded-full border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-[#00A86B] bg-white appearance-none"
                       >
                         <option value="awbNumber">Search by AWB Number</option>
@@ -1519,7 +1530,7 @@ export function CargoWeightDiscrepancy() {
                   label="Courier"
                   options={courierDropOptions}
                   selected={selectedCouriers}
-                  onChange={v => { setSelectedCouriers(v); setPage(1); }}
+                  onChange={v => setSelectedCouriers(v)}
                   placeholder="Courier Service"
                   className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-12 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
                 />
@@ -1545,7 +1556,7 @@ export function CargoWeightDiscrepancy() {
                   Reset All
                 </button>
                 <button
-                  onClick={() => { setPage(1); fetchDiscrepancy(); setIsMobileFiltersOpen(false); }}
+                  onClick={() => { applyFilters(); setIsMobileFiltersOpen(false); }}
                   className="flex-1 h-11 rounded-full bg-[#009D64] text-white text-sm font-bold hover:bg-[#009B63] transition-colors shadow-sm"
                 >
                   Apply Filters

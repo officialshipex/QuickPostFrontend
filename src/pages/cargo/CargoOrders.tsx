@@ -983,8 +983,9 @@ export function CargoOrders() {
     if (loadingAdminTab) return;
     setSelectedOrders([]);
     fetchOrders(page);
+    // not on date changes: a picked date range waits for Apply Filters like every other filter
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, page, refreshTrigger, loadingAdminTab, dateStart, dateEnd]);
+  }, [activeTab, page, refreshTrigger, loadingAdminTab]);
 
   useEffect(() => {
     if (loadingAdminTab) return;
@@ -1019,7 +1020,7 @@ export function CargoOrders() {
     setIsMobileFiltersOpen(false);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickupAddresses([]);
     setBulkRefs([]); setBulkNotFound([]);
-    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); }
+    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); if (s !== dateStart || e !== dateEnd) setRefreshTrigger(t => t + 1); }
     setUserQuery(''); setUserSuggestions([]); setUserMongoId('');
     setSelectedChannels([]); setSelectedOrderQtys([]);
     setSelectedOrderWeights([]); setSkuSearch(''); setAutoCancelledOption('');

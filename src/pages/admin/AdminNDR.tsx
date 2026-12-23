@@ -430,8 +430,9 @@ export function AdminNDR() {
     if (loadingAdminTab) return;
     setSelectedOrders([]);
     fetchOrders(page);
+    // not on date changes: a picked date range waits for Apply Filters like every other filter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, page, refreshTrigger, loadingAdminTab, dateStart, dateEnd]);
+  }, [activeTab, page, refreshTrigger, loadingAdminTab]);
 
   useEffect(() => {
     if (loadingAdminTab) return;
@@ -444,7 +445,7 @@ export function AdminNDR() {
     setPage(1);
     setSelectedOrders([]);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickups([]);
-    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); }
+    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); if (s !== dateStart || e !== dateEnd) setRefreshTrigger(t => t + 1); }
     if (isAdminView) { clearUserFilter(); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
@@ -1251,7 +1252,7 @@ export function AdminNDR() {
                   className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-11 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
                   startDate={dateStart}
                   endDate={dateEnd}
-                  onDateChange={(s, e) => { onDateChange(s, e); setPage(1); }}
+                  onDateChange={onDateChange}
                 />
 
                 {/* Search user — admin only */}

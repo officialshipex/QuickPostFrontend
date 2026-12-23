@@ -1003,8 +1003,9 @@ export function AdminOrders() {
     if (loadingAdminTab) return;
     setSelectedOrders([]);
     fetchOrders(page);
+    // not on date changes: a picked date range waits for Apply Filters like every other filter
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, page, refreshTrigger, loadingAdminTab, dateStart, dateEnd]);
+  }, [activeTab, page, refreshTrigger, loadingAdminTab]);
 
   useEffect(() => {
     if (loadingAdminTab) return;
@@ -1039,7 +1040,7 @@ export function AdminOrders() {
     setIsMobileFiltersOpen(false);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickupAddresses([]);
     setBulkRefs([]); setBulkNotFound([]);
-    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); }
+    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); if (s !== dateStart || e !== dateEnd) setRefreshTrigger(t => t + 1); }
     setUserQuery(''); setUserSuggestions([]); setUserMongoId('');
     setSelectedChannels([]); setSelectedOrderQtys([]);
     setSelectedOrderWeights([]); setSkuSearch(''); setAutoCancelledOption('');
@@ -1200,6 +1201,25 @@ export function AdminOrders() {
       fetchOrders(page);
     } catch (error: any) {
       showToast('error', error?.response?.data?.message || 'Failed to delete orders.');
+    }
+  };
+
+  // Cancelled tab's "Bulk Clone": each selected cancelled order becomes a new order (New tab) with the same details,
+  // Customer Order ID and Shopify link, ready to ship again (backend /order/bulkClone, own orders only). A Shopify order
+  // that already has a live order in the panel is skipped and named in the message.
+  const [cloning, setCloning] = useState(false);
+  const handleBulkClone = async () => {
+    if (selectedOrders.length === 0 || cloning) return;
+    setCloning(true);
+    try {
+      const { data } = await apiClient.post('/order/bulkClone', { ids: selectedOrders });
+      showToast('success', `${data?.message || 'Orders cloned.'} Find them in the New tab.`);
+      setSelectedOrders([]);
+      fetchOrders(page);
+    } catch (error: any) {
+      showToast('error', error?.response?.data?.message || error?.response?.data?.error || 'Failed to clone orders.');
+    } finally {
+      setCloning(false);
     }
   };
 
@@ -1747,6 +1767,9 @@ export function AdminOrders() {
               )}
               {isNewTab && (
                 <button onClick={handleBulkDelete} className="h-8 px-3 rounded-md bg-white border border-red-200 text-xs font-bold text-red-600 shadow-sm ml-auto hover:bg-red-50 cursor-pointer">Bulk Delete</button>
+              )}
+              {activeTab === 'Cancelled' && (
+                <button onClick={handleBulkClone} disabled={cloning} className="h-8 px-3 rounded-md bg-white border border-blue-200 text-xs font-bold text-blue-700 shadow-sm ml-auto hover:bg-blue-50 cursor-pointer disabled:opacity-60 disabled:cursor-wait">{cloning ? 'Cloning…' : 'Bulk Clone'}</button>
               )}
               {activeTab === 'Ready to Ship' && (
                 <button onClick={handleBulkCancel} className="h-8 px-3 rounded-md bg-white border border-red-200 text-xs font-bold text-red-600 shadow-sm ml-auto hover:bg-red-50 cursor-pointer">Bulk Cancel</button>
