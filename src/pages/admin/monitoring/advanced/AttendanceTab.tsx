@@ -11,11 +11,12 @@ import { focusRing } from './theme';
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 function Cell({ d, name }: { d: AttendanceDay; name: string }) {
-  const label = `${name}, ${fmtDayShort(d.date)}: ` + (d.status === 'on_time' ? `on time at ${fmtTime12(d.loginAt)}` : d.status === 'late' ? `late by ${fmtLateBy(d.lateByMin || 0)}, logged in ${fmtTime12(d.loginAt)}${d.reason ? `, reason: ${d.reason}` : ''}` : d.status === 'absent' ? 'absent' : 'weekend');
+  const label = `${name}, ${fmtDayShort(d.date)}: ` + (d.status === 'on_time' ? `on time at ${fmtTime12(d.loginAt)}` : d.status === 'late' ? `late by ${fmtLateBy(d.lateByMin || 0)}, logged in ${fmtTime12(d.loginAt)}${d.reason ? `, reason: ${d.reason}` : ''}` : d.status === 'absent' ? 'absent' : d.status === 'none' ? 'nothing expected' : 'weekend');
   const base = `h-9 min-w-[58px] rounded-lg flex items-center justify-center gap-0.5 text-[10.5px] font-semibold tabular-nums whitespace-nowrap ${focusRing}`;
   if (d.status === 'on_time') return <div tabIndex={0} title={label} aria-label={label} className={`${base} bg-[#E6F9F2] text-[#00875A]`}><CheckCircle2 className="w-3 h-3" />{fmtTime12(d.loginAt).replace(' ', '')}</div>;
   if (d.status === 'late') return <div tabIndex={0} title={label} aria-label={label} className={`${base} bg-[#FFF7ED] text-[#C2410C] border border-[#FED7AA]`}><AlarmClock className="w-3 h-3" />+{fmtLateBy(d.lateByMin || 0)}</div>;
   if (d.status === 'absent') return <div tabIndex={0} title={label} aria-label={label} className={`${base} bg-[#E2E8F0] text-[#475569]`}><MinusCircle className="w-3 h-3" />Absent</div>;
+  if (d.status === 'none') return <div tabIndex={0} title={label} aria-label={label} className={`${base} text-[#CBD5E1]`}>—</div>;
   return <div tabIndex={0} title={label} aria-label={label} className={`${base} bg-[#F8FAFC] text-[#CBD5E1]`}>Off</div>;
 }
 
@@ -32,14 +33,14 @@ export function AttendanceTab({ query, onSample }: { query: ReportQuery; onSampl
 
   const exportMatrix = () => downloadTable(`attendance-${query.from}-to-${query.to}`, 'xlsx', [
     ['Employee', 'Team', ...dates.map(fmtDayShort), 'Days present', 'Late', 'Avg lateness', 'Earliest', 'Latest'],
-    ...rows.map(r => [r.name, teamLabel(r.team), ...r.days.map(d => (d.status === 'on_time' ? fmtTime12(d.loginAt) : d.status === 'late' ? `Late ${fmtLateBy(d.lateByMin || 0)}` : d.status === 'absent' ? 'Absent' : 'Off')),
+    ...rows.map(r => [r.name, teamLabel(r.team), ...r.days.map(d => (d.status === 'on_time' ? fmtTime12(d.loginAt) : d.status === 'late' ? `Late ${fmtLateBy(d.lateByMin || 0)}` : d.status === 'absent' ? 'Absent' : d.status === 'none' ? '' : 'Off')),
       r.present, r.lateCount, r.avgLateMin ? fmtLateBy(r.avgLateMin) : '', fmtTime12(r.earliest), fmtTime12(r.latest)]),
   ]);
 
   return (
     <div className={`space-y-3 transition-opacity ${res.loading ? 'opacity-60' : ''}`}>
       <Card bodyClass="p-0" title={<><CalendarDays className="w-4 h-4 text-[#00A86B]" />Attendance matrix</>}
-        hint="Green = on time (login time), orange = late (minutes late), grey = absent, light = weekend. Each cell also has an icon and text."
+        hint="Green = on time (login time), orange = late (minutes late), grey = absent, Off = not a working day, — = nothing expected (before joining, or today before the start time). Each cell also has an icon and text."
         right={<button onClick={exportMatrix} disabled={!rows.length} className={`h-8 px-3 inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] text-[12px] font-semibold hover:border-[#00A86B] hover:text-[#00A86B] disabled:opacity-40 ${focusRing}`}><Download className="w-3.5 h-3.5" />XLSX</button>}>
         {!rows.length ? <EmptyState icon={User} title="No employees match" hint="Change the team or employee filter." /> : (
           <div className="overflow-auto max-h-[calc(100vh-320px)]">

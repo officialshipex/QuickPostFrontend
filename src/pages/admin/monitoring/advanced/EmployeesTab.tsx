@@ -260,13 +260,13 @@ function EmployeeDrawer({ id, query, drill, onClose }: { id: string; query: Repo
                 {!res.data || res.loading ? <Skeleton className="h-[150px]" /> : <Timeline items={res.data.timeline} />}
               </Card>
 
-              <Card title={<><CalendarDays className="w-4 h-4 text-[#00A86B]" />Last 30 days</>} hint="Green = on time, orange = late, grey = absent, light = weekend.">
+              <Card title={<><CalendarDays className="w-4 h-4 text-[#00A86B]" />Last 30 days</>} hint="Green = on time, orange = late, grey = absent, light = not a working day, dashed = nothing expected.">
                 {!res.data ? <Skeleton className="h-10" /> : (
                   <>
                     <div className="flex flex-wrap gap-1" role="list">
                       {att.map(a => {
-                        const cls = a.status === 'on_time' ? 'bg-[#00A86B]' : a.status === 'late' ? 'bg-[#EA580C]' : a.status === 'absent' ? 'bg-[#94A3B8]' : 'bg-[#F1F5F9] border border-[#E2E8F0]';
-                        const text = a.status === 'on_time' ? `on time, ${fmtTime12(a.loginAt)}` : a.status === 'late' ? `late by ${fmtLateBy(a.lateByMin || 0)}${a.reason ? ` (${a.reason})` : ''}` : a.status === 'absent' ? 'absent' : 'weekend';
+                        const cls = a.status === 'on_time' ? 'bg-[#00A86B]' : a.status === 'late' ? 'bg-[#EA580C]' : a.status === 'absent' ? 'bg-[#94A3B8]' : a.status === 'none' ? 'border border-dashed border-[#E2E8F0]' : 'bg-[#F1F5F9] border border-[#E2E8F0]';
+                        const text = a.status === 'on_time' ? `on time, ${fmtTime12(a.loginAt)}` : a.status === 'late' ? `late by ${fmtLateBy(a.lateByMin || 0)}${a.reason ? ` (${a.reason})` : ''}` : a.status === 'absent' ? 'absent' : a.status === 'none' ? 'nothing expected' : 'weekend';
                         return <span key={a.date} role="listitem" tabIndex={0} title={`${fmtDayShort(a.date)}: ${text}`} aria-label={`${fmtDayShort(a.date)}: ${text}`} className={`w-[18px] h-[18px] rounded-[5px] ${cls} ${focusRing}`} />;
                       })}
                     </div>

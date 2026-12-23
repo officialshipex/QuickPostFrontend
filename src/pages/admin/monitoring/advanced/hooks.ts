@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { RangePreset, ReportFilters, ReportQuery, ReportView, Source, Team } from './types';
 import { addDays, daysBetween, istKey, weekdayOf } from './format';
@@ -87,21 +87,37 @@ export function useReportState() {
   return { filters, query, view, sp, patch, reset, dirty, today };
 }
 
-/** Loads a report; keeps the last good data while refetching, ignores stale responses. */
+/** Live refresh: a number that goes up every minute while the range includes today (AdvancedReports provides it). */
+export const LiveTickContext = createContext(0);
+
+export function useLiveTick(on: boolean, everyMs = 60000) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') setTick(x => x + 1); }, everyMs);
+    return () => window.clearInterval(t);
+  }, [on, everyMs]);
+  return on ? tick : 0;
+}
+
+/** Loads a report; keeps the last good data while refetching, ignores stale responses. A live refresh (the tick)
+ *  reloads in the background: no loading state, and a failed refresh keeps the data already shown. */
 export function useReport<T>(load: () => Promise<Result<T>>, deps: unknown[]) {
   const [nonce, setNonce] = useState(0);
-  const key = JSON.stringify([...deps, nonce]);
-  // `key` = the request the state belongs to; anything else means a newer request is in flight.
-  const [state, setState] = useState<{ key: string; data: T | null; sample: boolean; error: string }>({ key: '', data: null, sample: false, error: '' });
+  const tick = useContext(LiveTickContext);
+  const base = JSON.stringify([...deps, nonce]);
+  const key = JSON.stringify([base, tick]);
+  // `base` = the request the state belongs to; anything else means a newer request is in flight.
+  const [state, setState] = useState<{ base: string; data: T | null; sample: boolean; error: string }>({ base: '', data: null, sample: false, error: '' });
   const seq = useRef(0);
   useEffect(() => {
     const n = ++seq.current;
     load()
-      .then(r => { if (n === seq.current) setState({ key, data: r.data, sample: r.sample, error: '' }); })
-      .catch(e => { if (n === seq.current) setState(s => ({ ...s, key, error: errMessage(e) })); });
+      .then(r => { if (n === seq.current) setState({ base, data: r.data, sample: r.sample, error: '' }); })
+      .catch(e => { if (n === seq.current) setState(s => (s.base === base && s.data ? s : { ...s, base, error: errMessage(e) })); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const retry = useCallback(() => setNonce(x => x + 1), []);
-  const loading = state.key !== key;
+  const loading = state.base !== base;
   return { data: state.data, sample: state.sample, error: loading ? '' : state.error, loading, retry };
 }
