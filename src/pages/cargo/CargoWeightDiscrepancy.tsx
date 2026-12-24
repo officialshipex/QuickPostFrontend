@@ -604,6 +604,7 @@ export function CargoWeightDiscrepancy() {
 
   // ── Bulk decline (admin — Dispute tab)
   const handleBulkDecline = () => {
+    if (!isAdminView) return;
     if (selectedItems.length === 0) { appAlert('Select at least one row.'); return; }
     const awbs = orders.filter(o => selectedItems.includes(o._id)).map(o => o.awbNumber);
     setDeclineModal({ open: true, awbs });
@@ -728,7 +729,8 @@ export function CargoWeightDiscrepancy() {
                   {isDisputeTab && isAdminView && (
                     <button onClick={() => { handleBulkAccept(); setShowMobileActionMenu(false); }} className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#00A86B] hover:bg-green-50 transition-colors">Bulk Accept</button>
                   )}
-                  {isDisputeTab && (
+                  {/* admin only: declining a dispute charges the seller (backend route is admin-only too) */}
+                  {isDisputeTab && isAdminView && (
                     <button onClick={() => { handleBulkDecline(); setShowMobileActionMenu(false); }} className="w-full text-left px-4 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-red-50 transition-colors">Bulk Decline</button>
                   )}
                 </div>
@@ -979,7 +981,8 @@ export function CargoWeightDiscrepancy() {
                         Bulk Accept
                       </button>
                     )}
-                    {isDisputeTab && (
+                    {/* admin only: declining a dispute charges the seller (backend route is admin-only too) */}
+                    {isDisputeTab && isAdminView && (
                       <button onClick={() => { handleBulkDecline(); setShowActionMenu(false); }}
                         className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-red-500 hover:bg-red-50">
                         Bulk Decline
