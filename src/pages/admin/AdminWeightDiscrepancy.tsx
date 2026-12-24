@@ -14,7 +14,7 @@ import * as XLSX from 'xlsx';
 import { customerOrderIdOf } from '../../utils/customerOrderId';
 import {
   ChevronDown, RefreshCcw, Check, Package, User, Truck,
-  Upload, FileText, AlertTriangle, X, Search, Download, Filter, MoreVertical, Copy,
+  Upload, FileText, AlertTriangle, X, Search, Download, Filter, MoreVertical, MoreHorizontal, Copy, Trash2, Loader2,
 } from 'lucide-react';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { GlassDateFilter } from '../../components/ui/GlassDateFilter';
@@ -28,6 +28,7 @@ import { StatusRibbon } from '../../components/ui/StatusRibbon';
 import { MobilePaginationBar } from '../../hooks/useMobilePaginationBar';
 import { CourierLogo } from '../../components/ui/CourierLogo';
 import { SharedUploadModal } from '../../components/ui/SharedUploadModal';
+import { AnchoredMenu } from '../../components/ui/AnchoredMenu';
 import { RaiseDisputeModal, DisputeEvidence } from '../../components/weightDispute/RaiseDisputeModal';
 import { disputeTimeLeft } from '../../utils/weightDispute';
 
@@ -191,13 +192,11 @@ function BulkAcceptModal({ orderIds, label, onClose, onDone }: { orderIds: strin
 }
 
 // ── Inline: why a discrepancy not in the courier file was charged (backend sameProductDiscrepancy.js) ──
-// Sellers get only the marker (the backend strips sameProductRef for them): a short neutral line. Admins get the detail.
+// Admin-only: sellers (and an admin viewing as a seller) see nothing — the backend strips it for them too.
 function SameProductNote({ order }: { order: any }) {
   if (order?.basis !== 'sameProduct') return null;
   const ref = order.sameProductRef;
-  if (!ref) {
-    return <p className="mt-0.5 text-[10.5px] leading-snug text-[#64748B]">Weight based on your product's measured weight</p>;
-  }
+  if (!ref) return null;
   const awbs = (ref.referenceAwbs || []).slice(0, 3).join(', ');
   return (
     <p className="mt-0.5 max-w-[280px] whitespace-normal text-[10.5px] leading-snug text-amber-700">
@@ -205,6 +204,9 @@ function SameProductNote({ order }: { order: any }) {
     </p>
   );
 }
+
+// Admin delete: only open discrepancies (backend deleteDiscrepancies re-checks and releases the hold)
+const canDeleteDiscrepancy = (o: any): boolean => o?.status === 'new' || o?.status === 'Discrepancy Raised'; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 // ── Inline: Decline Modal ─────────────────────────────────────────────────────
 function DeclineModal({ awbNumbers, onClose, onDone }: { awbNumbers: string[]; onClose: () => void; onDone: () => void }) {
@@ -548,7 +550,7 @@ export function AdminWeightDiscrepancy() {
   // Without this, on refresh currentUserId is '' and the first call returns all data.
   useEffect(() => { if (!loadingAdminTab) fetchCounts(); }, [fetchCounts, loadingAdminTab]);
   useEffect(() => { if (!loadingAdminTab) fetchDiscrepancy(); }, [fetchDiscrepancy, loadingAdminTab]);
-  useEffect(() => { setPage(1); setSelectedItems([]); }, [activeTab]);
+  useEffect(() => { setPage(1); setSelectedItems([]); setRowMenu(null); }, [activeTab]);
 
   // ── User search (admin only) — matches AdminOrders pattern
   const handleUserInput = (v: string) => onUserSearchTextChange(v);
@@ -625,6 +627,47 @@ export function AdminWeightDiscrepancy() {
     if (selectedItems.length === 0) { appAlert('Select at least one row.'); return; }
     const awbs = orders.filter(o => selectedItems.includes(o._id)).map(o => o.awbNumber);
     setDeclineModal({ open: true, awbs });
+  };
+
+  // ── Delete (admin — single row or the selected rows; only New / Discrepancy Raised)
+  const [deleting, setDeleting] = useState<number>(0); // how many are being deleted (0 = idle): drives the overlay
+  const handleDelete = async (rows: any[]) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (deleting) return;
+    if (rows.length === 0) { appAlert('Select at least one row.'); return; }
+    const ok = rows.filter(canDeleteDiscrepancy);
+    const notOk = rows.length - ok.length;
+    if (ok.length === 0) { appAlert('Only discrepancies with status New or Discrepancy Raised can be deleted.'); return; }
+    const hold = ok.reduce((t, o) => t + (Number(o.excessWeightCharges?.pendingAmount) || 0), 0);
+    const list = ok.slice(0, 10).map((o) => `• AWB ${o.awbNumber} — ₹${(Number(o.excessWeightCharges?.pendingAmount) || 0).toFixed(2)}`);
+    if (ok.length > 10) list.push(`• …and ${ok.length - 10} more`);
+    const go = await appConfirm(
+      `Delete ${ok.length} weight discrepancy(s)? This cannot be undone.\n\n${list.join('\n')}\n\n₹${hold.toFixed(2)} will be released from the sellers' hold amount. Their wallet balance does not change.` +
+        (notOk ? `\n\n${notOk} selected row(s) are not New / Discrepancy Raised and will not be deleted.` : ''),
+      { title: 'Delete weight discrepancy', tone: 'danger', confirmText: 'Delete', cancelText: 'Cancel' },
+    );
+    if (!go) return;
+    setDeleting(ok.length);
+    try {
+      const res = await apiClient.post('/dispreancy/deleteDiscrepancies', { awbNumbers: ok.map((o) => o.awbNumber) });
+      appAlert(res.data?.message || 'Deleted.');
+    } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+      appAlert(e?.response?.data?.message || 'Delete failed. Please try again.');
+    } finally {
+      setDeleting(0);
+      fetchDiscrepancy(); fetchCounts(); setSelectedItems([]);
+    }
+  };
+  const handleBulkDelete = () => handleDelete(orders.filter(o => selectedItems.includes(o._id)));
+
+  // ── Admin row-action menu (three dots, like Orders): Accept / Decline a raised dispute, Delete an open one.
+  // Rendered in a portal (fixed) so the table's overflow does not clip it; opens upward near the bottom.
+  const [rowMenu, setRowMenu] = useState<{ id: string; top: number; bottom: number; left: number } | null>(null);
+  const hasAdminRowActions = (o: any) => isAdminView && (safeText(o?.adminStatus || o?.status).toLowerCase() === 'discrepancy raised' || canDeleteDiscrepancy(o)); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const openRowMenu = (e: { stopPropagation: () => void; currentTarget: HTMLElement }, id: string) => {
+    e.stopPropagation();
+    if (rowMenu?.id === id) { setRowMenu(null); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    setRowMenu({ id, top: r.top, bottom: r.bottom, left: r.right - 176 });
   };
 
   // ── Bulk accept (admin — accepts selected raised disputes)
@@ -749,6 +792,9 @@ export function AdminWeightDiscrepancy() {
                   )}
                   {isDisputeTab && (
                     <button onClick={() => { handleBulkDecline(); setShowMobileActionMenu(false); }} className="w-full text-left px-4 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-red-50 transition-colors">Bulk Decline</button>
+                  )}
+                  {isAdminView && (
+                    <button onClick={() => { handleBulkDelete(); setShowMobileActionMenu(false); }} disabled={deleting > 0} className="w-full text-left px-4 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50">Delete</button>
                   )}
                 </div>
               </>
@@ -1006,6 +1052,13 @@ export function AdminWeightDiscrepancy() {
                         Bulk Decline
                       </button>
                     )}
+                    {/* Admin — delete open discrepancies (New / Discrepancy Raised) */}
+                    {isAdminView && (
+                      <button onClick={() => { handleBulkDelete(); setShowActionMenu(false); }} disabled={deleting > 0}
+                        className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
+                        Delete
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1154,7 +1207,7 @@ export function AdminWeightDiscrepancy() {
                               )}
                             </button>
                           </div>
-                          <SameProductNote order={order} />
+                          {isAdminView && <SameProductNote order={order} />}
                         </td>
 
                         {/* Applied Weight */}
@@ -1221,16 +1274,12 @@ export function AdminWeightDiscrepancy() {
 
                         {/* Actions */}
                         <td className="p-3">
-                          {/* Admin: Accept / Decline raised disputes */}
-                          {isAdminView && isDisputeRaised && (
-                            <div className="flex flex-col gap-1.5 items-center">
-                              <button onClick={() => setAcceptModal({ open: true, awb: order.awbNumber })}
-                                className="w-16 px-2 py-1 rounded-lg bg-[#00A86B] text-white text-[10px] font-semibold hover:bg-[#009B63]">
-                                Accept
-                              </button>
-                              <button onClick={() => setDeclineModal({ open: true, awbs: [order.awbNumber] })}
-                                className="w-16 px-2 py-1 rounded-lg bg-red-500 text-white text-[10px] font-semibold hover:bg-red-600">
-                                Decline
+                          {/* Admin: three-dot menu — Accept / Decline a raised dispute, Delete an open one */}
+                          {hasAdminRowActions(order) && (
+                            <div className="flex justify-center">
+                              <button onClick={(e) => openRowMenu(e, order._id)} title="Actions" aria-label="Actions"
+                                className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${rowMenu?.id === order._id ? 'bg-green-100 border-[#00A86B] text-[#00A86B]' : 'border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9]'}`}>
+                                <MoreHorizontal className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           )}
@@ -1350,7 +1399,7 @@ export function AdminWeightDiscrepancy() {
                           Applied weight: <span className="font-semibold text-[#0F172A]">{order.enteredWeight?.applicableWeight ?? '—'} Kg</span>
                         </div>
 
-                        <SameProductNote order={order} />
+                        {isAdminView && <SameProductNote order={order} />}
                         {/* Courier + AWB + price row */}
                         <div className="flex items-center justify-between gap-2 bg-[#F8FAFC] rounded-xl px-2.5 py-1.5">
                           <div className="flex items-center gap-2 min-w-0">
@@ -1386,7 +1435,7 @@ export function AdminWeightDiscrepancy() {
                         </div>
 
                         {/* Actions row — only rendered when there's something to show */}
-                        {(isDisputeRaised || isDeclined || (!isAdminView && isPending)) && (
+                        {(isDisputeRaised || isDeclined || (!isAdminView && isPending) || hasAdminRowActions(order)) && (
                           <div className="flex items-center gap-2 mt-2">
                             {(isDisputeRaised || isDeclined) && (
                               <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null, declinedReason: isDeclined ? (order.discrepancyDeclinedReason || '') : null })}
@@ -1394,17 +1443,11 @@ export function AdminWeightDiscrepancy() {
                                 Details
                               </button>
                             )}
-                            {isAdminView && isDisputeRaised && (
-                              <>
-                                <button onClick={() => setAcceptModal({ open: true, awb: order.awbNumber })}
-                                  className="flex-1 h-8 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[11px] font-bold transition-colors">
-                                  Accept
-                                </button>
-                                <button onClick={() => setDeclineModal({ open: true, awbs: [order.awbNumber] })}
-                                  className="flex-1 h-8 rounded-full bg-red-500 hover:bg-red-600 text-white text-[11px] font-bold transition-colors">
-                                  Decline
-                                </button>
-                              </>
+                            {hasAdminRowActions(order) && (
+                              <button onClick={(e) => openRowMenu(e, order._id)}
+                                className={`flex-1 h-8 rounded-full border text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${rowMenu?.id === order._id ? 'border-[#00A86B] text-[#00A86B] bg-[#F0FDF4]' : 'border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC]'}`}>
+                                Actions <ChevronDown className={`w-3.5 h-3.5 transition-transform ${rowMenu?.id === order._id ? 'rotate-180' : ''}`} />
+                              </button>
                             )}
                             {!isAdminView && isPending && (
                               <>
@@ -1699,6 +1742,59 @@ export function AdminWeightDiscrepancy() {
           onClose={() => setBulkAcceptModal({ open: false, orderIds: [], label: '' })}
           onDone={() => { fetchDiscrepancy(); fetchCounts(); setSelectedItems([]); }} />
       )}
+      {/* ── Delete in progress: blocks the page until the server answers, then the result popup shows ── */}
+      {deleting > 0 && createPortal(
+        <div className="fixed inset-0 z-[10000] bg-black/30 flex items-center justify-center" role="alertdialog" aria-busy="true">
+          <div className="bg-white rounded-2xl shadow-xl px-6 py-5 flex items-center gap-3 max-w-[90vw]">
+            <Loader2 className="w-5 h-5 animate-spin text-[#00A86B] shrink-0" />
+            <div>
+              <p className="text-[14px] font-semibold text-[#0F172A]">Deleting {deleting} weight discrepancy(s)…</p>
+              <p className="text-[12px] text-[#64748B]">Releasing the hold amount. Please wait.</p>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ── Admin row-action menu portal ── */}
+      {rowMenu && createPortal(
+        <>
+          <div className="fixed inset-0 z-[998]" onClick={() => setRowMenu(null)} />
+          {(() => {
+            const o = orders.find(x => x._id === rowMenu.id);
+            if (!o) return null;
+            const raised = safeText(o.adminStatus || o.status).toLowerCase() === 'discrepancy raised';
+            const item = 'w-full text-left px-4 py-2.5 text-[13px] font-medium flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+            const close = () => setRowMenu(null);
+            return (
+              <AnchoredMenu key={rowMenu.id} anchorTop={rowMenu.top} anchorBottom={rowMenu.bottom} left={rowMenu.left}
+                className="z-[999] w-44 bg-white rounded-xl shadow-[0_4px_24px_-4px_rgba(0,0,0,0.15)] border border-[#E2E8F0] py-2"
+                onMouseDown={(e) => e.stopPropagation()}>
+                {raised && (
+                  <>
+                    <button className={`${item} text-[#00A86B] hover:bg-[#F0FDF4]`} onClick={() => { close(); setAcceptModal({ open: true, awb: o.awbNumber }); }}>
+                      <Check className="w-3.5 h-3.5" /> Accept Dispute
+                    </button>
+                    <button className={`${item} text-[#475569] hover:bg-[#F8FAFC]`} onClick={() => { close(); setDeclineModal({ open: true, awbs: [o.awbNumber] }); }}>
+                      <X className="w-3.5 h-3.5" /> Decline Dispute
+                    </button>
+                  </>
+                )}
+                {canDeleteDiscrepancy(o) && (
+                  <>
+                    {raised && <div className="h-px bg-[#F1F5F9] my-1" />}
+                    <button className={`${item} text-red-600 hover:bg-red-50`} disabled={deleting > 0} onClick={() => { close(); handleDelete([o]); }}>
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
+                  </>
+                )}
+              </AnchoredMenu>
+            );
+          })()}
+        </>,
+        document.body
+      )}
+
       <SharedUploadModal
         open={showUpload}
         onClose={() => setShowUpload(false)}
