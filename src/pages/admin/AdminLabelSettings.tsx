@@ -146,11 +146,12 @@ function Bars({ value, h = 36, faded }: { value: string; h?: number; faded?: boo
 }
 
 const Tag = ({ children, outline }: { children: string; outline?: boolean }) => (
-  <span className={`inline-block px-1.5 text-[8px] font-bold leading-[14px] ${outline ? 'border border-black text-black' : 'bg-black text-white'}`}>{children}</span>
+  <span className={`inline-block px-1.5 text-[8px] font-bold leading-[14px] ${outline ? 'border border-black text-black' : 'border-b border-black text-black'}`}>{children}</span>
 );
 
-/** The shipping label as it downloads (backend label/shippingLabelLayout.js): settings.design picks the company's
-    design (classic / modern, set in Companies), the hide / show options remove the same parts. Sample data. */
+/** The shipping label as it downloads (backend label/shippingLabelLayout.js). Same order on both designs -- ship to +
+    logo (top-right), order details, shipment details, products, addresses; settings.design (the company's choice in
+    Companies) only changes the style. The hide / show options remove the same parts the PDF removes. */
 export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: LabelSettings; logoUrl: string | null; to?: LabelPreviewTo; pickup?: LabelPreviewAddress | null }) {
   const live = !!to;
   const modern = settings.design === 'modern';
@@ -159,7 +160,6 @@ export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: Labe
   const showAmount = !settings.hideOrderAmount;
   const logo = settings.showLogo && logoUrl ? logoUrl : null;
   const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const orderDate = live ? today : '23 Dec 2026';
   const cols = [
     !settings.hideSku && { k: 'SKU', v: 'KUR-IND-M', w: '1.1fr' },
     !settings.hideProduct && { k: 'ITEM', v: 'Cotton Kurti - Indigo (M)', w: '2fr', bold: true },
@@ -169,58 +169,6 @@ export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: Labe
     !settings.hideTotalAmount && { k: 'TOTAL', v: '1299.00', w: '0.9fr', right: true },
   ].filter(Boolean) as { k: string; v: string; w: string; bold?: boolean; right?: boolean }[];
   const gridCols = { gridTemplateColumns: cols.map((c) => c.w).join(' ') };
-
-  const toName = v(to?.name, 'Priya Raghavan', 'w-28');
-  const toAddr = v(to?.address, 'Flat 402, Sunshine Residency, 3rd Cross, Indiranagar 2nd Stage', 'w-48');
-  const toCity = v(to?.cityLine, modern ? 'Bengaluru, Karnataka - 560038' : 'Bengaluru, Karnataka', 'w-36');
-  const toMobile = !settings.hideCustomerMobile && <p>Mobile: {v(to?.mobile, '9876543210', 'w-20')}</p>;
-
-  const payment = (
-    <div className="bg-black text-white text-center py-1">
-      <p className="text-[14px] font-bold leading-tight">{live ? 'COD / PREPAID' : 'COD'}</p>
-      {showAmount && <p className="text-[9.5px] font-bold">{modern ? 'INR ' : 'Collect Rs. '}{live ? 'amount' : '1,299.00'}</p>}
-    </div>
-  );
-
-  const refs = (soldBy: boolean) => {
-    const anyRef = !settings.hideGstNumber || !settings.hideCustomerBarcode || soldBy || !live;
-    if (!anyRef) return null;
-    return (
-      <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-black text-[9.5px]">
-        <div className="min-w-0">
-          {soldBy && (<><Tag>SOLD BY</Tag><p className="text-[12px] font-bold">{live ? 'Your brand name' : 'Kiara Fashions'}</p></>)}
-          <p><b>Customer Order ID:</b> {ph('KIARA-#10452')}</p>
-          {!settings.hideGstNumber && <p><b>GSTIN:</b> {ph('09AABCK1234Q1Z5', 'From your KYC')}</p>}
-        </div>
-        {!settings.hideCustomerBarcode && (
-          <div className="w-[38%] shrink-0 text-center">
-            <Bars value="548213ORD" h={24} faded={live} />
-            <p className="text-[8.5px] font-bold mt-0.5">ORDER #{live ? '…' : '548213'}</p>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const items = cols.length > 0 && (
-    <div className="border-b border-black text-[9px]">
-      <div className={`grid font-bold ${modern ? 'border-b-2 border-black' : 'bg-black text-white'}`} style={gridCols}>
-        {cols.map((c) => <span key={c.k} className={`px-1.5 py-0.5 ${c.right ? 'text-right' : ''}`}>{c.k}</span>)}
-      </div>
-      {live ? (
-        <p className="px-2 py-1.5 text-center text-[#94A3B8] italic">Products are added when you create the order</p>
-      ) : (
-        <div className={`grid ${modern ? '' : 'divide-x divide-black'}`} style={gridCols}>
-          {cols.map((c) => <span key={c.k} className={`px-1.5 py-0.5 ${c.bold ? 'font-bold' : ''} ${c.right ? 'text-right' : ''}`}>{c.v}</span>)}
-        </div>
-      )}
-      {!settings.hideTotalAmount && (
-        <div className={`flex justify-between px-1.5 py-0.5 font-bold border-t ${modern ? 'border-t-2' : ''} border-black`}>
-          <span>{live ? 'Items' : `1 item${settings.hideQty ? '' : ', qty 1'}`}</span><span>Total Rs. {live ? '…' : '1,299.00'}</span>
-        </div>
-      )}
-    </div>
-  );
 
   const addrBlock = (title: string, hideName: boolean, hideAddr: boolean, hideMobile: boolean) => {
     if (hideName && hideAddr && hideMobile) return null;
@@ -243,82 +191,88 @@ export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: Labe
     addrBlock('PICKUP FROM', settings.hidePickupName, settings.hidePickupAddress, settings.hidePickupMobile),
     addrBlock('RETURN TO (IF UNDELIVERED)', settings.hideRtoName, settings.hideRtoAddress, settings.hideRtoMobile),
   ].filter(Boolean);
-  const addresses = addrs.length > 0 && (
-    <div className={`grid ${addrs.length > 1 ? 'grid-cols-2 divide-x divide-black' : ''} px-3 py-2 border-b border-black text-[9px] leading-snug [&>*:nth-child(2)]:pl-3 [&>*:first-child]:pr-3`}>{addrs}</div>
-  );
-  const footer = <p className="text-[7.5px] text-center px-3 py-1.5">Computer-generated label, no signature required. All disputes are subject to Delhi jurisdiction. Returns and exchanges as per the store's policy.</p>;
-
-  if (modern) {
-    return (
-      <div className="bg-white border-2 border-black text-black leading-snug font-sans">
-        <div className="bg-black text-white flex items-center gap-2.5 px-3 py-2">
-          {logo && <div className="bg-white h-8 w-14 p-0.5 shrink-0 flex items-center justify-center"><img src={logo} alt="Logo" className="max-h-full max-w-full object-contain" /></div>}
-          <p className="flex-1 min-w-0 text-[15px] font-bold truncate">{live ? 'Your brand name' : 'Kiara Fashions'}</p>
-          <div className="text-right shrink-0"><p className="text-[7px]">SHIPPED VIA</p><p className="text-[10px] font-bold">{ph('Delhivery Surface', 'Courier')}</p></div>
-        </div>
-        <div className="px-3 pt-2 pb-1.5 border-b-2 border-black">
-          <p className="text-[15px] font-bold tracking-wide"><span className="text-[8px] font-normal mr-1.5">AWB NO.</span>{ph('52710410701046', 'Given on booking')}</p>
-          <Bars value="52710410701046" h={54} faded={live} />
-          <div className="flex justify-between text-[10px] font-bold mt-0.5"><span>PIN {v(to?.cityLine ? to.cityLine.split(',').pop()?.trim() : undefined, '560038', 'w-10')}</span><span>{live ? '' : 'BENGALURU'}</span></div>
-        </div>
-        <div className="grid grid-cols-[1.6fr_1fr] divide-x divide-black border-b border-black">
-          <div className="px-3 py-2 text-[10px] min-w-0">
-            <Tag>DELIVER TO</Tag>
-            <p className="text-[13px] font-bold mt-0.5 break-words">{toName}</p>
-            <p className="break-words">{toAddr}</p>
-            {toMobile}
-            <p className="font-bold">{toCity}</p>
-          </div>
-          <div className="px-2.5 py-2 text-[9px] flex flex-col justify-center gap-1">
-            {payment}
-            {[['Order date', orderDate], ['Weight', ph('0.5 kg')], ['Dims (cm)', ph('20 x 15 x 8')]].map(([k, val]) => (
-              <p key={k as string} className="flex justify-between gap-1"><span>{k}</span><b>{val}</b></p>
-            ))}
-          </div>
-        </div>
-        {refs(true)}
-        {items}
-        {addresses}
-        {footer}
-      </div>
-    );
-  }
 
   return (
     <div className="bg-white border-2 border-black text-black leading-snug font-sans">
-      <div className="flex border-b-2 border-black">
-        <div className="flex-1 min-w-0 px-3 py-1.5"><p className="text-[7.5px]">SHIPPED VIA</p><p className="text-[14px] font-bold truncate">{ph('Delhivery Surface', 'Courier')}</p></div>
-        <div className="w-[34%] shrink-0">{payment}</div>
-      </div>
-      <div className="px-5 pt-2.5 pb-1.5 border-b-2 border-black">
-        <Bars value="52710410701046" h={60} faded={live} />
-        <p className="text-[13px] font-bold text-center mt-1 tracking-wide">AWB&nbsp;&nbsp;{ph('52710410701046', 'Given on booking')}</p>
-      </div>
+      {/* 1. Ship to + logo top-right */}
       <div className="flex gap-3 px-3 py-2.5 border-b border-black">
         <div className="flex-1 min-w-0 text-[10px]">
-          <Tag>SHIP TO</Tag>
-          <p className="text-[13px] font-bold mt-0.5 break-words">{toName}</p>
-          <p className="break-words">{toAddr}</p>
-          <p>{toCity}</p>
-          {toMobile}
+          <Tag outline={modern}>{modern ? 'DELIVER TO' : 'SHIP TO'}</Tag>
+          <p className="text-[13px] font-bold mt-0.5 break-words">{v(to?.name, 'Priya Raghavan', 'w-28')}</p>
+          <p className="break-words">{v(to?.address, 'Flat 402, Sunshine Residency, 3rd Cross, Indiranagar 2nd Stage', 'w-48')}</p>
+          <p className="font-bold text-[10.5px]">{v(to?.cityLine, 'Bengaluru, Karnataka - 560038', 'w-36')}</p>
+          {!settings.hideCustomerMobile && <p>Mobile: {v(to?.mobile, '9876543210', 'w-20')}</p>}
         </div>
-        <div className="w-[28%] shrink-0 flex flex-col items-center gap-1.5">
-          {logo && <img src={logo} alt="Logo" className="h-8 max-w-full object-contain" />}
-          <div className="w-full border-2 border-black text-center py-1">
-            <p className="text-[7.5px] font-bold">PIN CODE</p>
-            <p className="text-[19px] font-bold leading-tight">{v(to?.cityLine ? to.cityLine.split(',').pop()?.trim() : undefined, '560038', 'w-12')}</p>
+        {(logo || modern) && (
+          <div className="w-[34%] shrink-0 flex flex-col items-end gap-1">
+            {logo && <img src={logo} alt="Logo" className="h-16 max-w-full object-contain object-right" />}
+            {modern && (<><Tag outline>SOLD BY</Tag><p className="text-[10px] font-bold text-right">{live ? 'Your brand name' : 'Kiara Fashions'}</p></>)}
           </div>
+        )}
+      </div>
+
+      {/* 2. Order details + order barcode */}
+      <div className="flex items-center gap-3 px-3 py-2 border-b border-black text-[9.5px]">
+        <div className="flex-1 min-w-0">
+          <Tag outline={modern}>ORDER DETAILS</Tag>
+          <p className="mt-0.5"><b>Order Date:</b> {live ? today : '23 Dec 2026'}</p>
+          <p><b>Order No.:</b> {ph('548213')}</p>
+          <p><b>Customer Order ID:</b> {ph('KIARA-#10452')}</p>
+          {!settings.hideGstNumber && <p><b>GSTIN:</b> {ph('09AABCK1234Q1Z5', 'From your KYC')}</p>}
+        </div>
+        {!settings.hideCustomerBarcode && (
+          <div className="w-[38%] shrink-0 text-center">
+            <Bars value="548213ORD" h={24} faded={live} />
+            <p className="text-[8.5px] font-bold mt-0.5">ORDER #{live ? '…' : '548213'}</p>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Shipment details: payment, weight, dims | courier + AWB */}
+      <div className="grid grid-cols-[38%_1fr] divide-x divide-black border-b-2 border-black">
+        <div className="px-3 py-2 text-[9px]">
+          <Tag outline={modern}>SHIPMENT DETAILS</Tag>
+          <div className={`border-2 border-black text-center py-1 my-1 ${modern ? 'rounded-md' : ''}`}>
+            <p className="text-[13px] font-bold leading-tight">{live ? 'COD / PREPAID' : 'COD'}</p>
+            {showAmount && <p className="text-[9px] font-bold">Collect Rs. {live ? 'amount' : '1,299.00'}</p>}
+          </div>
+          <p><b>Weight:</b> {ph('0.5 kg')}</p>
+          <p><b>Dimensions (cm):</b> {ph('20 x 15 x 8')}</p>
+        </div>
+        <div className="px-3 py-2 text-center">
+          <p className="text-[10.5px] font-bold">{live ? 'COURIER' : 'DELHIVERY SURFACE'}</p>
+          <Bars value="52710410701046" h={40} faded={live} />
+          <p className="text-[11.5px] font-bold mt-0.5 tracking-wide">AWB&nbsp;&nbsp;{ph('52710410701046', 'Given on booking')}</p>
         </div>
       </div>
-      <div className="grid grid-cols-4 divide-x divide-black border-b border-black text-center">
-        {[['WEIGHT', ph('0.5 kg')], ['DIMENSIONS (CM)', ph('20 x 15 x 8')], ['ORDER DATE', orderDate], ['ORDER NO.', ph('548213')]].map(([k, val]) => (
-          <div key={k as string} className="py-1 px-0.5"><p className="text-[7px]">{k}</p><p className="text-[10px] font-bold">{val}</p></div>
-        ))}
-      </div>
-      {refs(false)}
-      {items}
-      {addresses}
-      {footer}
+
+      {/* 4. Products */}
+      {cols.length > 0 && (
+        <div className="border-b border-black text-[9px]">
+          <div className={`grid font-bold ${modern ? 'border-b-2 border-black' : 'border-b-2 border-black'}`} style={gridCols}>
+            {cols.map((c) => <span key={c.k} className={`px-1.5 py-0.5 ${c.right ? 'text-right' : ''}`}>{c.k}</span>)}
+          </div>
+          {live ? (
+            <p className="px-2 py-1.5 text-center text-[#94A3B8] italic">Products are added when you create the order</p>
+          ) : (
+            <div className={`grid ${modern ? '' : 'divide-x divide-black'}`} style={gridCols}>
+              {cols.map((c) => <span key={c.k} className={`px-1.5 py-0.5 ${c.bold ? 'font-bold' : ''} ${c.right ? 'text-right' : ''}`}>{c.v}</span>)}
+            </div>
+          )}
+          {!settings.hideTotalAmount && (
+            <div className={`flex justify-between px-1.5 py-0.5 font-bold border-black ${modern ? 'border-t-2' : 'border-t'}`}>
+              <span>{live ? 'Items' : `1 item${settings.hideQty ? '' : ', qty 1'}`}</span><span>Total Rs. {live ? '…' : '1,299.00'}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 5. Addresses */}
+      {addrs.length > 0 && (
+        <div className={`grid ${addrs.length > 1 ? 'grid-cols-2 divide-x divide-black' : ''} px-3 py-2 border-b border-black text-[9px] leading-snug [&>*:nth-child(2)]:pl-3 [&>*:first-child]:pr-3`}>{addrs}</div>
+      )}
+
+      <p className="text-[7.5px] text-center px-3 py-1.5">Computer-generated label, no signature required. All disputes are subject to Delhi jurisdiction. Returns and exchanges as per the store's policy.</p>
     </div>
   );
 }

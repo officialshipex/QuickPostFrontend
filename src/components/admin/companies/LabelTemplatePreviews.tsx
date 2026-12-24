@@ -21,7 +21,7 @@ function Bars({ h = 28 }: { h?: number }) {
 }
 
 const Tag = ({ children, outline }: { children: string; outline?: boolean }) => (
-  <span className={`inline-block px-1 text-[6.5px] font-bold leading-[11px] ${outline ? 'border border-black text-black' : 'bg-black text-white'}`}>{children}</span>
+  <span className={`inline-block px-1 text-[6.5px] font-bold leading-[11px] ${outline ? 'border border-black text-black' : 'border-b border-black text-black'}`}>{children}</span>
 );
 
 const ITEMS = [
@@ -34,7 +34,7 @@ function Items({ grid }: { grid: boolean }) {
   const cell = grid ? 'border-r border-black last:border-r-0' : '';
   return (
     <div className="text-[7px]">
-      <div className={`grid grid-cols-[1.1fr_1.7fr_0.7fr_0.5fr_0.9fr_0.9fr] font-bold ${grid ? 'bg-black text-white' : 'border-b-2 border-black'}`}>
+      <div className={`grid grid-cols-[1.1fr_1.7fr_0.7fr_0.5fr_0.9fr_0.9fr] font-bold ${grid ? 'border-b-2 border-black' : 'border-b-2 border-black'}`}>
         {HEADERS.map((h, i) => <span key={h} className={`px-1 py-0.5 ${i >= 3 ? 'text-right' : ''}`}>{h}</span>)}
       </div>
       {ITEMS.map((r) => (
@@ -68,101 +68,55 @@ const Footer = () => (
   <p className="text-[6px] text-center px-2 py-1">Computer-generated label, no signature required. All disputes are subject to Delhi jurisdiction.</p>
 );
 
-const Refs = ({ soldBy }: { soldBy?: boolean }) => (
-  <div className="flex justify-between items-center gap-2 px-2 py-1.5 text-[7.5px]">
-    <div>
-      {soldBy && (<><Tag>SOLD BY</Tag><p className="text-[10px] font-bold">Kiara Fashions</p></>)}
-      <p><b>Customer Order ID:</b> KIARA-#10452</p>
-      <p><b>GSTIN:</b> 09AABCK1234Q1Z5</p>
-    </div>
-    <div className="w-[38%] text-center"><Bars h={18} /><p className="text-[7px] font-bold">ORDER #548213</p></div>
-  </div>
-);
-
-export function ClassicLabelPreview() {
+// Both designs keep the same order (ship to + logo, order details, shipment details, products, addresses); the
+// modern one differs in style: outline tags, rounded payment badge, open table, "Sold by" under the logo.
+function LabelCard({ modern }: { modern: boolean }) {
   return (
     <div className="bg-white border-2 border-black text-black leading-snug">
-      <div className="flex border-b-2 border-black">
-        <div className="flex-1 px-2 py-1.5">
-          <p className="text-[6.5px]">SHIPPED VIA</p>
-          <p className="text-[12px] font-bold">Delhivery Surface</p>
-        </div>
-        <div className="w-[34%] bg-black text-white text-center py-1">
-          <p className="text-[13px] font-bold leading-tight">COD</p>
-          <p className="text-[8px] font-bold">Collect Rs. 1,859.00</p>
-        </div>
-      </div>
-      <div className="px-3 pt-2 pb-1 border-b-2 border-black">
-        <Bars h={44} />
-        <p className="text-[11px] font-bold text-center mt-1 tracking-wide">AWB  52710410701046</p>
-      </div>
       <div className="flex gap-2 px-2 py-2 border-b border-black">
         <div className="flex-1 text-[8px]">
-          <Tag>SHIP TO</Tag>
+          <Tag outline={modern}>{modern ? 'DELIVER TO' : 'SHIP TO'}</Tag>
           <p className="text-[11px] font-bold mt-0.5">Priya Raghavan</p>
           <p>Flat 402, Sunshine Residency, Indiranagar</p>
-          <p>Bengaluru, Karnataka</p>
+          <p className="font-bold">Bengaluru, Karnataka - 560038</p>
           <p>Mobile: 9876543210</p>
         </div>
-        <div className="w-[30%] flex flex-col items-center gap-1">
-          <div className="w-full h-5 border border-dashed border-[#94A3B8] text-[7px] text-[#94A3B8] flex items-center justify-center">logo</div>
-          <div className="w-full border-2 border-black text-center py-0.5">
-            <p className="text-[6px] font-bold">PIN CODE</p>
-            <p className="text-[15px] font-bold leading-tight">560038</p>
-          </div>
+        <div className="w-[30%] flex flex-col items-end gap-1 shrink-0">
+          <div className="w-full h-12 border border-dashed border-[#94A3B8] text-[7px] text-[#94A3B8] flex items-center justify-center">logo</div>
+          {modern && (<><Tag outline>SOLD BY</Tag><p className="text-[8px] font-bold">Kiara Fashions</p></>)}
         </div>
       </div>
-      <div className="grid grid-cols-4 divide-x divide-black border-b border-black text-center">
-        {[['WEIGHT', '0.5 kg'], ['DIMS (CM)', '20x15x8'], ['ORDER DATE', '23 Dec 2026'], ['ORDER NO.', '548213']].map(([k, v]) => (
-          <div key={k} className="py-1"><p className="text-[6px]">{k}</p><p className="text-[8px] font-bold">{v}</p></div>
-        ))}
+      <div className="flex items-center gap-2 px-2 py-1.5 border-b border-black text-[7.5px]">
+        <div className="flex-1">
+          <Tag outline={modern}>ORDER DETAILS</Tag>
+          <p className="mt-0.5"><b>Order Date:</b> 23 Dec 2026</p>
+          <p><b>Order No.:</b> 548213</p>
+          <p><b>GSTIN:</b> 09AABCK1234Q1Z5</p>
+        </div>
+        <div className="w-[38%] text-center"><Bars h={18} /><p className="text-[7px] font-bold">ORDER #548213</p></div>
       </div>
-      <div className="border-b border-black"><Refs /></div>
-      <div className="border-b border-black"><Items grid /></div>
-      <div className="px-2 py-1.5 border-b border-black"><Addresses /></div>
+      <div className="grid grid-cols-[38%_1fr] divide-x divide-black border-b-2 border-black">
+        <div className="px-2 py-1.5 text-[7px]">
+          <Tag outline={modern}>SHIPMENT DETAILS</Tag>
+          <div className={`border-2 border-black text-center py-0.5 my-1 ${modern ? 'rounded' : ''}`}>
+            <p className="text-[10px] font-bold leading-tight">COD</p>
+            <p className="text-[7px] font-bold">Collect Rs. 1,859.00</p>
+          </div>
+          <p><b>Weight:</b> 0.5 kg</p>
+          <p><b>Dims (cm):</b> 20 x 15 x 8</p>
+        </div>
+        <div className="px-2 py-1.5 text-center">
+          <p className="text-[8px] font-bold">DELHIVERY SURFACE</p>
+          <Bars h={30} />
+          <p className="text-[9px] font-bold mt-0.5">AWB  52710410701046</p>
+        </div>
+      </div>
+      <div className="border-b border-black"><Items grid={!modern} /></div>
+      <div className="px-2 py-1.5 border-b border-black"><Addresses outline={modern} /></div>
       <Footer />
     </div>
   );
 }
 
-export function ModernLabelPreview() {
-  return (
-    <div className="bg-white border-2 border-black text-black leading-snug">
-      <div className="bg-black text-white flex items-center gap-2 px-2 py-1.5">
-        <div className="w-10 h-6 bg-white text-[7px] text-[#94A3B8] flex items-center justify-center shrink-0">logo</div>
-        <p className="flex-1 text-[12px] font-bold truncate">Kiara Fashions</p>
-        <div className="text-right">
-          <p className="text-[6px]">SHIPPED VIA</p>
-          <p className="text-[8px] font-bold">Delhivery Surface</p>
-        </div>
-      </div>
-      <div className="px-2 pt-1.5 pb-1 border-b-2 border-black">
-        <p className="text-[12px] font-bold"><span className="text-[6.5px] font-normal mr-1">AWB NO.</span>52710410701046</p>
-        <Bars h={40} />
-        <div className="flex justify-between text-[8px] font-bold mt-0.5"><span>PIN 560038</span><span>BENGALURU</span></div>
-      </div>
-      <div className="grid grid-cols-[1.6fr_1fr] divide-x divide-black border-b border-black">
-        <div className="px-2 py-1.5 text-[8px]">
-          <Tag>DELIVER TO</Tag>
-          <p className="text-[11px] font-bold mt-0.5">Priya Raghavan</p>
-          <p>Flat 402, Sunshine Residency, Indiranagar</p>
-          <p>Mobile: 9876543210</p>
-          <p className="font-bold">Bengaluru, Karnataka - 560038</p>
-        </div>
-        <div className="px-2 py-1.5 text-[7px]">
-          <div className="bg-black text-white text-center py-0.5 mb-1">
-            <p className="text-[12px] font-bold leading-tight">COD</p>
-            <p className="text-[8px] font-bold">INR 1,859.00</p>
-          </div>
-          {[['Order date', '23 Dec 2026'], ['Weight', '0.5 kg'], ['Dims (cm)', '20x15x8']].map(([k, v]) => (
-            <p key={k} className="flex justify-between"><span>{k}</span><b>{v}</b></p>
-          ))}
-        </div>
-      </div>
-      <div className="border-b border-black"><Refs soldBy /></div>
-      <div className="border-b border-black"><Items grid={false} /></div>
-      <div className="px-2 py-1.5 border-b border-black"><Addresses outline /></div>
-      <Footer />
-    </div>
-  );
-}
+export const ClassicLabelPreview = () => <LabelCard modern={false} />;
+export const ModernLabelPreview = () => <LabelCard modern />;

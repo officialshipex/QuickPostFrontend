@@ -1813,8 +1813,8 @@ function LabelTemplateSection({ company, onSaved, showToast }: {
   };
 
   const options: { key: LabelTemplate; label: string; desc: string; preview: React.ReactNode }[] = [
-    { key: 'classic', label: 'Classic label', desc: 'Courier + COD box on top, big AWB barcode, boxed PIN code, boxed item table.', preview: <ClassicLabelPreview /> },
-    { key: 'modern', label: 'Modern label', desc: 'Seller brand bar with logo, big AWB barcode, deliver-to and payment side by side.', preview: <ModernLabelPreview /> },
+    { key: 'classic', label: 'Classic label', desc: 'Ship to with logo top-right, then order, shipment and product details. Solid black headings and a boxed item table.', preview: <ClassicLabelPreview /> },
+    { key: 'modern', label: 'Modern label', desc: 'Same order as Classic with a lighter style: outline headings, rounded COD badge, open item table and the seller brand under the logo.', preview: <ModernLabelPreview /> },
   ];
 
   return (
