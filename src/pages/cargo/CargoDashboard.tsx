@@ -545,10 +545,11 @@ export function CargoDashboard() {
               href="/admin/users?balanceType=negative"
             />
           )}
-          <MiniStatCard title="Pending NDR"
-            value={fmtN(ndr?.actionRequired || 0)}
+          {/* Cargo NDR is view-only (the courier re-attempts on its own): open NDRs are the Undelivered ones */}
+          <MiniStatCard title="Open NDR"
+            value={fmtN(ndr?.undelivered || 0)}
             icon={RotateCcw} iconColor="text-indigo-500" iconBg="bg-indigo-50"
-            to={`${navBase}/ndr/action-required${rangeQ}`}
+            to={`${navBase}/ndr/undelivered${rangeQ}`}
           />
         </div>
 
@@ -568,8 +569,8 @@ export function CargoDashboard() {
         <SectionHeading title="NDR Details" />
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           <MiniStatCard title="Total NDR"        value={fmtN(ndr.totalNdr)}        icon={AlertTriangle} iconColor="text-blue-400"    iconBg="bg-blue-50"    to={`${navBase}/ndr/undelivered${rangeQ}`} />
-          <MiniStatCard title="Action Required"  value={fmtN(ndr.actionRequired)}  icon={FileText}      iconColor="text-purple-500"  iconBg="bg-purple-50"  to={`${navBase}/ndr/action-required${rangeQ}`} />
-          <MiniStatCard title="Action Requested" value={fmtN(ndr.actionRequested)} icon={Package}       iconColor="text-amber-500"   iconBg="bg-amber-50"   to={`${navBase}/ndr/action-requested${rangeQ}`} />
+          <MiniStatCard title="Undelivered"      value={fmtN(ndr.undelivered)}     icon={FileText}      iconColor="text-purple-500"  iconBg="bg-purple-50"  to={`${navBase}/ndr/undelivered${rangeQ}`} />
+          <MiniStatCard title="NDR to RTO"       value={fmtN(ndr.ndrRto)}          icon={Package}       iconColor="text-amber-500"   iconBg="bg-amber-50"   to={`${navBase}/ndr/rto-initiated${rangeQ}`} />
           <MiniStatCard title="Delivered"        value={fmtN(ndr.ndrDelivered)}    icon={CheckCircle2}  iconColor="text-emerald-500" iconBg="bg-emerald-50" to={`${navBase}/ndr/delivered${rangeQ}`} />
           <MiniStatCard title="RTO Delivered"    value={fmtN(ship.rto)}            icon={RotateCcw}     iconColor="text-indigo-500"  iconBg="bg-indigo-50"  to={`${navBase}/orders/rto-delivered${rangeQ}`} />
         </div>

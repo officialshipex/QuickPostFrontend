@@ -1,11 +1,11 @@
 /* QuickPost Cargo (admin) — CRM · Courier Partners. Same UI as the B2C page (pages/admin/CRMCourierPartners.tsx), kept as a
-   separate file so Cargo can diverge. Data comes from cargoApiClient (Cargo backend, wired later),
-   never from the B2C backend. */
+   separate file so Cargo can diverge. Data: GET /crm/courier-partners with the Cargo panel header, so the backend
+   counts B2B (Cargo) orders only. */
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { Search, Truck, CheckCircle2, TrendingUp, TrendingDown, MapPin, Tag, Gauge, Clock, AlertTriangle, RotateCcw, Package, Weight, UserCog, Filter, X } from 'lucide-react';
-import { cargoApiClient as apiClient } from '../../services/cargoApiClient';
+import { apiClient } from '../../services/apiClient';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { TableLoader } from '../../components/ui/TableLoader';
 import { EmptyState } from '../../components/ui/EmptyState';

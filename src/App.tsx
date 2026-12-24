@@ -102,7 +102,6 @@ const CargoRateCard = lazy(() => import('./pages/cargo/CargoRateCard').then(m =>
 const CargoDashboard = lazy(() => import('./pages/cargo/CargoDashboard').then(m => ({ default: m.CargoDashboard })));
 const CargoOrders = lazy(() => import('./pages/cargo/CargoOrders').then(m => ({ default: m.CargoOrders })));
 const CargoNDR = lazy(() => import('./pages/cargo/CargoNDR').then(m => ({ default: m.CargoNDR })));
-const CargoWeightDiscrepancy = lazy(() => import('./pages/cargo/CargoWeightDiscrepancy').then(m => ({ default: m.CargoWeightDiscrepancy })));
 const CargoLabelSettings = lazy(() => import('./pages/cargo/CargoLabelSettings').then(m => ({ default: m.CargoLabelSettings })));
 const CargoApiWebhooks = lazy(() => import('./pages/cargo/CargoApiWebhooks').then(m => ({ default: m.CargoApiWebhooks })));
 const AdminSettingsHub = lazy(() => import('./pages/admin/AdminSettingsHub').then(m => ({ default: m.AdminSettingsHub })));
@@ -351,8 +350,8 @@ function App() {
                   <Route path="/admin/employee-monitoring" element={<EmployeeMonitoringRoute />} />
                   <Route path="/admin/profile" element={<SensitiveGate><AdminProfile /></SensitiveGate>} />
                   <Route path="/admin/company" element={<AdminSettings />} />
-                  <Route path="/admin/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
-                  <Route path="/admin/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
+                  <Route path="/admin/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<AdminWeightDiscrepancy />} />} />
+                  <Route path="/admin/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<AdminWeightDiscrepancy />} />} />
                   <Route path="/admin/announcement" element={<ModeRoute b2c={<AdminAnnouncements />} cargo={<CargoAnnouncements />} />} />
                   <Route path="/admin/vas" element={<SensitiveGate><AdminManageVas /></SensitiveGate>} />
                   <Route path="/admin/notification" element={<AdminNotification />} />
@@ -390,8 +389,8 @@ function App() {
                   <Route path="/user/wallet" element={<SensitiveGate><AdminWallet /></SensitiveGate>} />
                   <Route path="/user/cod" element={<SensitiveGate><AdminCOD /></SensitiveGate>} />
                   <Route path="/user/reports" element={<AdminReportsHub />} />
-                  <Route path="/user/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
-                  <Route path="/user/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<CargoWeightDiscrepancy />} />} />
+                  <Route path="/user/weight-discrepancy" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<AdminWeightDiscrepancy />} />} />
+                  <Route path="/user/weight-discrepancy/:tabSlug" element={<ModeRoute b2c={<AdminWeightDiscrepancy />} cargo={<AdminWeightDiscrepancy />} />} />
                   <Route path="/user/notification" element={<AdminNotification />} />
                   <Route path="/user/notification/:tabSlug" element={<AdminNotification />} />
                   <Route path="/user/kyc" element={<Navigate to="/user/profile?tab=kyc" replace />} />

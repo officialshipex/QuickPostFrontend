@@ -31,6 +31,8 @@ import { SharedUploadModal } from '../../components/ui/SharedUploadModal';
 import { AnchoredMenu } from '../../components/ui/AnchoredMenu';
 import { RaiseDisputeModal, DisputeEvidence } from '../../components/weightDispute/RaiseDisputeModal';
 import { disputeTimeLeft } from '../../utils/weightDispute';
+import { useShippingMode } from '../../context/shippingMode';
+import { ShipmentStatusBadge, SellerWalletHover } from '../../components/admin/weight/DiscrepancyLiveInfo';
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -309,6 +311,8 @@ export function AdminWeightDiscrepancy() {
   const navigate = useNavigate();
   const location = useLocation();
   const isUserRoute = location.pathname.startsWith('/user/');
+  // QuickPost Cargo panel (same page): the backend lists Cargo (B2B) discrepancies only (x-shipping-mode); no upload here
+  const { isCargo } = useShippingMode();
   const wdBase = isUserRoute ? '/user/weight-discrepancy' : '/admin/weight-discrepancy';
   const { tabSlug } = useParams<{ tabSlug?: string }>();
   const [activeTab, setActiveTab] = useState<TabName>(() => (tabSlug && SLUG_TO_TAB[tabSlug]) || 'All');
@@ -802,8 +806,8 @@ export function AdminWeightDiscrepancy() {
               </>
             )}
           </div>
-          {/* Upload icon — admin only */}
-          {!isUserRoute && (
+          {/* Upload icon — admin only, B2C panel only (one upload covers Cargo AWBs too) */}
+          {!isUserRoute && !isCargo && (
             <button
               onClick={() => setShowUpload(true)}
               className="w-9 h-9 rounded-xl bg-[#00A86B] flex items-center justify-center text-white shadow-sm active:bg-[#009B63] transition-colors shrink-0"
@@ -1066,8 +1070,8 @@ export function AdminWeightDiscrepancy() {
                 )}
               </div>
 
-              {/* Upload button — admin only */}
-              {!isUserRoute && (
+              {/* Upload button — admin only, B2C panel only (one upload covers Cargo AWBs too) */}
+              {!isUserRoute && !isCargo && (
                 <button onClick={() => setShowUpload(true)}
                   className="w-9 h-9 rounded-full bg-[#00A86B] flex items-center justify-center text-white shadow-sm hover:bg-[#009B63] transition-colors"
                   title="Upload discrepancy">
@@ -1157,7 +1161,10 @@ export function AdminWeightDiscrepancy() {
                         {/* User (admin view only) */}
                         {isAdminView && (
                           <td className="p-3">
-                            <div className="text-xs font-semibold text-[#00A86B]">{order.user?.userId}</div>
+                            <div className="flex items-center gap-1 text-xs font-semibold text-[#00A86B]">
+                              <span>{order.user?.userId}</span>
+                              <SellerWalletHover balance={order.user?.walletBalance} hold={order.user?.holdAmount} cargoBalance={order.user?.cargoWalletBalance} />
+                            </div>
                             <TruncatedText text={order.user?.fullname || order.user?.name || ''} maxLength={20} className="text-sm font-semibold text-[#0F172A] mt-0.5 max-w-[160px]" />
                             <TruncatedText text={order.user?.email || ''} maxLength={25} className="text-xs text-[#94A3B8] max-w-[180px]" />
                           </td>
@@ -1210,6 +1217,12 @@ export function AdminWeightDiscrepancy() {
                               )}
                             </button>
                           </div>
+                          {isAdminView && order.shipmentStatus && (
+                            <div className="flex items-center gap-1 mt-1 max-w-[170px]">
+                              <span className="text-[10px] text-[#94A3B8] shrink-0">Status:</span>
+                              <ShipmentStatusBadge status={order.shipmentStatus} />
+                            </div>
+                          )}
                           {isAdminView && <SameProductNote order={order} />}
                         </td>
 
@@ -1379,7 +1392,10 @@ export function AdminWeightDiscrepancy() {
                           </div>
                           <div className="flex flex-col items-end gap-1 shrink-0">
                             {isAdminView && order.user?.userId && (
-                              <span className="text-[12px] font-semibold text-[#009D64]">{order.user.userId}</span>
+                              <span className="flex items-center gap-1 text-[12px] font-semibold text-[#009D64]">
+                                <SellerWalletHover balance={order.user?.walletBalance} hold={order.user?.holdAmount} cargoBalance={order.user?.cargoWalletBalance} />
+                                {order.user.userId}
+                              </span>
                             )}
                             {isPending && (
                               <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded whitespace-nowrap">
@@ -1430,6 +1446,9 @@ export function AdminWeightDiscrepancy() {
                                   </span>
                                 )}
                               </div>
+                              {isAdminView && order.shipmentStatus && (
+                                <div className="mt-0.5 max-w-full"><ShipmentStatusBadge status={order.shipmentStatus} /></div>
+                              )}
                             </div>
                           </div>
                           <div className="text-[12px] font-normal text-[#059669] shrink-0">

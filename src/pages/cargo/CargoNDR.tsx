@@ -1,7 +1,7 @@
 import { OrderRefId } from '../../components/ui/OrderRefId';
 /* QuickPost Cargo — NDR. Same UI as the B2C page (pages/admin/AdminNDR.tsx), kept as a separate
-   file so Cargo can diverge. All data comes from cargoApiClient (Cargo backend, wired later),
-   never from the B2C backend. */
+   file so Cargo can diverge. Data: the same NDR list with the Cargo panel header, so the backend returns B2B
+   (Cargo) orders only. View-only (see TABS). */
 import { customerOrderIdOf, orderReferenceOf } from '../../utils/customerOrderId';
 import { CargoPackageInfo } from './CargoPackageInfo';
 import { toCargoPackage, boxesLabel, kg } from './cargoPackage';
@@ -10,7 +10,7 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
-import { cargoApiClient as apiClient, CARGO_API_BASE } from '../../services/cargoApiClient';
+import { apiClient } from '../../services/apiClient';
 import { Toast } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { getToken } from '../../utils/session';
@@ -22,7 +22,7 @@ import { useAdminTab } from '../../context/AdminUserContext';
 import { useUserSearchFilter } from '../../hooks/filters/useUserSearchFilter';
 import {
   Search, ChevronDown, ChevronRight, RefreshCcw, Check, IndianRupee, Package, Box,
-  User, Settings, MapPin, X, Truck,
+  User, MapPin, X, Truck,
   AlertTriangle, Mail, FileText, Download, Copy, Filter, MoreVertical,
 } from 'lucide-react';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
@@ -33,23 +33,22 @@ import { useFilterApplyState } from '../../hooks/filters/useFilterApplyState';
 import { TableLoader } from '../../components/ui/TableLoader';
 import { ExcitingLottie } from '../../hooks/exciting';
 import { TruncatedText } from '../../components/ui/TruncatedText';
-import { NdrActionModal } from '../admin/NdrActionModal';
 import { NdrStatusModal } from '../admin/NdrStatusModal';
-import { BulkNdrActionModal } from '../admin/BulkNdrActionModal';
 import { DesktopPagination } from '../../hooks/usePagination';
 import { MobilePaginationBar } from '../../hooks/useMobilePaginationBar';
 import { CourierLogo } from '../../components/ui/CourierLogo';
 import { useProductTooltip, ProductTooltipCard } from '../../hooks/useProductTooltip';
 
-const BACKEND_BASE = CARGO_API_BASE;
+// same backend as every live Cargo screen (labels via /b2b, manifests, invoices)
+const BACKEND_BASE = (import.meta.env.VITE_API_URL as string) || 'http://localhost:5000/v1';
 
 // ─── Tabs ──────────────────────────────────────────────────────────────────────
-const TABS = ['Undelivered', 'Action Required', 'Action Requested', 'Delivered', 'RTO Initiated'];
+// Cargo NDR is view-only: Cargo couriers have no NDR / re-attempt API we use (they re-attempt on their own), so there
+// are no Action Required / Action Requested tabs and no Take Action — the backend refuses NDR actions on B2B orders.
+const TABS = ['Undelivered', 'Delivered', 'RTO Initiated'];
 
 const TAB_SLUG_MAP: Record<string, string> = {
   'Undelivered':      'undelivered',
-  'Action Required':  'action-required',
-  'Action Requested': 'action-requested',
   'Delivered':        'delivered',
   'RTO Initiated':    'rto-initiated',
 };
@@ -59,8 +58,6 @@ const SLUG_TO_TAB: Record<string, string> = Object.fromEntries(
 
 const TAB_PARAMS: Record<string, Record<string, string>> = {
   'Undelivered':      { status: 'Undelivered', ndrStatus: 'Undelivered' },
-  'Action Required':  { tab: 'Action_Required', status: 'Undelivered', ndrStatus: 'Undelivered' },
-  'Action Requested': { tab: 'Action_Requested' },
   'Delivered':        { status: 'Delivered', ndrStatus: 'Delivered' },
   'RTO Initiated':    { ndrStatus: 'RTO', status: 'RTO' },
 };
@@ -268,11 +265,7 @@ export function CargoNDR() {
   const [showActionMenu, setShowActionMenu] = useState(false);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [mobileActionOpen, setMobileActionOpen] = useState(false);
-
-  // ── Modals ──
-  const [actionModalOrder,   setActionModalOrder]   = useState<any>(null);
   const [historyModalOrder,  setHistoryModalOrder]  = useState<any>(null);
-  const [showBulkNdrModal,   setShowBulkNdrModal]   = useState(false);
 
   // ── Toast ──
   const { toast, showToast, closeToast } = useToast();
@@ -436,9 +429,6 @@ export function CargoNDR() {
   const toggleAll    = () => setSelectedOrders(selectedOrders.length === orders.length && orders.length > 0 ? [] : orders.map(o => o._id));
   const toggleSelect = (id: string) => setSelectedOrders(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
-  const isActionRequired = activeTab === 'Action Required';
-  const showActionsColumn = activeTab === 'Action Required';
-
   // ── Bulk download helpers ──
   // Bulk label / invoice PDFs: fetched in batches from the backend (see utils/bulkLabelPdf.ts)
   const bulkPdfHeaders = (): Record<string, string> => {
@@ -478,12 +468,7 @@ export function CargoNDR() {
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC]" onClick={() => { handleBulkLabel(selectedOrders); close(); }}>Download Labels</button>
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC]" onClick={() => { handleBulkInvoice(selectedOrders); close(); }}>Download Invoices</button>
         <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC]" onClick={() => { handleBulkManifest(selectedOrders); close(); }}>Download Manifests</button>
-        {isActionRequired && (
-          <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] border-t border-[#F1F5F9] mt-1 pt-2.5"
-            onClick={() => { setShowBulkNdrModal(true); close(); }}>
-            Bulk NDR Action
-          </button>
-        )}
+        
       </>
     );
   };
@@ -496,28 +481,13 @@ export function CargoNDR() {
       History
     </button>
   );
-  const renderTakeActionButton = (order: any) => (
-    <button
-      onClick={() => setActionModalOrder(order)}
-      className="px-3 py-1.5 rounded-full bg-[#1E3A8A] text-white text-[10px] font-semibold hover:bg-[#1E3A8A]/90 transition-colors cursor-pointer whitespace-nowrap">
-      Take Action
-    </button>
-  );
-
-  // ── NDR action submit ──
-  const handleNdrAction = async (payload: any) => {
-    const res = await apiClient.post('/ndr/ndr-process', payload);
-    if (res.data?.success) { setRefreshTrigger(t => t + 1); }
-    else throw new Error(res.data?.data || 'Failed');
-  };
 
   // ── Column count ──
   const colCount = () => {
     let n = 2; // checkbox + order
     if (isAdminView) n++;
     n += 6; // product, package, payment, customer, pickup, shipment
-    n += 2; // status, ndr reason
-    if (showActionsColumn) n++; // actions
+    n += 2; // actions
     return n;
   };
 
@@ -746,10 +716,7 @@ export function CargoNDR() {
                 onClick={() => handleBulkInvoice(selectedOrders)}>Download Invoices</button>
               <button className="h-8 px-3 rounded-md bg-white border border-blue-200 text-xs font-bold text-blue-700 shadow-sm"
                 onClick={() => handleBulkManifest(selectedOrders)}>Download Manifests</button>
-              {isActionRequired && (
-                <button className="h-8 px-3 rounded-md bg-white border border-blue-200 text-xs font-bold text-blue-700 shadow-sm"
-                  onClick={() => setShowBulkNdrModal(true)}>Bulk NDR Action</button>
-              )}
+              
             </div>
           )}
         </div>
@@ -779,9 +746,7 @@ export function CargoNDR() {
                     <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Truck className="w-3.5 h-3.5 shrink-0" /><span>Shipment</span></div></th>
                     <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Check className="w-3.5 h-3.5 shrink-0" /><span>Status</span></div></th>
                     <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5 shrink-0" /><span>NDR Reason</span></div></th>
-                    {showActionsColumn && (
-                      <th className="py-2 px-4 whitespace-nowrap rounded-r-lg"><div className="flex items-center gap-1"><Settings className="w-3.5 h-3.5 shrink-0" /><span>Actions</span></div></th>
-                    )}
+                    
                   </tr>
                 </thead>
                 <tbody className="text-[11px] text-[#475569]">
@@ -911,13 +876,7 @@ export function CargoNDR() {
                       </td>
 
                       {/* Actions */}
-                      {showActionsColumn && (
-                        <td className="p-4">
-                          <div className="flex items-center gap-1.5">
-                            {renderTakeActionButton(order)}
-                          </div>
-                        </td>
-                      )}
+                      
                     </tr>
                   ))}
                 </tbody>
@@ -1071,17 +1030,7 @@ export function CargoNDR() {
                         </div>
 
                         {/* Actions Row */}
-                        {showActionsColumn && (
-                          <motion.button
-                            whileTap={{ scale: 0.97 }}
-                            transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                            onClick={() => setActionModalOrder(order)}
-                            className="group w-full py-2.5 rounded-full border border-[#1E3A8A]/25 text-[#1E3A8A] text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors hover:bg-[#1E3A8A]/5 active:bg-[#1E3A8A]/10"
-                          >
-                            Take Action
-                            <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                          </motion.button>
-                        )}
+                        
                       </div>
                     </div>
                   );
@@ -1385,14 +1334,7 @@ export function CargoNDR() {
       )}
 
       {/* ── Modals ── */}
-      {actionModalOrder && (
-        <NdrActionModal
-          isOpen={!!actionModalOrder}
-          onClose={() => setActionModalOrder(null)}
-          order={actionModalOrder}
-          onSubmit={handleNdrAction}
-        />
-      )}
+      
       {historyModalOrder && (
         <NdrStatusModal
           isOpen={!!historyModalOrder}
@@ -1400,14 +1342,7 @@ export function CargoNDR() {
           ndrHistory={historyModalOrder.ndrHistory || []}
         />
       )}
-      {showBulkNdrModal && (
-        <BulkNdrActionModal
-          isOpen={showBulkNdrModal}
-          onClose={() => setShowBulkNdrModal(false)}
-          selectedOrders={selectedOrders}
-          onRefresh={() => setRefreshTrigger(t => t + 1)}
-        />
-      )}
+      
       <Toast toast={toast} onClose={closeToast} />
     </AdminLayout>
   );

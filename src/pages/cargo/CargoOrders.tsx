@@ -12,16 +12,15 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
-import { refreshNotifications } from '../../context/NotificationListContext';
 import { getToken } from '../../utils/session';
 import { PDFDocument } from 'pdf-lib';
 import { buildBulkLabelPdf, buildBulkInvoicePdf, downloadBulkPdfWithProgress } from '../../utils/bulkLabelPdf';
 import { startDownloadProgress } from '../../utils/downloadProgress';
 import * as XLSX from 'xlsx';
 import {
-  Search, ChevronDown, RefreshCcw, Send, Calendar, Check, MoreHorizontal,
+  Search, ChevronDown, RefreshCcw, Send, Check, MoreHorizontal,
   IndianRupee, Package, User, Settings, MapPin, X, Truck, CreditCard,
-  CheckCircle2, Clock, AlertTriangle, Flame, History, Layers, RefreshCw, Mail,
+  History, RefreshCw, Mail,
   Filter, Copy, PackagePlus, FileText, Download, MoreVertical, Loader2,
   UserCheck, Eye, EyeOff, Store, Phone
 } from 'lucide-react';
@@ -40,10 +39,8 @@ import { StatusRibbon } from '../../components/ui/StatusRibbon';
 import { AnchoredMenu } from '../../components/ui/AnchoredMenu';
 import { BulkOrderSearchModal } from '../../components/admin/orders/BulkOrderSearchModal';
 import { ListFilter } from 'lucide-react';
-import { CargoPickupManifest } from './CargoPickupManifest';
 import { useAdminTab } from '../../context/AdminUserContext';
 import { ShipOrderModal } from '../../components/admin/orders/ShipOrderModal';
-import { BulkShipModal } from '../../components/admin/orders/BulkShipModal';
 import { confirmBulkAction } from '../../components/ui/BulkActionConfirm';
 import { Toast } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
@@ -86,7 +83,6 @@ const SLUG_TO_TAB: Record<string, string> = Object.fromEntries(
 const STATUS_FOR_TAB: Record<string, string[]> = {
   'New':              ['new'],
   'Ready to Ship':    ['Ready To Ship'],
-  'Pickup & Manifest':['Pickup Scheduled', 'Pickup & Manifest'],
   'In Transit':       ['In-transit'],
   'Out for Delivery': ['Out for Delivery'],
   'Delivered':        ['Delivered'],
@@ -113,6 +109,7 @@ const STATUS_BADGE_STYLES: Record<string, string> = {
   'In Transit':        'bg-sky-50 text-sky-700 border-sky-200',
   'Delivered':         'bg-emerald-50 text-emerald-700 border-emerald-200',
   'Out for Delivery':  'bg-amber-50 text-amber-700 border-amber-200',
+  'Undelivered':       'bg-rose-50 text-rose-700 border-rose-200',
   'Cancelled':         'bg-rose-50 text-rose-700 border-rose-200',
   'Lost':              'bg-slate-100 text-slate-500 border-slate-200',
   'Damaged':           'bg-rose-50 text-rose-700 border-rose-200',
@@ -135,6 +132,7 @@ const STATUS_RIBBON_COLORS: Record<string, string> = {
   'In Transit':        '#0284C7',
   'Delivered':         '#00A86B',
   'Out for Delivery':  '#F59E0B',
+  'Undelivered':       '#E11D48',
   'Cancelled':         '#E11D48',
   'Lost':              '#64748B',
   'Damaged':           '#E11D48',
@@ -148,26 +146,6 @@ const getRibbonColor = (status: string) => STATUS_RIBBON_COLORS[status] || '#00A
 
 const getStatusBadgeClass = (status: string) =>
   `${STATUS_BADGE_STYLES[status] || 'bg-blue-50 text-blue-700 border-blue-200'} px-2.5 py-0.5 rounded-full border text-[10px] leading-4 font-semibold uppercase tracking-wider whitespace-nowrap shadow-sm`;
-
-// ─── Ageing (Pickup & Manifest tab) ───────────────────────────────────────────
-const calculateAgeingDays = (dateStr: string) => {
-  const start = new Date(dateStr); start.setHours(0, 0, 0, 0);
-  const end   = new Date();        end.setHours(0, 0, 0, 0);
-  let count = 0;
-  const cur = new Date(start);
-  while (cur < end) { if (cur.getDay() !== 0) count++; cur.setDate(cur.getDate() + 1); }
-  return count;
-};
-
-const renderAgeing = (dateStr: string) => {
-  const days = calculateAgeingDays(dateStr);
-  const formattedDate = new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  const tip = `Manifested on ${formattedDate} — ${days} working days pending pickup.`;
-  if (days <= 1) return <div className="flex items-center gap-1.5 text-[#64748B]" title={tip}><CheckCircle2 className="w-3.5 h-3.5" /><span>On schedule</span></div>;
-  if (days <= 3) return <div className="flex items-center gap-1.5 text-[#64748B]" title={tip}><Clock className="w-3.5 h-3.5" /><span>{days} days</span></div>;
-  if (days <= 6) return <div className="flex items-center gap-1.5 text-[#0F172A] font-bold" title={tip}><AlertTriangle className="w-3.5 h-3.5" /><span>{days} days</span></div>;
-  return <div className="flex items-center gap-1.5 text-[#0F172A] font-bold" title={tip}><Flame className="w-3.5 h-3.5" /><span>{days} days</span></div>;
-};
 
 // Guards against non-email placeholder values (e.g. a stray phone/id like "123") leaking through the fallback chain.
 const asEmail = (v: any): string => (typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())) ? v.trim() : '';
@@ -546,10 +524,7 @@ export function CargoOrders() {
   const [dropdownPos,      setDropdownPos]       = useState<{ id: string; top: number; anchorTop?: number; left: number; fromMobileCard?: boolean } | null>(null);
   // productHoverPos renders the Product-column line-item breakdown via portal, same reason as dropdownPos
   const { productHoverPos, openProductTooltip, hoverOpenProductTooltip, closeProductTooltip } = useProductTooltip();
-  const [showAgeingLegend, setShowAgeingLegend] = useState(false);
   const { toast, showToast, closeToast } = useToast();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const ageingLegendRef = useRef<any>(null);
   const [hoveredPickup,   setHoveredPickup]     = useState<{ id: string; rect: DOMRect; name: string; address: string; city: string; state: string; pinCode: string; phone: string } | null>(null);
   const [hoveredCustomer, setHoveredCustomer]   = useState<{ rect: DOMRect; name: string; address: string; city: string; state: string; pinCode: string; email: string } | null>(null);
   // Repeat-customer popover — click-triggered (not hover), portaled. Only one can
@@ -649,12 +624,6 @@ export function CargoOrders() {
   // ── Mobile view state ──
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [mobileSearchQuery,   setMobileSearchQuery]   = useState('');
-  // Pickup & Manifest tab — mobile search/filter/action row is hoisted above the shared
-  // tab bar (matching every other tab), but the underlying state/logic lives inside
-  // AdminPickupManifest; these bridge that component up to this hoisted row.
-  const [pmMobileSearch,   setPmMobileSearch]   = useState('');
-  const [pmSelectedCount,  setPmSelectedCount]  = useState(0);
-  const pmBulkActionRef = useRef<(() => void) | null>(null);
   const [mobileToast, setMobileToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const showMobileToast = (type: 'success' | 'error', text: string) => {
     setMobileToast({ type, text });
@@ -700,7 +669,6 @@ export function CargoOrders() {
       const insideDesktop = actionMenuRef.current?.contains(e.target as Node);
       const insideMobile  = mobileActionMenuRef.current?.contains(e.target as Node);
       if (!insideDesktop && !insideMobile) setShowActionMenu(false);
-      if (ageingLegendRef.current && !ageingLegendRef.current.contains(e.target as Node)) setShowAgeingLegend(false);
       // Row-action dropdown is closed via its own backdrop overlay (portal); no setDropdownPos here
     };
     document.addEventListener('mousedown', handler);
@@ -1016,7 +984,6 @@ export function CargoOrders() {
     setShowMore(false);
     setOrders([]); // the previous tab's rows must not stay visible under the new tab
     setMobileSearchQuery('');
-    setPmMobileSearch('');
     setIsMobileFiltersOpen(false);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickupAddresses([]);
     setBulkRefs([]); setBulkNotFound([]);
@@ -1104,40 +1071,6 @@ export function CargoOrders() {
   const toggleAll = () => setSelectedOrders(selectedOrders.length === orders.length && orders.length > 0 ? [] : orders.map(o => o._id));
   const toggleSelect = (id: string) => setSelectedOrders(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
-  // 2+ selected orders: the Bulk Ship popup (pickup address + courier priority), then the real
-  // bulk-ship endpoint, which assigns a courier per order automatically and reports progress via
-  // the notification bell. A single order is shipped from its row's Ship button (ShipOrderModal).
-  const [showBulkShipModal, setShowBulkShipModal] = useState(false);
-  const handleBulkShipClick = async () => {
-    // same rule as Shiproxx / ShipexFrontend: bulk ship needs 2+ orders (one order is shipped from its row's Ship button)
-    if (selectedOrders.length < 2) {
-      showToast('info', 'Please select at least 2 orders to create a bulk shipment.');
-      return;
-    }
-    // pickup address / courier priority are chosen in the popup; an admin must be working on one seller's orders
-    if (isAdminView) {
-      const owners = new Set(orders.filter(o => selectedOrders.includes(o._id)).map(o => String(o.userMongoId)));
-      if (owners.size > 1) { showToast('error', 'Please select orders of a single seller to bulk ship.'); return; }
-    }
-    setShowBulkShipModal(true);
-  };
-
-  const bulkShipUserId = isAdminView
-    ? (orders.find(o => selectedOrders.includes(o._id))?.userMongoId || undefined)
-    : undefined;
-
-  const runBulkShip = async (wh?: Record<string, string>) => {
-    try {
-      const res = await apiClient.post('/bulk/create-bulk-order', { selectedOrders, ...(wh ? { wh } : {}) });
-      showToast('success', res.data?.message || `Bulk shipment started for ${selectedOrders.length} orders.`);
-      refreshNotifications();
-      fetchOrders(page);
-    } catch (error: any) {
-      showToast('error', error?.response?.data?.message || 'Failed to start bulk shipment.');
-      throw error;
-    }
-  };
-
   // Ready to Ship tab's "Bulk Cancel" — the B2C bulk cancel only knows B2C couriers, so each booked B2B
   // order goes through the B2B cancel (carrier cancel + wallet refund), one call per order.
   const handleBulkCancel = async () => {
@@ -1205,10 +1138,9 @@ export function CargoOrders() {
   };
 
   // ── Tab-specific boolean helpers ──
-  const isPMTab  = activeTab === 'Pickup & Manifest';
   const isNewTab = activeTab === 'New';
-  const showShipmentCol = !isNewTab && !isPMTab;
-  const showLastUpdateCol = !isNewTab && !isPMTab && !['Ready to Ship'].includes(activeTab);
+  const showShipmentCol = !isNewTab;
+  const showLastUpdateCol = !isNewTab && !['Ready to Ship'].includes(activeTab);
 
 
 
@@ -1219,14 +1151,6 @@ export function CargoOrders() {
       <button className="w-full text-left px-4 py-2.5 text-[13px] font-semibold text-[#00A86B] hover:bg-[#F0FDF4] cursor-pointer border-b border-[#F1F5F9]" onClick={() => { toggleAll(); closeMenu(); }}>
         {selectedOrders.length === orders.length && orders.length > 0 ? 'Deselect All' : 'Select All'}
       </button>
-    );
-    if (isPMTab) return (
-      <>
-        {selectAllItem}
-        <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleBulkManifest(selectedOrders); closeMenu(); }}>Download Manifests</button>
-        <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleBulkLabel(selectedOrders); closeMenu(); }}>Download Labels</button>
-        <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#64748B] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleBulkInvoice(selectedOrders); closeMenu(); }}>Download Invoices</button>
-      </>
     );
     if (isNewTab) return (
       <>
@@ -1262,12 +1186,6 @@ export function CargoOrders() {
   // ── Per-row action items ──
   const close = () => setDropdownPos(null);
   const renderRowActions = (rowOrder: any, _idx: number) => {
-    if (isPMTab) return (
-      <>
-        <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { handleManifest(rowOrder._id); close(); }}>Download Manifest</button>
-        <button className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] cursor-pointer" onClick={() => { navigate(isAdminView ? '/admin/support' : '/user/support'); close(); }}>Raise a Ticket</button>
-      </>
-    );
     if (activeTab === 'Ready to Ship') return (
       <>
         {isAwbPending(rowOrder) ? (
@@ -1319,7 +1237,7 @@ export function CargoOrders() {
             Same hoisted row for every tab, including Pickup & Manifest — only the search
             placeholder/value and the action-menu content differ for that tab. ── */}
         <div className="md:hidden relative z-[60] px-3 py-2.5 border-b border-[#E2E8F0] flex items-center gap-2 bg-white shrink-0">
-          {isAdminView && !isPMTab ? (
+          {isAdminView ? (
             <div className="relative flex-1">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
               <input
@@ -1355,9 +1273,9 @@ export function CargoOrders() {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
               <input
                 type="text"
-                placeholder={isPMTab ? 'Pickup ID tracking' : 'AWB/Order ID tracking'}
-                value={isPMTab ? pmMobileSearch : mobileSearchQuery}
-                onChange={(e) => (isPMTab ? setPmMobileSearch(e.target.value) : setMobileSearchQuery(e.target.value))}
+                placeholder={'AWB/Order ID tracking'}
+                value={mobileSearchQuery}
+                onChange={(e) => (setMobileSearchQuery(e.target.value))}
                 className="w-full h-9 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00A86B] focus:ring-2 focus:ring-[#00A86B]/10 transition-all"
               />
             </div>
@@ -1373,27 +1291,26 @@ export function CargoOrders() {
           <div className="relative shrink-0" ref={mobileActionMenuRef}>
             <button
               onClick={(e) => {
-                const count = isPMTab ? pmSelectedCount : selectedOrders.length;
+                const count = selectedOrders.length;
                 if (count === 0) return;
-                if (isPMTab) { pmBulkActionRef.current?.(); return; }
                 if (!showActionMenu) {
                   const rect = e.currentTarget.getBoundingClientRect();
                   setMobileActionMenuPos({ top: rect.bottom + 8, right: window.innerWidth - rect.right });
                 }
                 setShowActionMenu(v => !v);
               }}
-              disabled={(isPMTab ? pmSelectedCount : selectedOrders.length) === 0}
+              disabled={(selectedOrders.length) === 0}
               className="w-9 h-9 rounded-xl border border-[#E2E8F0] flex items-center justify-center text-[#475569] bg-white relative disabled:opacity-50"
-              title={isPMTab ? 'Download Manifests' : undefined}
+              title={undefined}
             >
               <MoreVertical className="w-4 h-4" />
-              {(isPMTab ? pmSelectedCount : selectedOrders.length) > 0 && (
+              {(selectedOrders.length) > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-[#00A86B] text-white text-[9px] font-bold flex items-center justify-center px-0.5">
-                  {isPMTab ? pmSelectedCount : selectedOrders.length}
+                  {selectedOrders.length}
                 </span>
               )}
             </button>
-            {!isPMTab && showActionMenu && mobileActionMenuPos && createPortal(
+            {showActionMenu && mobileActionMenuPos && createPortal(
               <>
                 <div className="fixed inset-0 z-[998]" onClick={() => setShowActionMenu(false)} />
                 <AnimatePresence>
@@ -1502,7 +1419,7 @@ export function CargoOrders() {
           )}
 
           {/* ── Filter Row — hidden for Pickup & Manifest (that tab has its own UI) ── */}
-          {!isPMTab && <div className="orders-filter-bar hidden md:flex py-3 px-6 border-b border-[#CBD5F5] flex-wrap items-center gap-3 bg-[#F8FAFC]/50">
+          {<div className="orders-filter-bar hidden md:flex py-3 px-6 border-b border-[#CBD5F5] flex-wrap items-center gap-3 bg-[#F8FAFC]/50">
 
             {/* User search autocomplete — admin view only */}
             {isAdminView && (
@@ -1545,13 +1462,13 @@ export function CargoOrders() {
             {/* Order ID / Pickup ID */}
             <input
               type="text"
-              placeholder={isPMTab ? 'Search by pickup ID...' : 'Search by order ID...'}
+              placeholder={'Search by order ID...'}
               value={orderId}
               onChange={(e) => setOrderId(e.target.value)}
               className="glass-search-input w-[170px] shrink-0"
             />
             {/* Bulk search: up to 50 Order IDs / AWBs / Customer Order IDs */}
-            {!isPMTab && (
+            {(
               <button type="button" onClick={() => setShowBulkSearch(true)}
                 className={`py-2 px-3.5 shrink-0 rounded-[32px] border text-xs font-medium leading-[18px] flex items-center gap-1.5 transition-colors ${bulkRefs.length ? 'border-[#00A86B] bg-[#F0FDF4] text-[#047857]' : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'}`}>
                 <ListFilter className="w-3.5 h-3.5" />Bulk search{bulkRefs.length ? ` (${bulkRefs.length})` : ''}
@@ -1559,7 +1476,7 @@ export function CargoOrders() {
             )}
 
             {/* AWB — only on tabs that have AWB numbers */}
-            {!isNewTab && !isPMTab && (
+            {!isNewTab && (
               <input
                 type="text"
                 placeholder="Search by AWB..."
@@ -1664,7 +1581,7 @@ export function CargoOrders() {
           </div>}
 
           {/* ── Bulk Actions Toolbar — only for order tabs ── */}
-          {!isPMTab && selectedOrders.length > 0 && (
+          {selectedOrders.length > 0 && (
             <div className="hidden md:flex px-4 py-2 bg-blue-50 border-b border-blue-100 items-center gap-3">
               <span className="text-xs font-bold text-blue-700">{selectedOrders.length} selected</span>
               {isNewTab && <button onClick={() => setShowPackageModal(true)} className="h-8 px-3 rounded-md bg-white border border-blue-200 text-xs font-bold text-blue-700 shadow-sm hover:bg-blue-50 cursor-pointer">Update Package Details</button>}
@@ -1685,23 +1602,10 @@ export function CargoOrders() {
         </div>
 
         {/* ── Pickup & Manifest tab — separate component with its own API + UI ── */}
-        {isPMTab && (
-          <div className="flex-1 min-h-0 overflow-hidden border-t border-[#E2E8F0]">
-            <CargoPickupManifest
-              isAdminView={isAdminView}
-              hideMobileSearchBar
-              mobileSearchOverride={pmMobileSearch}
-              onMobileSearchOverrideChange={setPmMobileSearch}
-              mobileFiltersOpen={isMobileFiltersOpen}
-              onMobileFiltersOpenChange={setIsMobileFiltersOpen}
-              onSelectedCountChange={setPmSelectedCount}
-              onBulkActionRequest={(trigger) => { pmBulkActionRef.current = trigger; }}
-            />
-          </div>
-        )}
+        
 
         {/* Bulk search results: how many were searched, which were not found in this tab */}
-        {!isPMTab && bulkRefs.length > 0 && (
+        {bulkRefs.length > 0 && (
           <div className="mx-3 md:mx-0 my-2 md:my-0 md:px-4 md:py-2 px-3 py-2 rounded-xl md:rounded-none bg-[#F0FDF4] border border-[#BBF7D0] md:border-x-0 text-[12px] text-[#065F46] flex flex-wrap items-center gap-x-2 gap-y-1">
             <ListFilter className="w-3.5 h-3.5 shrink-0" />
             <span>Bulk search: <b>{bulkRefs.length}</b> ID{bulkRefs.length === 1 ? '' : 's'} · all dates</span>
@@ -1720,7 +1624,7 @@ export function CargoOrders() {
         )}
 
         {/* ── Table (all other tabs) — desktop only ── */}
-        {!isPMTab && <div className="hidden md:flex bg-white flex-col flex-1 min-h-0 overflow-hidden border-t border-[#E2E8F0]">
+        {<div className="hidden md:flex bg-white flex-col flex-1 min-h-0 overflow-hidden border-t border-[#E2E8F0]">
           <div className="flex-1 overflow-auto w-full relative">
             {loading && <TableLoader />}
             <table className="w-full text-left border-collapse min-w-full">
@@ -1737,29 +1641,7 @@ export function CargoOrders() {
                       </th>
                     )}
 
-                    {isPMTab ? (
-                      <>
-                        <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Package className="w-3.5 h-3.5 shrink-0" /><span>Pickup ID</span></div></th>
-                        <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5 shrink-0" /><span>Pickup</span></div></th>
-                        <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5 shrink-0" /><span>Pickup Date</span></div></th>
-                        <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Layers className="w-3.5 h-3.5 shrink-0" /><span>Total / Picked</span></div></th>
-                        <th ref={ageingLegendRef} className="py-2 px-4 whitespace-nowrap relative cursor-pointer hover:bg-[#D1F0E8]" onClick={() => setShowAgeingLegend(!showAgeingLegend)}>
-                          <div className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 shrink-0" /><span>Ageing</span></div>
-                          {showAgeingLegend && (
-                            <div className="absolute top-full left-0 mt-1 w-56 bg-white rounded-xl shadow-lg border border-[#E2E8F0] p-3 z-[100] normal-case tracking-normal">
-                              <div className="text-[11px] font-bold text-[#0F172A] mb-2 pb-2 border-b border-[#E2E8F0]">Ageing Indicators</div>
-                              <div className="space-y-2.5">
-                                <div className="flex items-center gap-2 text-[11px] font-medium text-[#64748B]"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> On schedule (0-1 days)</div>
-                                <div className="flex items-center gap-2 text-[11px] font-medium text-[#64748B]"><Clock className="w-3.5 h-3.5 shrink-0" /> Normal (2-3 days)</div>
-                                <div className="flex items-center gap-2 text-[11px] font-bold text-[#0F172A]"><AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Delay (4-6 days)</div>
-                                <div className="flex items-center gap-2 text-[11px] font-bold text-[#0F172A]"><Flame className="w-3.5 h-3.5 shrink-0" /> Critical (7+ days)</div>
-                              </div>
-                            </div>
-                          )}
-                        </th>
-                      </>
-                    ) : (
-                      <>
+                    {<>
                         <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><FileText className="w-3.5 h-3.5 shrink-0" /><span>Order</span></div></th>
                         <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Package className="w-3.5 h-3.5 shrink-0" /><span>Product</span></div></th>
                         <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Package className="w-3.5 h-3.5 shrink-0" /><span>Package</span></div></th>
@@ -1769,8 +1651,7 @@ export function CargoOrders() {
                         {showShipmentCol && (
                           <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Truck className="w-3.5 h-3.5 shrink-0" /><span>Shipment</span></div></th>
                         )}
-                      </>
-                    )}
+                      </>}
 
                     <th className="py-2 px-4 whitespace-nowrap"><div className="flex items-center gap-1"><Check className="w-3.5 h-3.5 shrink-0" /><span>Status</span></div></th>
                     {showLastUpdateCol && (
@@ -1806,44 +1687,7 @@ export function CargoOrders() {
                         </td>
                       )}
 
-                      {isPMTab ? (
-                        <>
-                          <td className="p-3">
-                            <div className="text-xs font-semibold text-[#00A86B]">{order.pickupId}</div>
-                            <div className="text-[10px] text-[#94A3B8] mt-0.5">Requested: {order.date}</div>
-                            <div className="text-xs font-semibold text-[#0F172A] mt-0.5">{order.courier}</div>
-                          </td>
-                          <td className="p-3">
-                            <div
-                              className="text-[#64748B] underline decoration-dotted underline-offset-2 hover:text-[#0F172A] cursor-help inline-block"
-                              onMouseEnter={(e) => setHoveredPickup({ id: order._id, rect: e.currentTarget.getBoundingClientRect(), name: order.pickupName, address: order.pickupAddressLine, city: order.pickupCity, state: order.pickupState, pinCode: order.pickupPinCode, phone: order.pickupPhone })}
-                              onMouseLeave={() => setHoveredPickup(null)}
-                            >
-                              {order.pickupName}
-                            </div>
-                          </td>
-                          <td className="p-3 text-[10px] text-[#94A3B8]">{order.date}</td>
-                          <td className="p-3">
-                            <div className="flex items-center gap-2">
-                              <div className="relative w-7 h-7 shrink-0">
-                                <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-                                  <path fill="none" stroke="currentColor" strokeWidth="4" className="text-[#F1F5F9]" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                                  <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"
-                                    className={order.pickedPackages === order.totalPackages ? 'text-[#00A86B]' : order.pickedPackages > 0 ? 'text-[#F59E0B]' : 'text-[#CBD5E1]'}
-                                    strokeDasharray={`${(order.pickedPackages / Math.max(order.totalPackages, 1)) * 100}, 100`}
-                                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                                </svg>
-                              </div>
-                              <div>
-                                <div className="text-[11px] font-bold text-[#0F172A]">{order.pickedPackages} <span className="text-[10px] font-normal text-[#64748B]">/ {order.totalPackages}</span></div>
-                                <div className="text-[9px] font-bold uppercase text-[#94A3B8]">{order.pickedPackages === order.totalPackages ? 'Completed' : 'Picked'}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="p-3">{renderAgeing(order.manifestDate)}</td>
-                        </>
-                      ) : (
-                        <>
+                      {<>
                           <td className="p-3">
                             <div className="flex flex-col gap-1">
                               <div className="flex items-center gap-1 group/copy w-max">
@@ -1987,8 +1831,7 @@ export function CargoOrders() {
                               </div>
                             </td>
                           )}
-                        </>
-                      )}
+                        </>}
 
                       <td className="p-3">
                         <span className={getStatusBadgeClass(order.status)}>{order.status}</span>
@@ -2078,7 +1921,7 @@ export function CargoOrders() {
         </div>}
 
         {/* ── Mobile Card Layout (all other tabs) ── */}
-        {!isPMTab && (
+        {(
           <div className="md:hidden flex-1 min-h-0 flex flex-col bg-[#F8FAFC]">
           <div className="flex-1 overflow-y-auto relative">
             {loading && <TableLoader />}
@@ -2283,7 +2126,7 @@ export function CargoOrders() {
 
         {/* ── Mobile Filters Bottom Sheet (Orders tabs only — Pickup & Manifest renders its own) ── */}
         <AnimatePresence>
-          {!isPMTab && isMobileFiltersOpen && (
+          {isMobileFiltersOpen && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -2356,7 +2199,7 @@ export function CargoOrders() {
                     </div>
                   )}
 
-                  {!isPMTab && (
+                  {(
                     <button type="button" onClick={() => { setShowBulkSearch(true); setIsMobileFiltersOpen(false); }}
                       className="w-full h-11 px-4 rounded-full border border-slate-200 text-slate-700 text-sm font-medium flex items-center justify-center gap-2">
                       <ListFilter className="w-4 h-4 text-[#00A86B]" />Bulk search (Order ID / AWB){bulkRefs.length ? ` · ${bulkRefs.length}` : ''}
@@ -2375,7 +2218,7 @@ export function CargoOrders() {
                     </div>
                   )}
 
-                  {!isAdminView && !isNewTab && !isPMTab && (
+                  {!isAdminView && !isNewTab && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">AWB Number</label>
                       <input
@@ -2751,13 +2594,6 @@ export function CargoOrders() {
           document.body
         )}
 
-        <BulkShipModal
-          open={showBulkShipModal}
-          onClose={() => setShowBulkShipModal(false)}
-          selectedOrders={selectedOrders}
-          userId={bulkShipUserId}
-          onShip={runBulkShip}
-        />
 
         {/* ── Order Detail Drawer ── */}
         {drawerOrder && (
