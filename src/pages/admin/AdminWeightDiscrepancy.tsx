@@ -1,4 +1,4 @@
-import { appAlert } from '../../components/ui/AppDialog';
+import { appAlert, appConfirm } from '../../components/ui/AppDialog';
 import { TabCountPill } from '../../components/ui/TabCountPill';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -399,9 +399,31 @@ export function AdminWeightDiscrepancy() {
   };
 
   const handleWdUpload = async (file: File): Promise<string> => {
-    const fd = new FormData();
-    fd.append('file', file);
-    const res = await apiClient.post('/dispreancy/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+    const send = (confirmHeavy: boolean) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      if (confirmHeavy) fd.append('confirmHeavyWeight', '1');
+      return apiClient.post('/dispreancy/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+    };
+    let res;
+    try {
+      res = await send(false);
+    } catch (e) {
+      // Charge weight above 20 kg is usually grams typed as kg: nothing is saved until the uploader confirms.
+      const r = (e as { response?: { status?: number; data?: { code?: string; message?: string; heavyCount?: number; heavyRows?: { awb: string; chargeWeight: number }[] } } })?.response;
+      if (r?.status !== 409 || r.data?.code !== 'HEAVY_WEIGHT_CONFIRM') throw e;
+      const rows = r.data.heavyRows || [];
+      const lines = rows.slice(0, 15).map((x) => `• AWB ${x.awb} — ${x.chargeWeight} kg`);
+      if ((r.data.heavyCount || rows.length) > 15) lines.push(`• …and ${(r.data.heavyCount || rows.length) - 15} more`);
+      const go = await appConfirm(`${r.data.message}\n\n${lines.join('\n')}\n\nIf these weights are really in kg, click Proceed. If the file has grams, click Cancel and fix the file.`, {
+        title: 'Charge weight above 20 kg',
+        tone: 'warning',
+        confirmText: 'Proceed',
+        cancelText: 'Cancel',
+      });
+      if (!go) throw new Error('Upload cancelled — nothing was saved.');
+      res = await send(true);
+    }
     fetchDiscrepancy();
     fetchCounts();
     return res.data?.message || 'Weight discrepancy uploaded successfully!';
