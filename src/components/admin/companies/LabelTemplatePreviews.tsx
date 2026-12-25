@@ -106,9 +106,9 @@ function LabelCard({ modern }: { modern: boolean }) {
           <p><b>Dims (cm):</b> 20 x 15 x 8</p>
         </div>
         <div className="px-2 py-1.5 text-center">
-          <p className="text-[8px] font-bold">DELHIVERY SURFACE</p>
-          <Bars h={30} />
-          <p className="text-[9px] font-bold mt-0.5">AWB  52710410701046</p>
+          <p className="text-[6.5px] font-bold">DELHIVERY SURFACE</p>
+          <Bars h={20} />
+          <p className="text-[7px] font-bold mt-0.5">AWB  52710410701046</p>
         </div>
       </div>
       <div className="border-b border-black"><Items grid={!modern} /></div>

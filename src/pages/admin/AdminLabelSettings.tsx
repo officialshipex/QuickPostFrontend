@@ -240,9 +240,9 @@ export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: Labe
           <p><b>Dimensions (cm):</b> {ph('20 x 15 x 8')}</p>
         </div>
         <div className="px-3 py-2 text-center">
-          <p className="text-[10.5px] font-bold">{live ? 'COURIER' : 'DELHIVERY SURFACE'}</p>
-          <Bars value="52710410701046" h={40} faded={live} />
-          <p className="text-[11.5px] font-bold mt-0.5 tracking-wide">AWB&nbsp;&nbsp;{ph('52710410701046', 'Given on booking')}</p>
+          <p className="text-[8.5px] font-bold">{live ? 'COURIER' : 'DELHIVERY SURFACE'}</p>
+          <Bars value="52710410701046" h={26} faded={live} />
+          <p className="text-[9px] font-bold mt-0.5 tracking-wide">AWB&nbsp;&nbsp;{ph('52710410701046', 'Given on booking')}</p>
         </div>
       </div>
 
