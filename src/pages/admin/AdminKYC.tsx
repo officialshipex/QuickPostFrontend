@@ -27,7 +27,7 @@ import {
   MapPin,
   FileText,
   CreditCard,
-  ShieldCheck,
+  ShieldCheck, AlertCircle,
   ArrowLeft,
   ArrowRight,
   RefreshCcw,
@@ -420,6 +420,7 @@ function PanVerificationModal({
                 <div className="w-full max-w-[460px] mt-7 space-y-3">
                   {/* The whole box looks like the field, but the input is only the middle strip: a click anywhere in it focuses the input. */}
                   <div
+                    data-keep-light // white box in dark mode too, so its text stays dark
                     onClick={() => document.getElementById('pan-number-input')?.focus()}
                     className="relative cursor-text rounded-[16px] px-5 pt-3 pb-3 transition-shadow duration-200 focus-within:shadow-[inset_2px_2px_6px_rgba(15,23,42,0.12),inset_-2px_-2px_5px_rgba(255,255,255,0.9),0_0_0_3px_rgba(0,157,100,0.18),0_0_16px_rgba(0,157,100,0.2)]"
                     style={{
@@ -493,21 +494,18 @@ function AadhaarVerificationModal({
   open, onClose,
   aadhaarNumber, setAadhaarNumber,
   isAadhaarVerified,
-  sendingAadhaarOtp, aadhaarOtpTimer,
   aadhaarData,
-  onSendOtp,
-  digilockerPhase, digilockerLink, onDigilocker, onDigilockerCheck, onDigilockerCancel,
+  digilockerPhase, digilockerLink, digilockerError, onDigilocker, onDigilockerCheck, onDigilockerCancel,
   onContinue, continueLabel,
 }: {
   open: boolean;
   onClose: () => void;
   aadhaarNumber: string; setAadhaarNumber: (v: string) => void;
   isAadhaarVerified: boolean;
-  sendingAadhaarOtp: boolean; aadhaarOtpTimer: number;
   aadhaarData: { name: string; guardianName: string; address: string; state: string; city: string };
-  onSendOtp: () => void;
   digilockerPhase: DigilockerPhase;
   digilockerLink: string;
+  digilockerError: string;
   onDigilocker: () => void;
   onDigilockerCheck: () => void;
   onDigilockerCancel: () => void;
@@ -654,6 +652,7 @@ function AadhaarVerificationModal({
               {!isAadhaarVerified && (
                 <div className="w-full max-w-[460px] mt-7 space-y-3">
                   <div
+                    data-keep-light // white box in dark mode too, so its text stays dark
                     onClick={() => document.getElementById('aadhaar-number-input')?.focus()}
                     className="relative cursor-text rounded-[16px] px-5 pt-3 pb-3 transition-shadow duration-200 focus-within:shadow-[inset_2px_2px_6px_rgba(15,23,42,0.12),inset_-2px_-2px_5px_rgba(255,255,255,0.9),0_0_0_3px_rgba(0,157,100,0.18),0_0_16px_rgba(0,157,100,0.2)]"
                     style={{
@@ -672,7 +671,7 @@ function AadhaarVerificationModal({
                       maxLength={12}
                       value={aadhaarNumber}
                       onChange={(e) => setAadhaarNumber(e.target.value.replace(/\D/g, ''))}
-                      disabled={sendingAadhaarOtp || digilockerPhase !== 'idle'}
+                      disabled={digilockerPhase !== 'idle'}
                       placeholder="XXXX XXXX XXXX"
                       aria-label="Aadhaar number"
                       className="w-full bg-transparent border-0 p-0 tracking-[0.2em] font-bold text-[17px] text-[#0F172A] placeholder:text-[#CBD5E1] placeholder:tracking-[0.2em] placeholder:font-bold focus:outline-none disabled:opacity-50"
@@ -693,7 +692,7 @@ function AadhaarVerificationModal({
                         Waiting for DigiLocker…
                       </p>
                       <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#475569]">
-                        Log in to DigiLocker in the new window and click <b>Allow</b> to share your Aadhaar. This page updates by itself.
+                        Log in to DigiLocker in the new window, select <b>Aadhaar</b> and click <b>Allow</b>. This page updates by itself.
                       </p>
                       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[12.5px] font-bold">
                         {digilockerLink && (
@@ -708,22 +707,20 @@ function AadhaarVerificationModal({
                       <ShineButton
                         type="button"
                         onClick={onDigilocker}
-                        disabled={digilockerPhase !== 'idle' || sendingAadhaarOtp || checkField(aadhaarNumber, AADHAAR_RULE).state !== 'ok'}
+                        disabled={digilockerPhase !== 'idle' || checkField(aadhaarNumber, AADHAAR_RULE).state !== 'ok'}
                         className="relative w-full h-[52px] rounded-full bg-gradient-to-r from-[#00E08A] to-[#00C97B] hover:from-[#00C97B] hover:to-[#00B36D] disabled:opacity-40 disabled:pointer-events-none text-white text-[14px] font-extrabold shadow-[0_18px_45px_-14px_rgba(0,201,123,0.7)] transition-all overflow-hidden flex items-center justify-center gap-2"
                       >
                         <ScanLine className="w-4 h-4" />
                         {digilockerPhase === 'starting' ? 'Opening DigiLocker…' : 'Verify with DigiLocker'}
                       </ShineButton>
-                      <button
-                        type="button"
-                        onClick={onSendOtp}
-                        disabled={digilockerPhase !== 'idle' || sendingAadhaarOtp || aadhaarOtpTimer > 0 || checkField(aadhaarNumber, AADHAAR_RULE).state !== 'ok'}
-                        className="w-full h-11 rounded-full border border-white/30 bg-white/10 hover:bg-white/20 disabled:opacity-40 disabled:pointer-events-none text-white text-[13px] font-bold transition-colors"
-                      >
-                        {sendingAadhaarOtp ? 'Sending OTP…' : aadhaarOtpTimer > 0 ? `Resend OTP in ${aadhaarOtpTimer}s` : 'Verify with OTP instead'}
-                      </button>
+                      {digilockerError && (
+                        <div role="alert" className="flex items-start gap-2 rounded-[14px] bg-white/95 px-3.5 py-3 text-left text-[12.5px] font-semibold leading-relaxed text-[#DC2626]">
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span>{digilockerError}</span>
+                        </div>
+                      )}
                       <p className="text-center text-[11.5px] text-white/60">
-                        DigiLocker is quicker and works even when the Aadhaar OTP does not arrive.
+                        DigiLocker opens in a new window. Log in, select Aadhaar and click Allow.
                       </p>
                     </>
                   )}
@@ -1637,12 +1634,7 @@ export function AdminKYC({ embedded = false }: { embedded?: boolean } = {}) {
   const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [isAadhaarVerified, setIsAadhaarVerified] = useState(false);
   const [aadhaarData, setAadhaarData] = useState({ name: '', guardianName: '', address: '', state: '', city: '' });
-  const [sendingAadhaarOtp, setSendingAadhaarOtp] = useState(false);
-  const [verifyingAadhaarOtp, setVerifyingAadhaarOtp] = useState(false);
-  const [aadhaarRefId, setAadhaarRefId] = useState('');
-  const [aadhaarOtpTimer, setAadhaarOtpTimer] = useState(0);
-  const [isAadhaarOtpModalOpen, setIsAadhaarOtpModalOpen] = useState(false);
-  const [aadhaarOtpValues, setAadhaarOtpValues] = useState(['', '', '', '', '', '']);
+  const [digilockerError, setDigilockerError] = useState('');
 
   // PAN
   const [panNumber, setPanNumber] = useState('');
@@ -1698,95 +1690,7 @@ export function AdminKYC({ embedded = false }: { embedded?: boolean } = {}) {
     }
   };
 
-  useEffect(() => {
-    if (aadhaarOtpTimer <= 0) return;
-    const interval = setInterval(() => setAadhaarOtpTimer(t => t - 1), 1000);
-    return () => clearInterval(interval);
-  }, [aadhaarOtpTimer]);
-
-  const sendAadhaarOtpAndOpen = async () => {
-    if (!aadhaarNumber || aadhaarNumber.length < 12 || aadhaarOtpTimer > 0 || sendingAadhaarOtp) return;
-    setSendingAadhaarOtp(true);
-    try {
-      if (KYC_USE_MOCK_API) {
-        // Real call: apiClient.post('/merchant/verfication/generate-otp', { aadhaarNo: aadhaarNumber })
-        await mockDelay(600);
-        setAadhaarRefId('mock-ref-id');
-        setAadhaarOtpValues(['', '', '', '', '', '']);
-        setAadhaarOtpTimer(180);
-        setIsAadhaarOtpModalOpen(true);
-        showToast('success', 'Dev mode: use any 6-digit code to verify.');
-        return;
-      }
-      const res = await apiClient.post('/merchant/verfication/generate-otp', { aadhaarNo: aadhaarNumber });
-      const stored = res.data?.data;
-      if (res.data?.success && stored?.aadhaarNumber && !stored?.ref_id) {
-        // Same Aadhaar the seller already verified: no new OTP needed.
-        setIsAadhaarVerified(true);
-        setAadhaarData({ name: stored.name || '', guardianName: stored.sonOf || '', address: stored.address || '', state: stored.state || '', city: stored.city || '' });
-        showToast('success', 'Aadhaar already verified');
-        return;
-      }
-      if (res.data?.data?.ref_id) {
-        setAadhaarRefId(res.data.data.ref_id);
-        setAadhaarOtpValues(['', '', '', '', '', '']);
-        setAadhaarOtpTimer(180);
-        setIsAadhaarOtpModalOpen(true);
-        showToast('success', res.data?.message || 'OTP sent to your Aadhaar-linked mobile');
-      } else {
-        showToast('error', res.data?.message || 'Failed to send OTP');
-      }
-    } catch (err: any) {
-      showToast('error', err?.response?.data?.message || 'Failed to send OTP');
-    } finally {
-      setSendingAadhaarOtp(false);
-    }
-  };
-
-  const closeAadhaarOtpModal = () => {
-    setIsAadhaarOtpModalOpen(false);
-    setAadhaarOtpValues(['', '', '', '', '', '']);
-  };
-
-  const handleVerifyAadhaarOtp = async () => {
-    const otp = aadhaarOtpValues.join('');
-    if (otp.length < 6) return;
-    setVerifyingAadhaarOtp(true);
-    try {
-      if (KYC_USE_MOCK_API) {
-        // Real call: apiClient.post('/merchant/verfication/verify-otp', { otp, aadhaarNo, refId })
-        await mockDelay(900);
-        setIsAadhaarVerified(true);
-        setAadhaarData({
-          name: 'Test User (Dev Mode)',
-          guardianName: 'Dev Guardian',
-          address: '123 Mock Street, Sample Layout',
-          state: 'KARNATAKA',
-          city: 'BENGALURU',
-        });
-        showToast('success', 'Aadhaar verified successfully! (mock)');
-        closeAadhaarOtpModal();
-        return;
-      }
-      const res = await apiClient.post('/merchant/verfication/verify-otp', { otp, aadhaarNo: aadhaarNumber, refId: aadhaarRefId });
-      if (res.data?.success) {
-        const d = res.data.data || {};
-        setIsAadhaarVerified(true);
-        setAadhaarData({ name: d.name || '', guardianName: d.sonOf || '', address: d.address || '', state: d.state || '', city: d.city || '' });
-        showToast('success', 'Aadhaar verified successfully!');
-        refreshEditsLeft();
-        closeAadhaarOtpModal();
-      } else {
-        showToast('error', res.data?.message || 'OTP verification failed');
-      }
-    } catch (err: any) {
-      showToast('error', err?.response?.data?.message || 'OTP verification failed');
-    } finally {
-      setVerifyingAadhaarOtp(false);
-    }
-  };
-
-  // Aadhaar through DigiLocker: the main way (the OTP above is kept as the fallback)
+  // Aadhaar is verified only through DigiLocker (Cashfree has discontinued the Aadhaar OTP)
   const aadhaarDigilocker = useDigilocker({
     startUrl: '/merchant/verfication/digilocker/start',
     statusUrl: '/merchant/verfication/digilocker/status',
@@ -1797,11 +1701,13 @@ export function AdminKYC({ embedded = false }: { embedded?: boolean } = {}) {
       showToast('success', body?.alreadyVerified ? 'Aadhaar already verified' : 'Aadhaar verified through DigiLocker!');
       refreshEditsLeft();
     },
-    onFailed: (message) => showToast('error', message),
+    // stays on the Aadhaar screen until the next attempt; a toast alone disappears before it is read
+    onFailed: (message) => setDigilockerError(message),
   });
 
   const startAadhaarDigilocker = async () => {
     if (aadhaarNumber.length < 12) return;
+    setDigilockerError('');
     if (KYC_USE_MOCK_API) {
       await mockDelay(900);
       setIsAadhaarVerified(true);
@@ -2541,90 +2447,6 @@ export function AdminKYC({ embedded = false }: { embedded?: boolean } = {}) {
           </div>
         </div>
 
-        {/* Aadhaar OTP modal — premium, Aadhaar-branded, sits above the Aadhaar card modal */}
-        <AnimatePresence>
-          {isAadhaarOtpModalOpen && (
-            <>
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeAadhaarOtpModal} className="fixed inset-0 bg-[#0B1220]/80 backdrop-blur-md z-[240]" />
-              <div className="fixed inset-0 flex items-center justify-center z-[241] p-4 pointer-events-none">
-                <motion.div initial={{ opacity: 0, scale: 0.94, y: 24 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94, y: 24 }} transition={{ type: 'spring', stiffness: 260, damping: 24 }} className="w-full max-w-[400px] bg-white rounded-[28px] shadow-[0_40px_90px_-24px_rgba(0,0,0,0.55)] relative pointer-events-auto border border-black/5 text-center overflow-hidden">
-                  {/* ── Header strip — Aadhaar brand identity ── */}
-                  <div className="relative px-7 pt-7 pb-6 bg-gradient-to-b from-[#FFF8F0] to-white overflow-hidden">
-                    <div className="absolute -top-16 -right-14 w-44 h-44 rounded-full bg-[#F4A24A]/20 blur-3xl pointer-events-none" />
-                    <div className="absolute -top-10 -left-14 w-36 h-36 rounded-full bg-[#E11D48]/10 blur-3xl pointer-events-none" />
-
-                    <button type="button" onClick={closeAadhaarOtpModal} className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-white/80 hover:bg-white text-[#64748B] shadow-sm ring-1 ring-black/5 transition-colors cursor-pointer focus:outline-none">
-                      <X className="w-4 h-4" />
-                    </button>
-
-                    <motion.div
-                      initial={{ scale: 0.6, opacity: 0, y: -8 }}
-                      animate={{ scale: 1, opacity: 1, y: 0 }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.1 }}
-                      className="relative w-20 h-20 rounded-[22px] bg-white flex items-center justify-center mx-auto mb-5 shadow-[0_14px_32px_-10px_rgba(225,29,72,0.3)] ring-1 ring-black/5"
-                    >
-                      <img src={aadhaarLogo} alt="Aadhaar" className="w-14 h-14 object-contain" />
-                    </motion.div>
-
-                    <h2 className="text-[18px] font-extrabold text-[#0F172A] mb-1 tracking-tight">Verify Aadhaar OTP</h2>
-                    <p className="text-[12.5px] text-[#64748B] leading-relaxed px-3">
-                      Enter the 6-digit OTP sent to the mobile number linked with
-                      {aadhaarNumber ? (
-                        <span className="font-bold text-[#0F172A]"> {aadhaarNumber.replace(/(.{4})(.{4})(.{4})/, '$1 $2 $3')}</span>
-                      ) : ' your Aadhaar'}
-                    </p>
-                  </div>
-
-                  {/* ── Body ── */}
-                  <div className="px-7 pb-7 pt-1">
-                    <div className="flex justify-center gap-2 mb-6">
-                      {aadhaarOtpValues.map((value, idx) => (
-                        <input
-                          key={idx}
-                          type="tel"
-                          maxLength={1}
-                          inputMode="numeric"
-                          value={value}
-                          onChange={(e) => {
-                            const v = e.target.value.replace(/\D/, '');
-                            const next = [...aadhaarOtpValues]; next[idx] = v; setAadhaarOtpValues(next);
-                            if (v && idx < 5) (document.getElementById(`aotp-${idx + 1}`) as HTMLInputElement)?.focus();
-                          }}
-                          onKeyDown={(e) => { if (e.key === 'Backspace' && !value && idx > 0) (document.getElementById(`aotp-${idx - 1}`) as HTMLInputElement)?.focus(); }}
-                          id={`aotp-${idx}`}
-                          className={`w-10 h-12 md:w-11 md:h-12 rounded-[14px] text-center text-lg font-extrabold text-[#0F172A] focus:outline-none transition-all duration-200 ${value ? 'bg-[#FFF1F2] ring-2 ring-[#E11D48]/50' : 'bg-[#F8FAFC] ring-1 ring-[#E2E8F0]'} focus:ring-2 focus:ring-[#E11D48]/60`}
-                          style={value ? { boxShadow: 'inset 0 1px 2px rgba(225,29,72,0.08)' } : { boxShadow: 'inset 1px 1px 3px rgba(15,23,42,0.06)' }}
-                        />
-                      ))}
-                    </div>
-
-                    <ShineButton
-                      type="button"
-                      onClick={handleVerifyAadhaarOtp}
-                      disabled={verifyingAadhaarOtp || aadhaarOtpValues.join('').length !== 6}
-                      className="w-full h-12 rounded-full bg-[#009D64] hover:bg-[#008856] text-white text-[13.5px] font-extrabold shadow-[0_16px_36px_-12px_rgba(0,157,100,0.45)] disabled:opacity-40 disabled:pointer-events-none mb-4 transition-all flex items-center justify-center gap-2"
-                    >
-                      {verifyingAadhaarOtp ? <><RefreshCcw className="w-3.5 h-3.5 animate-spin" /> Verifying...</> : 'Verify OTP'}
-                    </ShineButton>
-
-                    <div className="flex items-center justify-center gap-1.5 text-[11.5px] text-[#94A3B8]">
-                      {aadhaarOtpTimer > 0 ? (
-                        <span>Resend OTP in <span className="font-bold text-[#334155]">{aadhaarOtpTimer}s</span></span>
-                      ) : (
-                        <span className="text-[#E11D48] cursor-pointer font-bold hover:underline" onClick={sendAadhaarOtpAndOpen}>Resend OTP</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-center gap-1.5 mt-4 pt-4 border-t border-dashed border-[#E2E8F0] text-[10.5px] text-[#94A3B8] font-medium">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#00A86B]" /> Secured by UIDAI · QuickPost KYC
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            </>
-          )}
-        </AnimatePresence>
-
         {/* Email OTP modal */}
         <AnimatePresence>
           {showEmailOtpModal && (
@@ -2748,14 +2570,12 @@ export function AdminKYC({ embedded = false }: { embedded?: boolean } = {}) {
           open={isAadhaarModalOpen}
           onClose={() => setIsAadhaarModalOpen(false)}
           aadhaarNumber={aadhaarNumber}
-          setAadhaarNumber={setAadhaarNumber}
+          setAadhaarNumber={(v) => { setAadhaarNumber(v); setDigilockerError(''); }}
           isAadhaarVerified={isAadhaarVerified}
-          sendingAadhaarOtp={sendingAadhaarOtp}
-          aadhaarOtpTimer={aadhaarOtpTimer}
           aadhaarData={aadhaarData}
-          onSendOtp={sendAadhaarOtpAndOpen}
           digilockerPhase={aadhaarDigilocker.phase}
           digilockerLink={aadhaarDigilocker.link}
+          digilockerError={digilockerError}
           onDigilocker={startAadhaarDigilocker}
           onDigilockerCheck={() => void aadhaarDigilocker.checkNow()}
           onDigilockerCancel={aadhaarDigilocker.cancel}
