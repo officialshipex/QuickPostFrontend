@@ -749,11 +749,11 @@ export function AdminWeightDiscrepancy() {
               {MAIN_TABS.map(tab => (
                 <button key={tab} onClick={() => handleTabChange(tab)}
                   ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
-                  className={`relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full flex items-center gap-1.5 cursor-pointer ${
+                  className={`relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full flex items-center cursor-pointer ${
                     activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'
                   } group`}>
                   <span>{tab}</span>
-                  {!isAdminView && <TabCountPill value={counts[WD_COUNT_KEY[tab]]} active={activeTab === tab} />}
+                  <TabCountPill value={counts[WD_COUNT_KEY[tab]]} active={activeTab === tab} />
                 </button>
               ))}
             </div>

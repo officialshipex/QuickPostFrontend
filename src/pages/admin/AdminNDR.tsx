@@ -340,12 +340,12 @@ export function AdminNDR() {
     return params;
   }, [activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickups, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdminView, currentUserId]);
 
-  // ── Tab counts (seller, desktop only): NDR totals per tab under the current filters, from the same endpoint
+  // ── Tab counts (seller and admin, desktop only): NDR totals per tab under the current filters, from the same endpoint
   // with limit 1 so each number agrees with its tab. Refreshed after every list load (actions move them right away).
   const [tabCounts, setTabCounts] = useState<Partial<Record<string, number>>>({});
   const countSeqRef = useRef(0);
   const loadTabCounts = useCallback(() => {
-    if (isAdminView || !currentUserId) return;
+    if (!isAdminView && !currentUserId) return; // admins count across all sellers (or the seller picked)
     if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) return;
     const seq = ++countSeqRef.current;
     const base = buildOrderParams(1, 1);
@@ -565,7 +565,7 @@ export function AdminNDR() {
                       ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
                       className={`group relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer inline-flex items-center ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
                       <span>{tab}</span>
-                      {!isAdminView && <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />}
+                      <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />
                     </button>
                   ))}
                 </div>

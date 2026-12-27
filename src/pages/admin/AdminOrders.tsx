@@ -761,14 +761,14 @@ export function AdminOrders() {
     }
   }, [buildOrderParams, page, rowsPerPage]);
 
-  // ── Tab counts (seller, desktop only): shipment totals per tab under the current filters.
+  // ── Tab counts (seller and admin, desktop only): shipment totals per tab under the current filters.
   // Same list endpoint with limit 1, so each number always agrees with what its tab lists. The main tabs refresh after
   // every list load (shipping / cancelling an order moves the numbers right away); the More tabs load when that menu
   // opens, so a normal page load stays at a handful of light requests.
   const [tabCounts, setTabCounts] = useState<Partial<Record<string, number>>>({});
   const countSeqRef = useRef<Record<string, number>>({});
   const loadTabCounts = useCallback((tabs: string[], group: string) => {
-    if (isAdminView || !currentUserId) return;
+    if (!isAdminView && !currentUserId) return; // admins count across all sellers (or the seller picked)
     if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) return;
     const seq = (countSeqRef.current[group] = (countSeqRef.current[group] || 0) + 1);
     const base = buildOrderParams(1, 1);
@@ -1489,10 +1489,8 @@ export function AdminOrders() {
                       className={`group relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer inline-flex items-center ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}
                     >
                       <span>{tab}</span>
-                      {/* shipment count pill: seller, desktop only */}
-                      {!isAdminView && (
-                        <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />
-                      )}
+                      {/* shipment count pill: seller and admin, desktop only */}
+                      <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />
                     </button>
                   ))}
                 </div>
@@ -1502,7 +1500,7 @@ export function AdminOrders() {
                     onClick={() => setShowMore(!showMore)}
                     className={`px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold flex items-center gap-1 transition-colors whitespace-nowrap rounded-full cursor-pointer ${MORE_TABS.includes(activeTab) ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}
                   >
-                    {MORE_TABS.includes(activeTab) ? activeTab : 'More'}{!isAdminView && MORE_TABS.includes(activeTab) && <TabCountPill value={tabCounts[activeTab]} active />} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+                    {MORE_TABS.includes(activeTab) ? activeTab : 'More'}{MORE_TABS.includes(activeTab) && <TabCountPill value={tabCounts[activeTab]} active />} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} />
                   </button>
                   {showMore && (
                     <div className="absolute top-full right-0 md:left-0 md:right-auto mt-1 w-48 md:w-56 bg-white rounded-xl shadow-xl border border-[#E2E8F0] overflow-hidden z-[200] max-h-[60vh] overflow-y-auto">
@@ -1510,7 +1508,7 @@ export function AdminOrders() {
                         <button key={tab} onClick={() => handleTabChange(tab)}
                           className={`group w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-[#F8FAFC] transition-colors flex items-center justify-between gap-2 ${activeTab === tab ? 'text-[#00A86B] bg-[#00A86B]/5' : 'text-[#475569]'}`}>
                           <span className="truncate">{tab}</span>
-                          {!isAdminView && <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />}
+                          <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />
                         </button>
                       ))}
                     </div>
