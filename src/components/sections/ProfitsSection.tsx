@@ -66,7 +66,7 @@ export function ProfitsSection() {
   }, []);
 
   return (
-    <section id="qp-profits-section" className="hidden md:block py-[60px] md:py-[100px] bg-[#FAFAFA] overflow-hidden" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <section id="qp-profits-section" className="hidden md:block py-[60px] md:py-[100px] bg-[#FAFAFA] overflow-hidden" style={{ fontFamily: 'var(--font-sans)' }}>
       <style>{`
         .qp-accord-item {
           background: #ffffff;
@@ -96,7 +96,7 @@ export function ProfitsSection() {
         }
 
         .qp-accord-title {
-          font-family: 'Roboto', sans-serif;
+          font-family: var(--font-sans);
           font-size: 18px;
           font-weight: 700;
           color: #0F172A;
@@ -121,7 +121,7 @@ export function ProfitsSection() {
         }
 
         .qp-accord-desc {
-          font-family: 'Roboto', sans-serif;
+          font-family: var(--font-sans);
           font-size: 14.5px;
           font-weight: 400;
           color: #475569;
@@ -148,7 +148,7 @@ export function ProfitsSection() {
           display: inline-block;
           background: #00A86B;
           color: #ffffff;
-          font-family: 'Roboto', sans-serif;
+          font-family: var(--font-sans);
           font-size: 16px;
           font-weight: 700;
           padding: 15px 38px;

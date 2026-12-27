@@ -346,7 +346,7 @@ export function ShippingNetworkScene() {
   const fade = useTransform(scrollYProgress, [0, 0.6], still ? [1, 1] : [0, 1]);
 
   return (
-    <section ref={sectionRef} className="bg-[#F4F6F5] py-[48px] md:py-[80px] overflow-hidden" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <section ref={sectionRef} className="bg-[#F4F6F5] py-[48px] md:py-[80px] overflow-hidden" style={{ fontFamily: 'var(--font-sans)' }}>
       <div className="max-w-[1320px] mx-auto px-4 md:px-8 grid grid-cols-1 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] gap-7 md:gap-10 lg:gap-12 items-center [perspective:1400px]">
         {/* Text — swings in from depth and settles on the left */}
         <motion.div style={{ rotateY: textRotateY, x: textX, opacity: fade, transformOrigin: 'left center' }}>

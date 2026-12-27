@@ -651,7 +651,7 @@ export function AdminOrderTracking() {
   if (loading) {
     return (
       <AdminLayout>
-        <div className="bg-[#F8FAFC] min-h-screen pb-10 -m-4 md:-m-6" style={{ fontFamily: 'Roboto, sans-serif' }}>
+        <div className="bg-[#F8FAFC] min-h-screen pb-10 -m-4 md:-m-6" style={{ fontFamily: 'var(--font-sans)' }}>
           <div className="w-full bg-white border-b border-[#E2E8F0] px-3 md:px-6 py-3 md:py-4 flex items-center gap-3">
             <button onClick={() => window.history.back()} className="p-1 rounded-md text-[#64748B] hover:text-[#00A86B]">
               <ArrowLeft className="w-[18px] h-[18px]" />
@@ -672,7 +672,7 @@ export function AdminOrderTracking() {
   if (error) {
     return (
       <AdminLayout>
-        <div className="bg-[#F8FAFC] min-h-screen flex flex-col -m-4 md:-m-6" style={{ fontFamily: 'Roboto, sans-serif' }}>
+        <div className="bg-[#F8FAFC] min-h-screen flex flex-col -m-4 md:-m-6" style={{ fontFamily: 'var(--font-sans)' }}>
           <div className="w-full bg-white border-b border-[#E2E8F0] px-3 md:px-6 py-3 md:py-4 flex items-center gap-3">
             <button onClick={() => window.history.back()} className="p-1 rounded-md text-[#64748B] hover:text-[#00A86B]">
               <ArrowLeft className="w-[18px] h-[18px]" />
@@ -739,7 +739,7 @@ export function AdminOrderTracking() {
         disputeTimeLabel={disputeWindow?.label || ''}
       />
 
-      <div ref={containerRef} className="hidden md:block bg-[#F8FAFC] text-[#0F172A] min-h-screen pb-10 -m-4 md:-m-6" style={{ fontFamily: 'Roboto, sans-serif' }}>
+      <div ref={containerRef} className="hidden md:block bg-[#F8FAFC] text-[#0F172A] min-h-screen pb-10 -m-4 md:-m-6" style={{ fontFamily: 'var(--font-sans)' }}>
 
         {/* ── PAGE HEADER ─────────────────────────────────────────────────────── */}
         <div className="w-full bg-white border-b border-[#E2E8F0] px-3 md:px-6 py-3 md:py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 md:gap-4">

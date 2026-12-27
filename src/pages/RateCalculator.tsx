@@ -395,7 +395,7 @@ export function RateCalculator() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white font-sans text-[#0F172A] selection:bg-[#00A86B]/20 selection:text-[#00A86B]" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <div className="min-h-screen flex flex-col bg-white font-sans text-[#0F172A] selection:bg-[#00A86B]/20 selection:text-[#00A86B]" style={{ fontFamily: 'var(--font-sans)' }}>
       <Navbar />
 
       <main className="flex-1">

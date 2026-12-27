@@ -39,7 +39,7 @@ export function FestiveOfferBar({ hidden, onClose }: { hidden: boolean; onClose:
       role="region"
       aria-label="December cashback offer"
     >
-      <div className="relative h-[76px] md:h-[52px]" style={{ fontFamily: 'Roboto, sans-serif' }}>
+      <div className="relative h-[76px] md:h-[52px]" style={{ fontFamily: 'var(--font-sans)' }}>
         {/* quiet texture: a soft light sweep, no glitter */}
         <span aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,#052E20_0%,#0A5A3C_50%,#052E20_100%)]" />
         {!reduced && (

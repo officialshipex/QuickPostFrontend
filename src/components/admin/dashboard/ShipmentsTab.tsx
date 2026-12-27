@@ -2,8 +2,8 @@ import { getCourierBrandLogo } from '../../../utils/courierLogo';
 import { useState } from 'react';
 import { BadgeCheck, Boxes, Info } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
-import { StatusDonut, VsSplit } from './OverviewInsights';
+import { PieChart, Pie, Cell } from 'recharts';
+import { VsSplit } from './OverviewInsights';
 
 /* Dashboard → Shipments tab: headline cards, same card/type scale as the Overview analytics cards.
    Every figure covers the same shipments (booked with a courier in the selected range), so the splits add up. */
@@ -36,72 +36,116 @@ function Figure({ label, value, sub, subColor = '#94A3B8' }: { label: string; va
 
 const WEIGHT_COLORS = ['#6D4FC2', '#0DB25B', '#2F80ED', '#F5843B', '#38B6F0', '#7C5E4A', '#E8365D', '#94A3B8'];
 
-/** Clean donut (no on-ring numbers) with total in the centre; legend carries count + %. Hover a slab or row to focus it. */
-function WeightCard({ split }: { split: { range: string; count: number }[] }) {
-  const data = split.map((w, i) => ({ name: w.range, value: Number(w.count) || 0, color: WEIGHT_COLORS[i % WEIGHT_COLORS.length] }));
+type Slice = { name: string; value: number; color: string };
+const CARD_CLS = 'min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col';
+
+/** Fixed-size ring (never clipped by a narrow card), total in the centre; hover a slab or legend row to focus it.
+    Sits beside its legend only when the card itself is wide enough (container query), stacked otherwise. */
+function RingWithLegend({ data, centerLabel, empty }: { data: Slice[]; centerLabel: string; empty: string }) {
   const total = data.reduce((a, d) => a + d.value, 0);
   const [hi, setHi] = useState<number | null>(null);
   const share = (v: number) => (total > 0 ? (v / total) * 100 : 0);
   const ring = total > 0 ? data : [{ name: 'empty', value: 1, color: '#EEF2F7' }];
+  const live = data.filter(d => d.value > 0).length;
   return (
-    <section className="min-w-0 bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col">
-      <h3 className="text-[15px] font-semibold text-[#0F172A]">Shipments by Weight</h3>
-      <div className="flex-1 mt-2 flex flex-col sm:flex-row items-center gap-4">
-        <div className="relative w-full sm:w-[58%] h-[250px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={ring} dataKey="value" nameKey="name" innerRadius={86} outerRadius={104} paddingAngle={total > 0 && data.filter(d => d.value > 0).length > 1 ? 1.5 : 0}
-                cornerRadius={4} stroke="none" startAngle={90} endAngle={-270} label={false} labelLine={false} isAnimationActive
-                onMouseLeave={() => setHi(null)}>
-                {ring.map((d, i) => (
-                  <Cell key={d.name} fill={d.color} onMouseEnter={() => total > 0 && setHi(i)}
-                    style={{ outline: 'none', transition: 'opacity 200ms ease', opacity: hi == null || hi === i ? 1 : 0.45, cursor: total > 0 ? 'pointer' : 'default' }} />
-                ))}
-              </Pie>
-              {total > 0 && <Tooltip formatter={(v: any, n: any) => [`${Number(v).toLocaleString('en-IN')} (${share(Number(v)).toFixed(2)}%)`, n]} contentStyle={{ borderRadius: 10, border: '1px solid #E2E8F0', fontSize: 12 }} />}
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+    <div className="@container flex-1 flex flex-col justify-center">
+      <div className="flex flex-col @[520px]:flex-row items-center gap-4 @[520px]:gap-6">
+        <div className="relative w-[200px] h-[200px] shrink-0">
+          <PieChart width={200} height={200}>
+            <Pie data={ring} dataKey="value" nameKey="name" cx={100} cy={100} innerRadius={70} outerRadius={92}
+              paddingAngle={total > 0 && live > 1 ? 1.5 : 0} cornerRadius={4} stroke="none" startAngle={90} endAngle={-270}
+              isAnimationActive onMouseLeave={() => setHi(null)}>
+              {ring.map((d, i) => (
+                <Cell key={d.name} fill={d.color} onMouseEnter={() => total > 0 && setHi(i)}
+                  style={{ outline: 'none', transition: 'opacity 200ms ease', opacity: hi == null || hi === i ? 1 : 0.4, cursor: total > 0 ? 'pointer' : 'default' }} />
+              ))}
+            </Pie>
+          </PieChart>
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-10 text-center">
             <span className="text-[22px] font-semibold text-[#0F172A] tabular-nums leading-none">{(hi != null ? data[hi].value : total).toLocaleString('en-IN')}</span>
-            <span className="mt-1 text-[11px] text-[#94A3B8]">{hi != null ? data[hi].name : 'Shipments'}</span>
+            <span className="mt-1 text-[11px] leading-tight text-[#94A3B8] line-clamp-2">{hi != null ? data[hi].name : centerLabel}</span>
+            {hi != null && <span className="mt-0.5 text-[11px] font-semibold text-[#475569] tabular-nums">{share(data[hi].value).toFixed(1)}%</span>}
           </div>
         </div>
-        <ul className="w-full sm:flex-1 space-y-1">
-          {data.length === 0 && <li className="text-[12.5px] text-[#94A3B8]">No weight data for this range yet.</li>}
+        <ul className="w-full @[520px]:flex-1 min-w-0">
+          {data.length === 0 && <li className="py-2 text-center text-[12.5px] text-[#94A3B8]">{empty}</li>}
           {data.map((d, i) => (
-            <li key={d.name} onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)}
-              className={`flex items-center gap-2.5 px-2 py-1.5 -mx-2 rounded-lg transition-colors ${hi === i ? 'bg-[#F8FAFC]' : ''}`}>
+            <li key={d.name} onMouseEnter={() => total > 0 && setHi(i)} onMouseLeave={() => setHi(null)}
+              className={`flex items-center gap-2.5 px-2 py-[7px] -mx-2 rounded-lg transition-colors ${hi === i ? 'bg-[#F8FAFC]' : ''}`}>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
               <span className="flex-1 min-w-0 truncate text-[13px] text-[#334155]">{d.name}</span>
               <span className="text-[12.5px] font-semibold text-[#0F172A] tabular-nums">{d.value.toLocaleString('en-IN')}</span>
-              <span className="w-14 text-right text-[11.5px] text-[#94A3B8] tabular-nums">{share(d.value).toFixed(2)}%</span>
+              <span className="w-12 text-right text-[11.5px] text-[#94A3B8] tabular-nums">{share(d.value).toFixed(1)}%</span>
             </li>
           ))}
         </ul>
       </div>
+    </div>
+  );
+}
 
-      {/* Footer insights — fills the card bottom with useful read-outs */}
-      {(() => {
-        const top = data.reduce<typeof data[number] | null>((m, d) => (!m || d.value > m.value ? d : m), null);
-        const firstTwo = data.slice(0, 2).reduce((a, d) => a + d.value, 0);
-        const heavy = data.slice(-2).reduce((a, d) => a + d.value, 0);
-        const cells = [
-          { label: 'Most shipped slab', value: total > 0 && top ? top.name : '—', sub: total > 0 && top ? `${share(top.value).toFixed(1)}% of shipments` : 'No data yet' },
-          { label: 'Lightweight share', value: total > 0 ? `${share(firstTwo).toFixed(1)}%` : '—', sub: data.length ? `${data.slice(0, 2).map(d => d.name).join(' + ')}` : 'First two slabs' },
-          { label: 'Heavy share', value: total > 0 ? `${share(heavy).toFixed(1)}%` : '—', sub: data.length ? `${data.slice(-2).map(d => d.name).join(' + ')}` : 'Last two slabs' },
-        ];
-        return (
-          <div className="mt-4 pt-4 border-t border-[#F1F5F9] grid grid-cols-3 divide-x divide-[#F1F5F9]">
-            {cells.map(c => (
-              <div key={c.label} className="min-w-0 px-3 first:pl-0 last:pr-0">
-                <div className="text-[11px] text-[#94A3B8] truncate">{c.label}</div>
-                <div className="mt-1 text-[15px] font-semibold text-[#0F172A] tabular-nums truncate">{c.value}</div>
-                <div className="mt-0.5 text-[11px] text-[#64748B] truncate">{c.sub}</div>
-              </div>
-            ))}
-          </div>
-        );
-      })()}
+/** Three read-outs pinned to the bottom of a card. */
+function FooterStats({ cells }: { cells: { label: string; value: string; sub: string }[] }) {
+  return (
+    <div className="mt-4 pt-4 border-t border-[#F1F5F9] grid grid-cols-3 divide-x divide-[#F1F5F9]">
+      {cells.map(c => (
+        <div key={c.label} className="min-w-0 px-3 first:pl-0 last:pr-0">
+          <div className="text-[11px] text-[#94A3B8] truncate">{c.label}</div>
+          <div className="mt-1 text-[15px] font-semibold text-[#0F172A] tabular-nums truncate">{c.value}</div>
+          <div className="mt-0.5 text-[11px] text-[#64748B] truncate" title={c.sub}>{c.sub}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function WeightCard({ split }: { split: { range: string; count: number }[] }) {
+  const data = split.map((w, i) => ({ name: w.range, value: Number(w.count) || 0, color: WEIGHT_COLORS[i % WEIGHT_COLORS.length] }));
+  const total = data.reduce((a, d) => a + d.value, 0);
+  const share = (v: number) => (total > 0 ? (v / total) * 100 : 0);
+  const top = data.reduce<Slice | null>((m, d) => (!m || d.value > m.value ? d : m), null);
+  const firstTwo = data.slice(0, 2).reduce((a, d) => a + d.value, 0);
+  const heavy = data.slice(-2).reduce((a, d) => a + d.value, 0);
+  return (
+    <section className={CARD_CLS}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-[15px] font-semibold text-[#0F172A]">Shipments by Weight</h3>
+        <span className="text-[12px] text-[#64748B]">{data.length} slab{data.length === 1 ? '' : 's'}</span>
+      </div>
+      <div className="mt-3 flex-1 flex flex-col">
+        <RingWithLegend data={data} centerLabel="Shipments" empty="No weight data for this range yet." />
+      </div>
+      <FooterStats cells={[
+        { label: 'Most shipped slab', value: total > 0 && top ? top.name : '—', sub: total > 0 && top ? `${share(top.value).toFixed(1)}% of shipments` : 'No data yet' },
+        { label: 'Lightweight share', value: total > 0 ? `${share(firstTwo).toFixed(1)}%` : '—', sub: data.length ? data.slice(0, 2).map(d => d.name).join(' + ') : 'First two slabs' },
+        { label: 'Heavy share', value: total > 0 ? `${share(heavy).toFixed(1)}%` : '—', sub: data.length ? data.slice(-2).map(d => d.name).join(' + ') : 'Last two slabs' },
+      ]} />
+    </section>
+  );
+}
+
+/** Delivered shipments by the attempt they were delivered on. */
+function AttemptsCard({ rows }: { rows: Slice[] }) {
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  const pct = (v: number) => (total > 0 ? `${((v / total) * 100).toFixed(1)}%` : '—');
+  const first = rows[0]?.value || 0;
+  const reattempts = total - first;
+  // "> 3rd" is counted as 4 attempts, so the average is a floor ("≈")
+  const avg = total > 0 ? rows.reduce((a, r, i) => a + r.value * (i + 1), 0) / total : 0;
+  return (
+    <section className={CARD_CLS}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-[15px] font-semibold text-[#0F172A]">Delivery Attempts</h3>
+        <span className="text-[12px] text-[#64748B]">Delivered: <span className="font-semibold text-[#0F172A] tabular-nums">{total.toLocaleString('en-IN')}</span></span>
+      </div>
+      <div className="mt-3 flex-1 flex flex-col">
+        <RingWithLegend data={rows} centerLabel="Delivered" empty="No deliveries in this range yet." />
+      </div>
+      <FooterStats cells={[
+        { label: 'First-attempt rate', value: pct(first), sub: `${first.toLocaleString('en-IN')} on the 1st try` },
+        { label: 'Needed re-attempts', value: total > 0 ? reattempts.toLocaleString('en-IN') : '—', sub: total > 0 ? `${pct(reattempts)} of delivered` : 'No data yet' },
+        { label: 'Avg. attempts', value: total > 0 ? `≈ ${avg.toFixed(2)}` : '—', sub: 'per delivered shipment' },
+      ]} />
     </section>
   );
 }
@@ -276,7 +320,6 @@ export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit =
     { name: '3rd attempt delivery', value: n(attempts.third), color: '#F5843B' },
     { name: '> 3rd attempt delivery', value: n(attempts.more), color: '#E8365D' },
   ];
-  const attemptTotal = attemptRows.reduce((a, r) => a + r.value, 0);
 
   return (
     <div className="space-y-3">
@@ -313,18 +356,10 @@ export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit =
       </div>
       <PickupDeliveryCard ship={ship} onTime={onTime} />
     </div>
-    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3 items-stretch">
       <WeightCard split={weightSplit} />
       <CourierSplitCard split={couriersSplit} courierIcon={courierIcon} />
-      <section className="min-w-0 bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-[15px] font-semibold text-[#0F172A]">Delivery Attempts</h3>
-          <span className="text-[12px] text-[#64748B]">Delivered: <span className="font-semibold text-[#0F172A] tabular-nums">{attemptTotal.toLocaleString('en-IN')}</span></span>
-        </div>
-        <div className="mt-2">
-          <StatusDonut total={attemptTotal} data={attemptRows} />
-        </div>
-      </section>
+      <AttemptsCard rows={attemptRows} />
     </div>
     </div>
   );

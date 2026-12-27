@@ -127,7 +127,7 @@ export function Footer({ hideCta = false }: { hideCta?: boolean }) {
   }, []);
 
   return (
-    <footer ref={footerRef} className="overflow-hidden bg-transparent" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <footer ref={footerRef} className="overflow-hidden bg-transparent" style={{ fontFamily: 'var(--font-sans)' }}>
       
       {/* ================= ZONE 1: CTA STRIP ================= */}
       {!hideCta && <div className="bg-[#1D9E75] footer-zone-1 relative z-10 border-b border-white/15">

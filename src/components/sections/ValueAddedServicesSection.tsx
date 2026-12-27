@@ -217,7 +217,7 @@ const SERVICES = [
 
 export function ValueAddedServicesSection() {
   return (
-    <section className="relative bg-[#F8FAFC] py-16 md:py-24 overflow-hidden" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <section className="relative bg-[#F8FAFC] py-16 md:py-24 overflow-hidden" style={{ fontFamily: 'var(--font-sans)' }}>
       {/* Soft light from the top */}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_50%_at_50%_0%,#E8F5EE_0%,transparent_70%)]" />
 

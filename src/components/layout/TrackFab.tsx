@@ -103,7 +103,7 @@ export function TrackFab({ afterRef }: { afterRef: RefObject<HTMLElement | null>
               aria-modal="true"
               aria-label="Track your order"
               className="md:hidden fixed inset-x-0 bottom-0 z-[91] bg-white rounded-t-3xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-              style={{ fontFamily: 'Roboto, sans-serif' }}
+              style={{ fontFamily: 'var(--font-sans)' }}
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
