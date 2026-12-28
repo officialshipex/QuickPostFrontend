@@ -806,6 +806,7 @@ export function AdminChannels() {
   const shopifySteps: { title: string; detail: ReactNode }[] = [
     { title: 'Create the Shopify App', detail: 'Go to dev.shopify.com/dashboard → Apps → Create app → Start from Dev Dashboard. Enter an app name and click Create.' },
     { title: 'Enable the required API scopes', detail: <ShopifyScopesDetail /> },
+    { title: 'Allow customer details on orders (required)', detail: 'Shopify only sends us orders when the app may see the buyer\'s details, which we need for the label. Open the app → API access requests → Protected customer data access → Request access. Select Protected customer data (reason: order fulfilment / shipping), then under Protected customer fields tick Name, Email, Phone and Address, and save. Without this, connecting fails with "protected customer data".' },
     { title: 'Install the app on your store', detail: 'Open the app\'s Home page → Install app → select the correct Shopify store → review permissions → click Install. Wait for Shopify to confirm installation.' },
     { title: 'Copy Client ID and Client Secret', detail: 'Open the app → Settings → Credentials. Copy the Client ID and the Client Secret. Keep both values safe — never share the Client Secret publicly.' },
     { title: 'Enter credentials here', detail: 'Paste your Store URL (abc-store.myshopify.com), Client ID and Client Secret into the form fields on the left and click Add Channel. The access token is generated and kept fresh automatically — you never need to create or paste one.' },
