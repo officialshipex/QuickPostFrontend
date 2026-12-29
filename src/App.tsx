@@ -18,6 +18,7 @@ import { Login } from './pages/Login';
 const Register = lazy(() => import('./pages/Register').then(m => ({ default: m.Register })));
 const EmployeeLogin = lazy(() => import('./pages/EmployeeLogin').then(m => ({ default: m.EmployeeLogin })));
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
+import { SessionChangeWatcher } from './components/layout/SessionChangeWatcher';
 import { AdminUserProvider } from './context/AdminUserContext';
 import { FeedbackPrompt } from './components/feedback/FeedbackPrompt';
 import { ThemeProvider } from './context/ThemeContext';
@@ -267,6 +268,7 @@ function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <OfflineOverlay />
+        <SessionChangeWatcher />
         <Router basename={isCargoUrl() ? CARGO_BASE : undefined}>
           <GlobalOrderClickInterceptor />
           {/* OTP popup when a protected action is refused on this computer (backend SENSITIVE_OTP_ENABLED) */}

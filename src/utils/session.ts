@@ -19,6 +19,16 @@ function decodePayload(token: string): any {
   }
 }
 
+// Which account a token belongs to (seller or employee), so a renewed token for the same account can be told apart
+// from a different login. "" when there is no usable token.
+export function sessionAccountKey(token: string | null | undefined): string {
+  if (!token) return "";
+  const d = decodePayload(token);
+  if (d?.employee) return `employee:${d.employee.id ?? d.employee._id ?? ""}`;
+  if (d?.user) return `user:${d.user.id ?? d.user._id ?? ""}`;
+  return "";
+}
+
 export function isTokenExpired(token: string): boolean {
   const decoded = decodePayload(token);
   if (!decoded?.exp) return true;
