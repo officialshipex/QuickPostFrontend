@@ -2116,7 +2116,8 @@ export function AdminProfile() {
                   <table className="w-full text-center border-collapse">
                     <thead>
                       <tr className="bg-[#E6F9F2] border-b border-[#E2E8F0]">
-                        {['Provider', 'Service', 'Mode', 'Weight', 'Zone A', 'Zone B', 'Zone C', 'Zone D', 'Zone E', 'COD', ...(isAdminView ? ['Action'] : [])].map(h => (
+                        {/* no Provider column: it can be an internal aggregator account (Shiprocket...) never shown to sellers */}
+                        {['Service', 'Mode', 'Weight', 'Zone A', 'Zone B', 'Zone C', 'Zone D', 'Zone E', 'COD', ...(isAdminView ? ['Action'] : [])].map(h => (
                           <th key={h} className={`px-3 py-2.5 ${TXT.label} text-[#64748B] whitespace-nowrap`}>{h}</th>
                         ))}
                       </tr>
@@ -2124,16 +2125,15 @@ export function AdminProfile() {
                     <tbody>
                       {rateLoading ? (
                         <tr>
-                          <td colSpan={isAdminView ? 11 : 10} className={`py-10 text-[#94A3B8] ${TXT.value}`}>Loading rate cards…</td>
+                          <td colSpan={isAdminView ? 10 : 9} className={`py-10 text-[#94A3B8] ${TXT.value}`}>Loading rate cards…</td>
                         </tr>
                       ) : rates.length > 0 ? (
                         rates.map((card: any, i: number) => (
                           <React.Fragment key={i}>
                             <tr className="border-b border-[#F1F5F9] text-[#374151]">
                               <td className={`px-3 py-2 ${TXT.value}`} rowSpan={2}>
-                                <span className="inline-flex items-center gap-1.5">{card.courierProviderName}{card.isCustomRate && <span className="text-[9px] font-bold bg-[#ECFDF5] text-[#00A86B] border border-[#A7F3D0] px-1.5 py-0.5 rounded-full flex-shrink-0">Custom</span>}</span>
+                                <span className="inline-flex items-center gap-1.5">{card.courierServiceName}{card.isCustomRate && <span className="text-[9px] font-bold bg-[#ECFDF5] text-[#00A86B] border border-[#A7F3D0] px-1.5 py-0.5 rounded-full flex-shrink-0">Custom</span>}</span>
                               </td>
-                              <td className={`px-3 py-2 ${TXT.value}`} rowSpan={2}>{card.courierServiceName}</td>
                               <td className={`px-3 py-2 ${TXT.value}`} rowSpan={2}>{card.mode}</td>
                               <td className={`px-3 py-2 ${TXT.value} text-[#94A3B8]`}>Basic: {card.weightPriceBasic?.[0]?.weight}gm</td>
                               <td className={`px-3 py-2 ${TXT.value}`}>{fmtProfileCurrency(Number(card.weightPriceBasic?.[0]?.zoneA) || 0)}</td>
@@ -2180,7 +2180,7 @@ export function AdminProfile() {
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={isAdminView ? 11 : 10} className={`py-10 text-[#94A3B8] ${TXT.value}`}>No rate cards found for this user.</td>
+                          <td colSpan={isAdminView ? 10 : 9} className={`py-10 text-[#94A3B8] ${TXT.value}`}>No rate cards found for this user.</td>
                         </tr>
                       )}
                     </tbody>
@@ -2199,8 +2199,8 @@ export function AdminProfile() {
                           {/* Header */}
                           <div className="flex items-start justify-between gap-2 px-3 py-2.5 bg-[#F8FAFC] border-b border-[#E2E8F0]">
                             <div className="min-w-0">
-                              <p className="text-[13px] font-bold text-[#0F172A] truncate flex items-center gap-1.5">{card.courierProviderName}{card.isCustomRate && <span className="text-[9px] font-bold bg-[#ECFDF5] text-[#00A86B] border border-[#A7F3D0] px-1.5 py-0.5 rounded-full flex-shrink-0">Custom</span>}</p>
-                              <p className="text-[11px] text-[#64748B] truncate">{card.courierServiceName} · {card.mode}</p>
+                              <p className="text-[13px] font-bold text-[#0F172A] truncate flex items-center gap-1.5">{card.courierServiceName}{card.isCustomRate && <span className="text-[9px] font-bold bg-[#ECFDF5] text-[#00A86B] border border-[#A7F3D0] px-1.5 py-0.5 rounded-full flex-shrink-0">Custom</span>}</p>
+                              <p className="text-[11px] text-[#64748B] truncate">{card.mode}</p>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <span className="text-[11px] font-semibold text-[#00A86B] bg-[#ECFDF5] px-2 py-0.5 rounded-full whitespace-nowrap">
