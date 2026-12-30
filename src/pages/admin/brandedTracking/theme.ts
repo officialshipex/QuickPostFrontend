@@ -99,7 +99,7 @@ export function whatsappUrl(number?: string, message?: string): string | undefin
   return `https://wa.me/${full}${message ? `?text=${encodeURIComponent(message)}` : ''}`;
 }
 
-const loadedFonts = new Set<string>(['Roboto']);
+const loadedFonts = new Set<string>(['Inter']); // Inter is loaded by index.html; every other font is fetched on first use
 
 /** Lazily loads a Google Font the first time a page uses it. */
 export function ensureFontLoaded(family: string) {

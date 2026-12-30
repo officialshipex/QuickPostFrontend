@@ -32,7 +32,7 @@ function Truck({ spin, crashed }: { spin: boolean; crashed?: boolean }) {
         {/* cargo box */}
         <rect x={4} y={8} width={104} height={48} rx={5} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1.4} />
         <rect x={4} y={38} width={104} height={9} fill="#00A86B" />
-        <text x={56} y={30} textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A" fontFamily="Roboto, sans-serif">Quick<tspan fill="#00A86B">Post</tspan></text>
+        <text x={56} y={30} textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif">Quick<tspan fill="#00A86B">Post</tspan></text>
         <line x1={4} y1={20} x2={108} y2={20} stroke="#F1F5F9" strokeWidth={1} />
         {/* cab */}
         <path d="M110 22 h24 a7 7 0 0 1 6 3.4 l13 20 a7 7 0 0 1 1 3.6 V58 H110 Z" fill="#00A86B" />
@@ -105,7 +105,7 @@ export function TrackRunOverlay({ phase, query, mode, onRetry }: { phase: RunPha
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
           role="dialog" aria-modal="true" aria-live="polite"
           aria-label={crash ? 'Shipment not found' : 'Finding your shipment'}
-          style={{ fontFamily: 'Roboto, sans-serif' }}
+          style={{ fontFamily: 'var(--font-sans)' }}
         >
           <motion.div
             className="relative w-full max-w-[640px] bg-white rounded-[28px] overflow-hidden shadow-[0_40px_90px_-30px_rgba(15,23,42,0.6)]"
@@ -132,7 +132,7 @@ export function TrackRunOverlay({ phase, query, mode, onRetry }: { phase: RunPha
                     <rect x={2} y={22} width={88} height={22} rx={3} fill="#FFFFFF" stroke="#DC2626" strokeWidth={2} />
                     {[0, 1, 2, 3, 4].map(i => <path key={i} d={`M${6 + i * 18} 42 l10 -18 h8 l-10 18 Z`} fill="#DC2626" />)}
                     <rect x={30} y={2} width={32} height={18} rx={3} fill="#0F172A" />
-                    <text x={46} y={15} textAnchor="middle" fontSize="9" fontWeight="800" fill="#FFFFFF" fontFamily="Roboto, sans-serif">NO RECORD</text>
+                    <text x={46} y={15} textAnchor="middle" fontSize="9" fontWeight="800" fill="#FFFFFF" fontFamily="Inter, system-ui, sans-serif">NO RECORD</text>
                   </svg>
                 </motion.div>
               )}

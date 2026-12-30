@@ -6,7 +6,7 @@ import {
   ChevronDown, User, Users,
   UserCheck, ShieldAlert, IndianRupee, CreditCard, Building2,
   Clock, Edit2, Wallet, Copy, CheckCircle2, AlertCircle, X, MoreVertical, Settings, Info, Filter, Search, ExternalLink,
-  Download, Loader2, RefreshCw
+  Download, Loader2, RefreshCw, UsersRound, UserRoundCheck, UserRoundX
 } from 'lucide-react';
 import { GlassDropdown } from '../../components/ui/GlassDropdown';
 import { GlassDateFilter } from '../../components/ui/GlassDateFilter';
@@ -24,6 +24,8 @@ import { useToast } from '../../hooks/useToast';
 import { useAdminTab } from '../../context/AdminUserContext';
 import { hasPermission } from '../../utils/permissions';
 import { AssignKamModal } from '../../components/admin/users/AssignKamModal';
+import { StatCard } from '../../components/ui/StatCard';
+import { CircularProgress } from '../../components/ui/CircularProgress';
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
   'Verified': 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -143,6 +145,10 @@ export function AdminUsers() {
   const [totalCount, setTotalCount] = useState(0);
   const [verifiedKycCount, setVerifiedKycCount] = useState(0);
   const [pendingKycCount, setPendingKycCount] = useState(0);
+  // Counts from the last load WITHOUT a KYC filter: the stat cards keep showing the real split while one KYC status is filtered
+  const [kycBase, setKycBase] = useState<{ total: number; verified: number; pending: number; inactive: number | null } | null>(null);
+  // TODO(backend): GET users list should return inactiveUsersCount; until it does the Inactive Users card shows "—"
+  const [inactiveUsersCount, setInactiveUsersCount] = useState<number | null>(null);
   const [newUsersCount, setNewUsersCount] = useState(0);
 
   // ─── Selection ──────────────────────────────────────────────────────────────
@@ -283,6 +289,11 @@ export function AdminUsers() {
       setTotalCount(res.data.totalCount || 0);
       setVerifiedKycCount(res.data.verifiedKycCount || 0);
       setPendingKycCount(res.data.pendingKycCount || 0);
+      const inactive = typeof res.data.inactiveUsersCount === 'number' ? res.data.inactiveUsersCount : null;
+      setInactiveUsersCount(inactive);
+      if (appliedKyc.length === 0) {
+        setKycBase({ total: res.data.totalCount || 0, verified: res.data.verifiedKycCount || 0, pending: res.data.pendingKycCount || 0, inactive });
+      }
       setNewUsersCount(res.data.newUsersCount || 0);
     } catch {
       showToast('error', 'Failed to load users.');
@@ -477,36 +488,41 @@ export function AdminUsers() {
               selectedCount={selectedIds.length} onAssignKam={canAssignKam ? () => setKamModalOpen(true) : undefined} />
           </div>
 
-          {/* Summary Cards Row — desktop */}
-          <div className="hidden md:flex p-4 border-b border-[#E2E8F0] flex-nowrap overflow-x-auto gap-4 no-scrollbar">
-            <div className="flex-1 min-w-[200px] bg-[#F4F9FF] rounded-xl p-3 border border-[#E0F2FE] flex items-center gap-3 shadow-sm">
-              <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm border border-[#E0F2FE]">
-                <Users className="w-4 h-4 text-[#3B82F6]" />
+          {/* Summary Cards Row — desktop: clickable stat cards that filter by KYC (synced with the KYC dropdown) */}
+          {(() => {
+            const base = appliedKyc.length > 0 && kycBase ? kycBase : { total: totalCount, verified: verifiedKycCount, pending: pendingKycCount, inactive: inactiveUsersCount };
+            const denom = base.total > 0 ? base.total : base.verified + base.pending;
+            const pct = (v: number | null) => (v != null && denom > 0 ? (v / denom) * 100 : null);
+            const activeKyc = appliedKyc.length === 1 ? appliedKyc[0] : '';
+            const pickKyc = (k: '' | 'Verified' | 'Pending') => {
+              const v = k ? [k] : [];
+              setSelectedKycStatuses(v);
+              setAppliedKyc(v);
+              setCurrentPage(1);
+            };
+            return (
+              <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-3 xl:gap-4 p-4 border-b border-[#E2E8F0]">
+                <StatCard icon={UsersRound} label="Total Users" value={base.total} tone="success" loading={isLoading && !kycBase}
+                  active={activeKyc === ''} onClick={() => pickKyc('')} ariaLabel={`Total users: ${base.total}. Show all users`}
+                  right={
+                    // new sign-ups (newUsersCount from the same users API)
+                    <span className="text-right leading-tight">
+                      <span className="block text-[15px] font-semibold text-[#059669] tabular-nums">+{newUsersCount.toLocaleString('en-IN')}</span>
+                      <span className="block mt-0.5 text-[11.5px] text-[#94A3B8] whitespace-nowrap">New users</span>
+                    </span>
+                  } />
+                <StatCard icon={UserRoundCheck} label="Verified KYC" value={base.verified} tone="success" loading={isLoading && !kycBase}
+                  active={activeKyc === 'Verified'} onClick={() => pickKyc('Verified')} ariaLabel={`Verified KYC: ${base.verified}. Show verified users`}
+                  right={<CircularProgress value={pct(base.verified)} label="Verified KYC share" progressClass="stroke-[#059669]" trackClass="stroke-[#D1FAE5]" />} />
+                <StatCard icon={ShieldAlert} label="Pending KYC" value={base.pending} tone="warning" loading={isLoading && !kycBase}
+                  active={activeKyc === 'Pending'} onClick={() => pickKyc('Pending')} ariaLabel={`Pending KYC: ${base.pending}. Show users with pending KYC`}
+                  right={<CircularProgress value={pct(base.pending)} label="Pending KYC share" progressClass="stroke-[#E59008]" trackClass="stroke-[#FEF0D1]" />} />
+                <StatCard icon={UserRoundX} label="Inactive Users" value={base.inactive} tone="neutral" loading={isLoading && !kycBase}
+                  ariaLabel={base.inactive == null ? 'Inactive users: not available yet' : `Inactive users: ${base.inactive}`}
+                  right={<CircularProgress value={pct(base.inactive)} label="Inactive users share" progressClass="stroke-[#64748B]" trackClass="stroke-[#E2E8F0]" />} />
               </div>
-              <div>
-                <div className="text-[14px] font-bold text-[#0F172A]">{isLoading ? '—' : totalCount.toLocaleString('en-IN')}</div>
-                <div className="text-[10px] font-semibold text-[#64748B]">Total Users</div>
-              </div>
-            </div>
-            <div className="flex-1 min-w-[200px] bg-[#FDF4FF] rounded-xl p-3 border border-[#F3E8FF] flex items-center gap-3 shadow-sm">
-              <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm border border-[#F3E8FF]">
-                <Clock className="w-4 h-4 text-[#A855F7]" />
-              </div>
-              <div>
-                <div className="text-[14px] font-bold text-[#0F172A]">{isLoading ? '—' : verifiedKycCount.toLocaleString('en-IN')}</div>
-                <div className="text-[10px] font-semibold text-[#64748B]">Verified KYC</div>
-              </div>
-            </div>
-            <div className="flex-1 min-w-[200px] bg-[#F0FDF4] rounded-xl p-3 border border-[#DCFCE7] flex items-center gap-3 shadow-sm">
-              <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm border border-[#DCFCE7]">
-                <ShieldAlert className="w-4 h-4 text-[#22C55E]" />
-              </div>
-              <div>
-                <div className="text-[14px] font-bold text-[#0F172A]">{isLoading ? '—' : pendingKycCount.toLocaleString('en-IN')}</div>
-                <div className="text-[10px] font-semibold text-[#64748B]">Pending KYC</div>
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Mobile Stat Cards — collapsible Summary (matches Weight Discrepancy page) */}
           <div className="md:hidden border-b border-[#E2E8F0] bg-white">

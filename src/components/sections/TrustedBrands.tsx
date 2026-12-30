@@ -57,7 +57,7 @@ export function TrustedBrands() {
   return (
     <section
       className="relative py-12 md:py-20 bg-[#F8FAFC] overflow-hidden"
-      style={{ fontFamily: 'Roboto, sans-serif' }}
+      style={{ fontFamily: 'var(--font-sans)' }}
     >
       {/* Subtle grid texture */}
       <div

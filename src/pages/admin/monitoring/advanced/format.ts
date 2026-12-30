@@ -71,7 +71,7 @@ export const prettyPhone = (raw: string) => {
 };
 
 export const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
-export const teamLabel = (t: string) => (t === 'sales' ? 'Sales' : t === 'operations' ? 'Operations' : t || '—');
+export const teamLabel = (t: string) => (t === 'sales' ? 'Sales' : t === 'operations' ? 'Operations' : t === 'kam' ? 'KAM' : t || '—');
 
 /** % change; null when there is nothing to compare with. */
 export const delta = (cur: number | null | undefined, prev: number | null | undefined) =>

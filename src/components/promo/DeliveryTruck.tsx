@@ -26,7 +26,7 @@ export function DeliveryTruck({ x, className = 'w-[220px] h-[100px]' }: { x: Mot
       <rect x="4" y="12" width="160" height="74" rx="5" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.4" />
       {Array.from({ length: 9 }).map((_, i) => <line key={i} x1={20 + i * 16} y1="16" x2={20 + i * 16} y2="82" stroke="#EEF2F6" strokeWidth="2" />)}
       <rect x="4" y="60" width="160" height="11" fill="#00A86B" />
-      <text x="84" y="45" textAnchor="middle" fontSize="18" fontWeight="800" fill="#0F172A" fontFamily="Roboto, sans-serif">Quick<tspan fill="#00A86B">Post</tspan></text>
+      <text x="84" y="45" textAnchor="middle" fontSize="18" fontWeight="800" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif">Quick<tspan fill="#00A86B">Post</tspan></text>
       {/* cab */}
       <path d="M168 34 h38 a8 8 0 0 1 6.6 3.5 l20 29 a8 8 0 0 1 1.4 4.5 V90 H168 Z" fill="#00A86B" />
       <path d="M176 40 h24 a3 3 0 0 1 2.5 1.3 l13 19 a1.5 1.5 0 0 1 -1.2 2.4 H176 Z" fill="#E0F2FE" />

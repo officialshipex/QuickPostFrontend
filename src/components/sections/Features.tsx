@@ -142,7 +142,7 @@ export function Features() {
   }, []);
 
   return (
-    <section ref={sectionRef} id="features" className="py-[48px] md:py-[80px] bg-[#F4F6F5] overflow-hidden" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <section ref={sectionRef} id="features" className="py-[48px] md:py-[80px] bg-[#F4F6F5] overflow-hidden" style={{ fontFamily: 'var(--font-sans)' }}>
       <style>{`
         @keyframes sp-route-progress {
           0% { width: 0%; opacity: 1; }

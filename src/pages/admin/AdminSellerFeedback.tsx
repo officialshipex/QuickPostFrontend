@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Search, ChevronLeft, ChevronRight, Users, ArrowRightLeft, MessageSquare, Clock } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Search, ChevronLeft, ChevronRight, ArrowRightLeft, Store, BadgeCheck, CalendarClock, Smile, MessageSquareText, CheckCircle2, Headset, PhoneCall } from 'lucide-react';
+import { FollowUpDialog } from './feedback/FeedbackFollowUp';
+import { FeedbackSummaryCards } from './feedback/FeedbackSummaryCards';
+import { getFollowUps, OUTCOME, METHOD_LABEL, fmtWhen, type FollowUp } from './feedback/followUpStore';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
 
@@ -56,6 +59,13 @@ export function AdminSellerFeedback() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [contactRow, setContactRow] = useState<Row | null>(null);
+  // latest follow-up per row; refreshed when a remark is saved (TODO(backend): comes with each row)
+  const [fuVersion, setFuVersion] = useState(0);
+  const followUps = useMemo<Record<string, FollowUp[]>>(
+    () => Object.fromEntries(rows.map(r => [r._id, getFollowUps(r._id)])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fuVersion re-reads the store after a save
+    [rows, fuVersion]);
 
   // search as you type, without a request per keystroke
   useEffect(() => {
@@ -80,12 +90,6 @@ export function AdminSellerFeedback() {
   }, [status, query, page]);
 
   const pages = Math.max(1, Math.ceil(total / LIMIT));
-  const cards = [
-    { label: 'Sellers on QuickPost', value: summary?.quickpostUsers, hint: `${summary?.existingShipexAccounts ?? 0} existing ShipexIndia accounts · ${summary?.newAccounts ?? 0} new`, icon: Users },
-    { label: 'Say they moved from ShipexIndia', value: summary?.switchedFrom?.shipexindia, hint: `${summary?.switchedFrom?.other_platform ?? 0} from another platform · ${summary?.switchedFrom?.new ?? 0} new to shipping`, icon: ArrowRightLeft },
-    { label: 'Feedback received', value: summary?.submitted, hint: `${summary?.sentiment?.['Going well'] ?? 0} going well · ${summary?.sentiment?.['Could be better'] ?? 0} could be better · ${summary?.sentiment?.['Facing issues'] ?? 0} facing issues`, icon: MessageSquare },
-    { label: 'Not answered yet', value: summary?.pending, hint: 'Asked again 30 min after each "Maybe later"', icon: Clock },
-  ];
 
   return (
     <AdminLayout>
@@ -94,18 +98,7 @@ export function AdminSellerFeedback() {
         <p className="text-xs text-[#64748B] mt-1">Sellers who have opened QuickPost, where they moved from, and how their experience has been.</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
-        {cards.map(c => (
-          <div key={c.label} className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-semibold text-[#64748B]">{c.label}</span>
-              <span className="w-8 h-8 rounded-lg bg-[#E6F9F2] flex items-center justify-center"><c.icon className="w-4 h-4 text-[#00A86B]" /></span>
-            </div>
-            <div className="mt-2 text-[24px] font-bold text-[#0F172A]">{summary ? c.value ?? 0 : '—'}</div>
-            <div className="mt-1 text-[11px] text-[#94A3B8] leading-snug">{summary ? c.hint : ''}</div>
-          </div>
-        ))}
-      </div>
+      <FeedbackSummaryCards summary={summary} loading={loading} status={status} onStatus={st => { setStatus(st); setPage(1); }} />
 
       <div className="flex flex-col md:flex-row md:items-center gap-3 mb-4">
         <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-white p-0.5 w-fit">
@@ -125,25 +118,26 @@ export function AdminSellerFeedback() {
 
       <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[980px]">
+          <table className="w-full text-left border-collapse min-w-[1080px]">
             <thead>
-              <tr className="bg-[#E6F9F2] border-b border-[#E2E8F0] text-[10px] uppercase tracking-wider font-bold text-[#64748B]">
-                <th className="p-4">Seller</th>
-                <th className="p-4">Account</th>
-                <th className="p-4">First opened QuickPost</th>
-                <th className="p-4">Shipped from before</th>
-                <th className="p-4">Experience</th>
-                <th className="p-4">Comment</th>
-                <th className="p-4">Answered</th>
+              <tr className="bg-[#E6F9F2] border-b border-[#B9EFDB] text-xs leading-[18px] font-medium text-[#64748B] capitalize">
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><Store className="w-3.5 h-3.5 shrink-0" /><span>Seller</span></div></th>
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><BadgeCheck className="w-3.5 h-3.5 shrink-0" /><span>Account</span></div></th>
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><CalendarClock className="w-3.5 h-3.5 shrink-0" /><span>First Opened QuickPost</span></div></th>
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><ArrowRightLeft className="w-3.5 h-3.5 shrink-0" /><span>Shipped From Before</span></div></th>
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><Smile className="w-3.5 h-3.5 shrink-0" /><span>Experience</span></div></th>
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><MessageSquareText className="w-3.5 h-3.5 shrink-0" /><span>Comment</span></div></th>
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /><span>Answered</span></div></th>
+                <th className="py-2.5 px-4 whitespace-nowrap"><div className="flex items-center gap-1.5"><Headset className="w-3.5 h-3.5 shrink-0" /><span>Support Follow-up</span></div></th>
               </tr>
             </thead>
             <tbody className="text-xs font-medium text-[#475569]">
               {loading ? (
-                <tr><td colSpan={7} className="p-8 text-center text-[#94A3B8]">Loading…</td></tr>
+                <tr><td colSpan={8} className="p-8 text-center text-[#94A3B8]">Loading…</td></tr>
               ) : error ? (
-                <tr><td colSpan={7} className="p-8 text-center text-[#DC2626]">{error}</td></tr>
+                <tr><td colSpan={8} className="p-8 text-center text-[#DC2626]">{error}</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={7} className="p-8 text-center text-[#94A3B8]">No sellers here yet.</td></tr>
+                <tr><td colSpan={8} className="p-8 text-center text-[#94A3B8]">No sellers here yet.</td></tr>
               ) : rows.map(r => (
                 <tr key={r._id} className="border-b border-[#E2E8F0] hover:bg-[#F8FAFC] transition-colors align-top">
                   <td className="p-4">
@@ -168,6 +162,23 @@ export function AdminSellerFeedback() {
                   <td className="p-4 text-[11px]">
                     {r.submittedAt ? fmt(r.submittedAt) : <span className="text-[#94A3B8]">Not yet{r.laterCount ? ` · "Maybe later" ×${r.laterCount}` : ''}</span>}
                   </td>
+                  <td className="p-4 whitespace-nowrap">
+                    {!r.submittedAt ? <span className="text-[#94A3B8]">—</span> : (() => {
+                      const last = followUps[r._id]?.[0];
+                      const count = followUps[r._id]?.length || 0;
+                      return (
+                        <div className="flex flex-col items-start gap-1.5">
+                          {last
+                            ? <span className={`inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${OUTCOME[last.outcome].cls}`} title={`${METHOD_LABEL[last.method]} · ${fmtWhen(last.at)} · ${last.agent}`}>{OUTCOME[last.outcome].label}{count > 1 ? ` · ${count}` : ''}</span>
+                            : <span className="inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#FFF7ED] text-[#C2410C]">Not contacted</span>}
+                          <button type="button" onClick={() => setContactRow(r)}
+                            className="h-8 px-3 rounded-full border border-[#00A86B] text-[#00A86B] text-[11.5px] font-semibold inline-flex items-center gap-1.5 hover:bg-[#E6F9F2] transition-colors">
+                            <PhoneCall className="w-3.5 h-3.5" />{last ? 'Follow up' : 'Contact'}
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -184,6 +195,14 @@ export function AdminSellerFeedback() {
           </div>
         </div>
       </div>
+      {contactRow && (
+        <FollowUpDialog
+          feedbackId={contactRow._id}
+          seller={{ name: contactRow.user.brandName || contactRow.user.name || 'Seller', email: contactRow.user.email, phone: contactRow.user.phone, userId: contactRow.user.userId, sentiment: contactRow.sentiment, note: contactRow.note }}
+          onClose={() => setContactRow(null)}
+          onSaved={() => setFuVersion(v => v + 1)}
+        />
+      )}
     </AdminLayout>
   );
 }

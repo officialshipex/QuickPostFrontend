@@ -44,7 +44,7 @@ export function useReportState() {
       if (from > to) [from, to] = [to, from];
       if (daysBetween(from, to) > MAX_RANGE_DAYS) from = addDays(to, -(MAX_RANGE_DAYS - 1));
     }
-    const team = (['sales', 'operations'].includes(sp.get('r_team') || '') ? sp.get('r_team') : 'all') as Team;
+    const team = (['sales', 'operations', 'kam'].includes(sp.get('r_team') || '') ? sp.get('r_team') : 'all') as Team;
     const source = (['app', 'web'].includes(sp.get('r_src') || '') ? sp.get('r_src') : 'all') as Source;
     return {
       preset, from, to, team, source,

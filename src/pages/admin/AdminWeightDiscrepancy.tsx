@@ -1,5 +1,6 @@
 import { appAlert, appConfirm } from '../../components/ui/AppDialog';
 import { TabCountPill } from '../../components/ui/TabCountPill';
+import { tabPillCls, TAB_TRACK_MD } from '../../components/ui/tabPillClass';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -821,15 +822,13 @@ export function AdminWeightDiscrepancy() {
         {/* ── Tab bar ── */}
         <div className="bg-white border-b border-[#E2E8F0] relative z-50 shrink-0">
           <div className="flex justify-between items-center px-4 md:px-6 py-2 border-b border-[#E2E8F0] bg-white overflow-x-auto no-scrollbar">
-            <div className="flex gap-1 items-center bg-[#F7FEFC] rounded-full p-1.5 shrink-0">
+            <div className={`flex gap-1 items-center bg-[#F7FEFC] rounded-full p-1.5 shrink-0 ${TAB_TRACK_MD}`}>
               {MAIN_TABS.map(tab => (
                 <button key={tab} onClick={() => handleTabChange(tab)}
                   ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
-                  className={`relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'
-                  } group`}>
+                  className={tabPillCls(activeTab === tab)}>
                   <span>{tab}</span>
-                  {!isAdminView && <TabCountPill value={counts[WD_COUNT_KEY[tab]]} active={activeTab === tab} />}
+                  <TabCountPill value={counts[WD_COUNT_KEY[tab]]} active={activeTab === tab} />
                 </button>
               ))}
             </div>

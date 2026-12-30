@@ -103,7 +103,7 @@ export function Navbar({ alwaysFloating = true }: { alwaysFloating?: boolean } =
       `}</style>
 
       <motion.header
-        style={{ fontFamily: 'Roboto, sans-serif' }}
+        style={{ fontFamily: 'var(--font-sans)' }}
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-350 max-lg:!bg-transparent max-lg:!shadow-none max-lg:!border-0 max-lg:!backdrop-blur-none lg:!bg-transparent lg:!shadow-none lg:!border-transparent lg:!backdrop-blur-none ${
           isScrolled
             ? 'bg-white shadow-[0_2px_24px_rgba(0,0,0,0.07)] border-b border-slate-100'
@@ -246,7 +246,7 @@ export function Navbar({ alwaysFloating = true }: { alwaysFloating?: boolean } =
               aria-modal="true"
               aria-label="Main menu"
               className="lg:hidden fixed inset-0 z-[100] bg-white flex flex-col"
-              style={{ fontFamily: 'Roboto, sans-serif' }}
+              style={{ fontFamily: 'var(--font-sans)' }}
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}

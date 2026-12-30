@@ -8,8 +8,10 @@
   --color-border: #E5E7EB;
   --color-success: #10B981;
 
-  /* Global font. Previously: "Roboto", sans-serif */
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  /* Global font (Inter 400 / 500 / 600). Previously: "Plus Jakarta Sans", before that "Roboto". */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Code, API endpoints, IPs (System & Audit logs): the Tailwind font-mono class and code/pre/kbd/samp */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* ── Dark mode ──────────────────────────────────────────────────────────────
@@ -113,6 +115,8 @@ html.theme-fade *::after {
     background-color: var(--color-background);
     color: var(--color-secondary);
     font-family: var(--font-sans);
+    /* numbers, percentages, ₹ amounts and AWBs line up in tables and KPIs */
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -956,11 +960,14 @@ thead.sticky tr.border-\[\#B9EFDB\] > th:last-child {
   }
 }
 
+/* Monospace for code, API endpoints and IPs */
+code, pre, kbd, samp { font-family: var(--font-mono); }
+
 /* ======================================================
    ADMIN DASHBOARD GLOBAL TYPOGRAPHY & SIZE SYSTEM
    ====================================================== */
 .admin-dashboard-layout,
-.admin-dashboard-layout *:not(.font-mono):not(code):not(pre) {
+.admin-dashboard-layout *:not(.font-mono):not(code):not(pre):not(kbd):not(samp) {
   font-family: var(--font-sans) !important; /* was 'Roboto', sans-serif */
 }
 
@@ -971,7 +978,7 @@ thead.sticky tr.border-\[\#B9EFDB\] > th:last-child {
   font-family: var(--font-sans) !important; /* was 'Roboto', sans-serif */
 }
 
-/* Plus Jakarta Sans on the Add Order page (.add-order-font) and the Catalogue page + its popups (.qp-jakarta).
+/* Add Order (.add-order-font), Catalogue, COD + popups (.qp-jakarta): now the global font too (was Plus Jakarta Sans).
    Beats the Roboto rule above; the plain .qp-jakarta selectors cover popups rendered outside the layout. */
 .admin-dashboard-layout .add-order-font,
 .admin-dashboard-layout .add-order-font *:not(.font-mono):not(code):not(pre),
@@ -979,7 +986,7 @@ thead.sticky tr.border-\[\#B9EFDB\] > th:last-child {
 .admin-dashboard-layout .qp-jakarta *:not(.font-mono):not(code):not(pre),
 .qp-jakarta,
 .qp-jakarta *:not(.font-mono):not(code):not(pre) {
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif !important;
+  font-family: var(--font-sans) !important; /* was "Plus Jakarta Sans" */
 }
 
 /* ======================================================
@@ -1023,7 +1030,7 @@ thead.sticky tr.border-\[\#B9EFDB\] > th:last-child {
    To remove: delete this block (and "family=Archivo" from the Google Fonts link in index.html). */
 thead th,
 [role="columnheader"] {
-  font-family: Archivo, "Archivo Fallback", Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans); /* was Archivo */
   line-height: 1.334rem;
   font-weight: 600;
   font-size: 14px;
@@ -1035,6 +1042,6 @@ thead th,
 .admin-dashboard-layout thead th *:not(svg):not(path),
 .admin-dashboard-layout [role="columnheader"],
 .admin-dashboard-layout [role="columnheader"] * {
-  font-family: Archivo, "Archivo Fallback", Helvetica, Arial, sans-serif !important;
+  font-family: var(--font-sans) !important; /* was Archivo */
 }
 /* ── END TABLE HEADER TYPOGRAPHY ── */

@@ -168,4 +168,4 @@ export const fmtClock = (hhmm: string) => {
 export const fmtMinuteOfDay = (min: number | null) =>
   (min === null ? '—' : fmtClock(`${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`));
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-export const TEAM_LABEL = (t: string) => (t === 'sales' ? 'Sales' : t === 'operations' ? 'Operations' : t || '—');
+export const TEAM_LABEL = (t: string) => (t === 'sales' ? 'Sales' : t === 'operations' ? 'Operations' : t === 'kam' ? 'KAM' : t || '—');

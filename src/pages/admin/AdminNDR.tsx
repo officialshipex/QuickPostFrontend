@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
 import { TabCountPill } from '../../components/ui/TabCountPill';
+import { tabPillCls, TAB_TRACK_MD } from '../../components/ui/tabPillClass';
 import { Toast } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { getToken } from '../../utils/session';
@@ -355,12 +356,12 @@ export function AdminNDR() {
     return params;
   }, [activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickups, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdminView, currentUserId]);
 
-  // ── Tab counts (seller, desktop only): NDR totals per tab under the current filters, from the same endpoint
+  // ── Tab counts (seller and admin, desktop only): NDR totals per tab under the current filters, from the same endpoint
   // with limit 1 so each number agrees with its tab. Refreshed after every list load (actions move them right away).
   const [tabCounts, setTabCounts] = useState<Partial<Record<string, number>>>({});
   const countSeqRef = useRef(0);
   const loadTabCounts = useCallback(() => {
-    if (isAdminView || !currentUserId) return;
+    if (!isAdminView && !currentUserId) return; // admins count across all sellers (or the seller picked)
     if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) return;
     const seq = ++countSeqRef.current;
     const base = buildOrderParams(1, 1);
@@ -574,14 +575,14 @@ export function AdminNDR() {
         <div className="bg-white relative z-50 shrink-0">
           <div className="hidden md:flex items-center px-6 py-2 border-b border-[#E2E8F0]">
             <div className="flex items-center flex-1 min-w-0">
-              <div className="flex gap-1 items-center min-w-0 bg-[#F7FEFC] rounded-full p-1.5">
+              <div className={`flex gap-1 items-center min-w-0 bg-[#F7FEFC] rounded-full p-1.5 ${TAB_TRACK_MD}`}>
                 <div className="flex gap-1 items-center overflow-x-auto no-scrollbar min-w-0">
                   {visibleTabs.map(tab => (
                     <button key={tab} onClick={() => handleTabChange(tab)}
                       ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
-                      className={`group relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer inline-flex items-center ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
+                      className={tabPillCls(activeTab === tab)}>
                       <span>{tab}</span>
-                      {!isAdminView && <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />}
+                      <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />
                     </button>
                   ))}
                 </div>

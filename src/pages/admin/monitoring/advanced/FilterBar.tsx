@@ -130,7 +130,7 @@ export function FilterBar({ f, patch, reset, dirty, staff, today, ownerOnlyTeams
         <EmployeePicker staff={visibleStaff} selected={f.employeeIds} onChange={ids => patch({ r_emp: ids.join(',') })} />
         {!ownerOnlyTeams && (
           <Segmented label="Team" value={f.team} onChange={v => patch({ r_team: v === 'all' ? null : v, r_emp: null })}
-            options={[{ id: 'all', label: 'All teams' }, { id: 'sales', label: 'Sales' }, { id: 'operations', label: 'Operations' }]} />
+            options={[{ id: 'all', label: 'All teams' }, { id: 'sales', label: 'Sales' }, { id: 'operations', label: 'Operations' }, { id: 'kam', label: 'KAM' }]} />
         )}
         <Segmented label="Source" value={f.source} onChange={v => patch({ r_src: v === 'all' ? null : v })}
           options={[{ id: 'all', label: 'App + Web' }, { id: 'app', label: 'App' }, { id: 'web', label: 'Web' }]} />

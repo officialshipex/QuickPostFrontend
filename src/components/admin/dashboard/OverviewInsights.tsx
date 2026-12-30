@@ -128,16 +128,51 @@ function Legend({ data, total }: { data: { name: string; value: number; color: s
 export function StatusDonut({ data, total }: { data: { name: string; value: number; color: string }[]; total: number }) {
   const ring = data.map(d => ({ ...d, slice: total > 0 ? d.value : 1 }));
   const RAD = Math.PI / 180;
+  /* Label layout: each % label starts at its slice, but labels on the same side are spread to at least GAP px
+     apart vertically, so neighbouring small slices never print on top of each other (the leader line bends). */
+  const PAD = 3, OUTER = 110, GAP = 15, ELBOW = OUTER + 11;
+  const labelY = (() => {
+    // slice angles exactly as recharts 3 lays them out (Pie.js): clockwise from 12 o'clock; the padding angle
+    // is added only before non-zero slices, and the padding total counts non-zero slices only
+    const sum = ring.reduce((a, d) => a + d.slice, 0) || 1;
+    const pad = ring.length <= 1 ? 0 : PAD;
+    const nonZero = ring.filter(d => d.slice !== 0).length;
+    const realTotal = 360 - nonZero * pad;
+    let end = 90;
+    const pts = ring.map((d, idx) => {
+      const start = idx === 0 ? 90 : end - (d.slice !== 0 ? pad : 0);
+      end = start - (d.slice / sum) * realTotal;
+      const mid = (start + end) / 2;
+      const show = !(total > 0 && d.value === 0);
+      return { idx, show, right: Math.cos(mid * RAD) >= 0, y: -Math.sin(mid * RAD) * ELBOW };
+    });
+    const LIMIT = OUTER + 22;   // keep each label column inside the chart, top and bottom
+    const out: Record<number, number> = {};
+    for (const right of [true, false]) {
+      const side = pts.filter(p => p.show && p.right === right).sort((a, b) => a.y - b.y);
+      if (!side.length) continue;
+      side[0].y = Math.max(side[0].y, -LIMIT);
+      for (let k = 1; k < side.length; k++) side[k].y = Math.max(side[k].y, side[k - 1].y + GAP);
+      const over = side[side.length - 1].y - LIMIT;
+      if (over > 0) {
+        side[side.length - 1].y = LIMIT;
+        for (let k = side.length - 2; k >= 0; k--) side[k].y = Math.min(side[k].y, side[k + 1].y - GAP);
+      }
+      side.forEach(p => { out[p.idx] = p.y; });
+    }
+    return out;
+  })();
   const label = ({ cx, cy, midAngle, outerRadius, index }: any) => {
     const d = ring[index];
     if (total > 0 && d.value === 0) return null;
     const cos = Math.cos(-midAngle * RAD), sin = Math.sin(-midAngle * RAD);
     const sx = cx + (outerRadius + 3) * cos, sy = cy + (outerRadius + 3) * sin;
-    const mx = cx + (outerRadius + 11) * cos, my = cy + (outerRadius + 11) * sin;
+    const mx = cx + (outerRadius + 11) * cos;
+    const my = cy + (labelY[index] ?? (outerRadius + 11) * sin);
     const ex = mx + (cos >= 0 ? 1 : -1) * 6;
     return (
       <g>
-        <path d={`M${sx},${sy}L${mx},${my}L${ex},${my}`} stroke={d.color} strokeWidth={2} fill="none" strokeLinecap="round" />
+        <path d={`M${sx},${sy}L${mx},${my}L${ex},${my}`} stroke={d.color} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
         <text x={ex + (cos >= 0 ? 4 : -4)} y={my} dy={4} textAnchor={cos >= 0 ? 'start' : 'end'} fontSize={12} fill="#334155">
           {pctLabel(d.value, total).replace('.0%', '%')}
         </text>

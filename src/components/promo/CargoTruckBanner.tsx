@@ -40,8 +40,8 @@ function CargoTruck({ x, pitch, braking }: { x: MotionValue<number>; pitch: Moti
         <rect x={4} y={10} width={158} height={76} rx={5} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1.4} />
         {Array.from({ length: 9 }).map((_, i) => <line key={i} x1={20 + i * 16} y1={14} x2={20 + i * 16} y2={82} stroke="#EEF2F6" strokeWidth={2} />)}
         <rect x={4} y={58} width={158} height={12} fill="#00A86B" />
-        <text x={83} y={44} textAnchor="middle" fontSize="17" fontWeight="800" fill="#0F172A" fontFamily="Roboto, sans-serif">Quick<tspan fill="#00A86B">Post</tspan></text>
-        <text x={83} y={54} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#64748B" letterSpacing="2.5" fontFamily="Roboto, sans-serif">CARGO</text>
+        <text x={83} y={44} textAnchor="middle" fontSize="17" fontWeight="800" fill="#0F172A" fontFamily="Inter, system-ui, sans-serif">Quick<tspan fill="#00A86B">Post</tspan></text>
+        <text x={83} y={54} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#64748B" letterSpacing="2.5" fontFamily="Inter, system-ui, sans-serif">CARGO</text>
         <path d="M166 34 h40 a8 8 0 0 1 6.6 3.5 l20 29 a8 8 0 0 1 1.4 4.5 V90 H166 Z" fill="#00A86B" />
         <path d="M174 40 h26 a3 3 0 0 1 2.5 1.3 l13 19 a1.5 1.5 0 0 1 -1.2 2.4 H174 Z" fill="#E0F2FE" />
         <path d="M176 41 l7 0 l-5 20 h-2 Z" fill="#FFFFFF" opacity={0.55} />

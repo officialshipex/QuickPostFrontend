@@ -33,8 +33,7 @@ import {
   ShieldAlert, Truck, FileText, ArrowRight, Percent,
   LayoutDashboard, ShoppingBag, PackageCheck, ClipboardList,
   Scale, Wallet, Landmark,
-  PackageX,
-} from 'lucide-react';
+  PackageX, ArrowUpRight, ArrowDownRight, ChevronRight, Zap, Boxes, PackageOpen, Route, Undo2, MessageSquareReply } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
 import walletRechargeAdImg from '../../assets/wallet-recharge-ad.webp';
@@ -66,33 +65,147 @@ const courierIcon = (name: string) => {
 const initials = (name: string) =>
   (name || '?').split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase();
 
-/** One icon size/style for every dashboard card (duotone, brand green). */
-const DASH_ICON = 'w-7 h-7 md:w-8 md:h-8 text-[#00A86B]';
+/* ─── KPI design system ───────────────────────────────────────────────
+   Metrics sit in one grouped container per section (hairline dividers, no floating cards).
+   Value colour carries meaning, and only when there is something to act on: a zero is always neutral.
+   Colours are Tailwind classes, so the build-time dark theme maps them. */
+type Tone = 'neutral' | 'success' | 'warning' | 'critical';
+const TONE_VALUE: Record<Tone, string> = {
+  neutral: 'text-[#0F172A]', success: 'text-[#059669]', warning: 'text-[#D97706]', critical: 'text-[#DC2626]',
+};
+const TONE_ICON: Record<Tone, string> = {
+  neutral: 'text-[#94A3B8]', success: 'text-[#10B981]', warning: 'text-[#F59E0B]', critical: 'text-[#EF4444]',
+};
+/** Icon tile (wide cells): brand green when neutral, else the value's colour. */
+const TONE_TILE: Record<Tone, string> = {
+  neutral: 'bg-[#F0FDF4] text-[#00A86B]', success: 'bg-[#ECFDF5] text-[#059669]', warning: 'bg-[#FFFBEB] text-[#D97706]', critical: 'bg-[#FEF2F2] text-[#DC2626]',
+};
+const isZero = (v: unknown) => /^[₹\s0.,%-]*$/.test(String(v ?? ''));
+const toneOf = (tone: Tone | undefined, value: unknown): Tone => (!tone || isZero(value) ? 'neutral' : tone);
 
-/* ─── sub-components ──────────────────────────────────────────────── */
-function StatCardWithTrend({ title, value, trend, isUp, icon: Icon, className = 'flex' }: any) {
-  // isUp true/false → coloured growth chip; undefined → neutral period label.
-  const neutral = isUp === undefined;
+/** One white container; children are KpiCells. The -mr/-mb shift clips the outer edge of the hairlines. */
+function KpiGroup({ cols, title, hint, className = '', children }: { cols: string; title?: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className={`group min-w-0 bg-white rounded-xl border border-[#EEF2F6] p-3.5 md:p-4 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] hover:shadow-md hover:border-[#CBD5E1] transition-all flex-col ${className}`}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-[12px] md:text-[13px] font-medium text-[#64748B] leading-tight break-words md:truncate">{title}</div>
+    // phones: no container — the original separate cards (gap-3); md+: one grouped panel with hairlines
+    <div className={`md:overflow-hidden md:rounded-xl md:border md:border-[#E2E8F0] md:bg-white md:shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${className}`}>
+      {/* optional title strip inside the panel: no separate heading row, so panels stack with one even gap */}
+      {title && (
+        <div className="flex items-center justify-between gap-3 mt-4 mb-2.5 md:mt-0 md:mb-0 md:px-5 md:h-10 md:border-b md:border-[#EEF2F6] md:bg-[#FAFBFC]">
+          <h3 className="text-[13px] font-bold md:text-[13.5px] md:font-semibold md:tracking-[-0.01em] text-[#0F172A]">{title}</h3>
+          {hint && <span className="hidden sm:inline text-[11.5px] text-[#94A3B8] truncate">{hint}</span>}
+        </div>
+      )}
+      <div className={`gap-3 md:gap-0 md:-mb-px md:-mr-px grid ${cols}`}>{children}</div>
+    </div>
+  );
+}
+
+/** One metric. The cell is a container: when it is at least 240px wide the icon sits in a tile on the right,
+    vertically centred (label and value on the left); in narrower cells it moves next to the label so long
+    ₹ amounts keep the full width. */
+function KpiCell({ title, fullTitle, value, icon: Icon, tone, to, className = '', mobile, children, stacked = false, iconLg = false }: {
+  stacked?: boolean; iconLg?: boolean; title: string; fullTitle?: string; mobile?: React.ReactNode; value: React.ReactNode; icon?: React.ElementType; tone?: Tone; to?: string; className?: string; children?: React.ReactNode;
+}) {
+  const t = toneOf(tone, value);
+  const body = (
+    <>
+      {/* phones: the original card body */}
+      <div className="md:hidden flex-1 min-w-0">{mobile}</div>
+      {/* md+ stacked: label on top, value under it, neutral icon on the right — same order in every cell */}
+      {stacked && (
+        <div className="hidden md:flex flex-1 items-center gap-2 min-w-0">
+          <div className="min-w-0 flex-1 flex flex-col">
+            <span title={fullTitle || title} className={`text-[13px] font-medium leading-[1.3] text-[#64748B] truncate transition-colors ${to ? 'group-hover:text-[#0F172A]' : ''}`}>{title}</span>
+            <div className={`pt-2.5 text-[24px] font-bold tracking-[-0.02em] tabular-nums leading-none whitespace-nowrap overflow-hidden text-ellipsis ${TONE_VALUE[t]}`}
+              title={typeof value === 'string' ? value : undefined}>{value}</div>
+          </div>
+          {Icon && (
+            <span aria-hidden className={`${iconLg ? 'w-11 h-11 rounded-xl' : 'w-9 h-9 rounded-[10px]'} flex items-center justify-center shrink-0 bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] transition-[color,transform] duration-200 ${to ? 'group-hover:text-[#0F172A] group-hover:scale-105' : ''}`}>
+              {iconLg
+                ? <Icon className="w-6 h-6" strokeWidth={1.6} fill="currentColor" fillOpacity={0.08} />
+                : <Icon className="w-5 h-5" strokeWidth={1.8} />}
+            </span>
+          )}
+        </div>
+      )}
+      {/* md+: label and value on the left, icon tile on the right (unchanged) */}
+      <div className={`${stacked ? 'hidden' : 'hidden md:flex'} flex-1 items-center gap-3 min-w-0`}>
+        <div className="min-w-0 flex-1 self-stretch flex flex-col">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {Icon && <Icon className={`@[240px]:hidden w-[18px] h-[18px] shrink-0 ${TONE_ICON[t]}`} strokeWidth={1.9} aria-hidden />}
+            {/* one-line label; the full name is the tooltip */}
+            <span title={fullTitle || title} className={`min-w-0 flex-1 text-[13px] font-medium leading-[1.3] text-[#64748B] truncate transition-colors ${to ? 'group-hover:text-[#0F172A]' : ''}`}>{title}</span>
+          </div>
+          {/* mt-auto: values in one row line up */}
+          <div className={`mt-auto pt-2.5 text-[24px] font-bold tracking-[-0.02em] tabular-nums leading-none whitespace-nowrap overflow-hidden text-ellipsis ${TONE_VALUE[t]}`}
+            title={typeof value === 'string' ? value : undefined}>{value}</div>
+          {children}
+        </div>
         {Icon && (
-          <Icon className={`${DASH_ICON} shrink-0`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
+          <span aria-hidden className={`hidden @[240px]:flex w-11 h-11 rounded-xl items-center justify-center shrink-0 transition-transform duration-200 ${to ? 'group-hover:scale-105' : ''} ${TONE_TILE[t]}`}>
+            <Icon className="w-[22px] h-[22px]" strokeWidth={1.8} />
+          </span>
         )}
       </div>
-      <div className="mt-2 text-[clamp(15px,4.4vw,18px)] md:text-[22px] font-bold text-[#0F172A] tabular-nums leading-tight break-words md:truncate">{value}</div>
+    </>
+  );
+  // a passed "hidden md:flex|block" controls display; otherwise the cell is a flex column
+  const display = /(^|\s)hidden(\s|$)/.test(className) ? '' : 'flex';
+  // phones: a separate white card as before; md+: a cell of the grouped panel
+  const cls = `@container group relative min-w-0 ${display} flex-col bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] md:rounded-none md:shadow-none md:border-0 md:border-b md:border-r md:px-5 md:py-4 ${className.replace('md:block', 'md:flex')}`;
+  if (to) {
+    return (
+      <Link to={to} className={`${cls} transition-colors hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:bg-[#F8FAFC] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00A86B]/40`}>
+        {body}
+      </Link>
+    );
+  }
+  return <div className={cls}>{body}</div>;
+}
+
+/* ─── sub-components ──────────────────────────────────────────────── */
+/** One icon size/style for the phone cards (duotone, brand green), as before. */
+const DASH_ICON = 'w-7 h-7 text-[#00A86B]';
+
+function StatCardWithTrend({ title, value, trend, isUp, icon: Icon, tone, className = '' }: any) {
+  // isUp true/false → growth vs previous period; undefined → neutral context line.
+  const neutral = isUp === undefined;
+  const cmp = / vs previous period$/.test(String(trend));
+  const pct = String(trend).replace(/ vs previous period$/, '').replace(/^-/, '');
+  const mobile = (
+    <div className="p-3.5 flex flex-col">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[12px] font-medium text-[#64748B] leading-tight break-words">{title}</div>
+        {Icon && <Icon className={`${DASH_ICON} shrink-0`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />}
+      </div>
+      <div className="mt-2 text-[clamp(15px,4.4vw,18px)] font-bold text-[#0F172A] tabular-nums leading-tight break-words">{value}</div>
       <div className="mt-1.5 min-w-0">
         {neutral ? (
           <span className="text-[11px] text-[#94A3B8] truncate">{trend}</span>
         ) : (
           <span className={`inline-flex items-center gap-0.5 h-5 px-1.5 rounded-md text-[11px] font-semibold tabular-nums ${isUp ? 'bg-[#F0FDF4] text-[#047857]' : 'bg-red-50 text-red-600'}`}>
             {isUp ? '↑' : '↓'} {String(trend).replace(/ vs previous period$/, '')}
-            {/ vs previous period$/.test(String(trend)) && <span className="hidden md:inline font-medium">&nbsp;vs previous period</span>}
           </span>
         )}
       </div>
     </div>
+  );
+  return (
+    <KpiCell title={title} value={value} icon={Icon} tone={tone} className={className} mobile={mobile}>
+      <div className="mt-2 min-w-0 text-[11.5px] leading-tight truncate">
+        {neutral ? (
+          <span className="text-[#94A3B8]">{trend}</span>
+        ) : (
+          <>
+            <span className={`inline-flex items-center gap-0.5 font-semibold tabular-nums ${isUp ? 'text-[#059669]' : 'text-[#DC2626]'}`}>
+              {isUp ? <ArrowUpRight className="w-3.5 h-3.5" aria-hidden /> : <ArrowDownRight className="w-3.5 h-3.5" aria-hidden />}
+              <span className="sr-only">{isUp ? 'Up' : 'Down'} </span>{pct}
+            </span>
+            {cmp && <span className="text-[#94A3B8]"> vs previous period</span>}
+          </>
+        )}
+      </div>
+    </KpiCell>
   );
 }
 
@@ -132,46 +245,42 @@ function DashboardTabs({ value, onChange, right }: { value: DashTab; onChange: (
   );
 }
 
-/** Action Needed: compact card — tinted icon tile, then label, count and a one-word status, all in one group. */
-function ActionCard({ title, value, icon: Icon, iconColor = 'text-[#00A86B]', iconBg = 'bg-[#F0FDF4]', to: toProp, className = '' }: any) {
+/** Action Needed: count of items waiting on someone; coloured only while the count is above zero.
+    Phones keep the original card: tinted icon tile, then label and count; `short` is the phone label. */
+const ACTION_TILE: Record<string, { bg: string; fg: string }> = {
+  critical: { bg: 'bg-red-50', fg: 'text-red-500' },
+};
+function ActionCard({ title, short, fullTitle, value, icon: Icon, tone = 'warning', iconColor, iconBg, to: toProp, className = '' }: any) {
   const to = useCardLinks() ? toProp : undefined;
-  const inner = (
-    <div className={`h-full min-h-[76px] bg-white rounded-xl border border-[#EEF2F6] px-3 py-3 md:px-4 md:py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] flex items-center gap-2.5 md:gap-3.5 transition-all duration-200 hover:-translate-y-px hover:shadow-[0_8px_22px_-12px_rgba(15,23,42,0.25)] ${to ? 'group cursor-pointer hover:border-[#00A86B]/50' : ''}`}>
-      <span className={`w-9 h-9 md:w-11 md:h-11 rounded-lg md:rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
-        {Icon && <Icon className={`w-[18px] h-[18px] md:w-5 md:h-5 ${iconColor}`} strokeWidth={2} />}
+  const bg = iconBg || ACTION_TILE[tone]?.bg || 'bg-[#F0FDF4]';
+  const fg = iconColor || ACTION_TILE[tone]?.fg || 'text-[#00A86B]';
+  const mobile = (
+    <div className="h-full min-h-[76px] px-3 py-3 flex items-center gap-2.5">
+      <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${bg}`}>
+        {Icon && <Icon className={`w-[18px] h-[18px] ${fg}`} strokeWidth={2} />}
       </span>
       <div className="min-w-0">
-        <div className={`text-[12px] md:text-[12.5px] font-medium text-[#64748B] leading-tight break-words md:truncate ${to ? 'group-hover:text-[#00A86B]' : ''}`}>{title}</div>
-        <div className="mt-1 text-[19px] md:text-[22px] font-bold text-[#0F172A] tabular-nums leading-none">{value}</div>
+        <div className="text-[12px] font-medium text-[#64748B] leading-tight break-words">{short || title}</div>
+        <div className="mt-1 text-[19px] font-bold text-[#0F172A] tabular-nums leading-none">{value}</div>
       </div>
     </div>
   );
-  if (to) return <Link to={to} className={`block h-full ${className}`}>{inner}</Link>;
-  return className ? <div className={`h-full ${className}`}>{inner}</div> : inner;
+  return <KpiCell title={title} fullTitle={fullTitle} value={value} icon={Icon} tone={tone} to={to} className={className} mobile={mobile} />;
 }
 
-function MiniStatCard({ title, value, icon: Icon, to: toProp, className = '' }: any) {
+function MiniStatCard({ title, value, icon: Icon, deskIcon, stacked, iconLg, tone, to: toProp, className = '' }: any) {
   const to = useCardLinks() ? toProp : undefined;   // seller side: cards are not clickable
-  // Duotone line icon (outline + soft tinted fill), one brand colour across all cards.
-  const inner = (
-    <div className={`min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] px-3 py-2.5 md:px-4 md:py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] group ${to ? 'cursor-pointer hover:border-[#00A86B]/50 hover:shadow-md transition-all duration-150' : ''}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          {/* Phones: small icon + full title (wraps to 2 lines only when it must).
-              Desktop: title alone, icon on the right as before. */}
-          <div className="flex items-start gap-1.5">
-            {Icon && <Icon className="md:hidden w-4 h-4 mt-px shrink-0 text-[#00A86B]" strokeWidth={1.8} fill="currentColor" fillOpacity={0.12} />}
-            <div className={`text-[12px] md:text-[13px] font-medium leading-[1.3] md:leading-tight line-clamp-2 md:line-clamp-none md:truncate transition-colors ${to ? 'text-[#64748B] group-hover:text-[#00A86B]' : 'text-[#64748B]'}`}>{title}</div>
-          </div>
-          {/* amount always on one line, scaled to the card on phones */}
-          <div className="mt-0.5 md:mt-1.5 pl-[5px] md:pl-0 text-[clamp(14px,4.2vw,18px)] md:text-[22px] font-bold text-[#0F172A] tabular-nums tracking-[-0.01em] leading-tight whitespace-nowrap overflow-hidden text-ellipsis">{value}</div>
-        </div>
-        {Icon && <Icon className={`hidden md:block ${DASH_ICON} shrink-0`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />}
+  const mobile = (
+    <div className="px-3 py-2.5">
+      <div className="flex items-start gap-1.5">
+        {Icon && <Icon className="w-4 h-4 mt-px shrink-0 text-[#00A86B]" strokeWidth={1.8} fill="currentColor" fillOpacity={0.12} />}
+        <div className="text-[12px] font-medium leading-[1.3] line-clamp-2 text-[#64748B]">{title}</div>
       </div>
+      <div className="mt-0.5 pl-[5px] text-[clamp(14px,4.2vw,18px)] font-bold text-[#0F172A] tabular-nums tracking-[-0.01em] leading-tight whitespace-nowrap overflow-hidden text-ellipsis">{value}</div>
     </div>
   );
-  if (to) return <Link to={to} className={`block ${className}`}>{inner}</Link>;
-  return className ? <div className={className}>{inner}</div> : inner;
+  // deskIcon/stacked change md+ only; phones keep the original icon and body
+  return <KpiCell title={title} value={value} icon={deskIcon || Icon} stacked={stacked} iconLg={iconLg} tone={tone} to={to} className={className} mobile={mobile} />;
 }
 
 /** Mobile donut: total in the centre, legend with value + share beside it. */
@@ -211,8 +320,8 @@ function MobileDonut({ data, centerLabel }: { data: { name: string; value: numbe
 
 function SectionHeading({ title, rightText }: any) {
   return (
-    <div className="flex justify-between items-center mt-4 mb-2.5">
-      <h3 className="text-[13px] font-bold text-[#0F172A]">{title}</h3>
+    <div className="flex justify-between items-end mt-4 mb-2.5 md:mb-2">
+      <h3 className="text-[13px] font-bold md:text-[14px] md:font-semibold md:tracking-[-0.01em] text-[#0F172A]">{title}</h3>
       {rightText && <span className="hidden md:inline text-[11px] font-medium text-[#94A3B8]">{rightText}</span>}
     </div>
   );
@@ -615,15 +724,15 @@ export function AdminDashboard() {
             <ShipmentsTab ship={ship} fmt={fmt} weightSplit={cardData?.weightSplit || []} couriersSplit={graphs?.couriersSplit || []} courierIcon={courierIcon} attempts={overview?.deliveryAttempts} onTime={overview?.onTimeStats} />
         {/* ── Row 3: Shipments Details ───────────────────────────────── */}
         <SectionHeading title="Shipments Details" />
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-          <MiniStatCard title="Total Shipments"   value={fmtN(ship.total)}           icon={Package}       iconColor="text-blue-500"    iconBg="bg-blue-50"    to={`${navBase}/orders/all${rangeQ}`} className="hidden md:block" />
-          <MiniStatCard title="Pending Pickups"   value={fmtN(ship.readyToShip)}     icon={ShoppingCart}  iconColor="text-purple-500"  iconBg="bg-purple-50"  to={`${navBase}/orders/ready-to-ship${rangeQ}`} />
-          <MiniStatCard title="In-Transit"        value={fmtN(ship.inTransit)}       icon={RefreshCcw}    iconColor="text-amber-500"   iconBg="bg-amber-50"   to={`${navBase}/orders/in-transit${rangeQ}`} />
-          <MiniStatCard title="Out For Delivery"  value={fmtN(ship.outForDelivery)}  icon={Truck}         iconColor="text-emerald-500" iconBg="bg-emerald-50" to={`${navBase}/orders/out-for-delivery${rangeQ}`} />
-          <MiniStatCard title="Delivered"         value={fmtN(ship.delivered)}       icon={CheckCircle2}  iconColor="text-purple-400"  iconBg="bg-purple-50"  to={`${navBase}/orders/delivered${rangeQ}`} />
-          <MiniStatCard title="Un-Delivered"      value={fmtN(ndr.undelivered)}         icon={AlertTriangle} iconColor="text-rose-500"    iconBg="bg-rose-50"    to={`${navBase}/ndr/undelivered${rangeQ}`} />
-          <MiniStatCard title="RTO In-Transit"    value={fmtN(ship.rtoInTransit)}    icon={RotateCcw}     iconColor="text-emerald-500" iconBg="bg-emerald-50" to={`${navBase}/orders/rto-in-transit${allTimeQ}`} />
-        </div>
+        <KpiGroup cols="grid-cols-2 md:grid-cols-4 lg:grid-cols-7">
+          <MiniStatCard title="Total Shipments" value={fmtN(ship.total)} deskIcon={Boxes} stacked           icon={Package}       iconColor="text-blue-500"    iconBg="bg-blue-50"    to={`${navBase}/orders/all${rangeQ}`} className="hidden md:block" />
+          <MiniStatCard title="Pending Pickups" value={fmtN(ship.readyToShip)} deskIcon={PackageOpen} stacked     icon={ShoppingCart}  iconColor="text-purple-500"  iconBg="bg-purple-50"  to={`${navBase}/orders/ready-to-ship${rangeQ}`} />
+          <MiniStatCard title="In-Transit"        value={fmtN(ship.inTransit)} deskIcon={Truck} stacked       icon={RefreshCcw}    iconColor="text-amber-500"   iconBg="bg-amber-50"   to={`${navBase}/orders/in-transit${rangeQ}`} />
+          <MiniStatCard title="Out For Delivery" value={fmtN(ship.outForDelivery)} deskIcon={Route} stacked  icon={Truck}         iconColor="text-emerald-500" iconBg="bg-emerald-50" to={`${navBase}/orders/out-for-delivery${rangeQ}`} />
+          <MiniStatCard title="Delivered"         value={fmtN(ship.delivered)} deskIcon={PackageCheck} stacked       icon={CheckCircle2}  tone="success" iconColor="text-purple-400"  iconBg="bg-purple-50"  to={`${navBase}/orders/delivered${rangeQ}`} />
+          <MiniStatCard title="Un-Delivered" value={fmtN(ndr.undelivered)} deskIcon={PackageX} stacked         icon={AlertTriangle} tone="critical" iconColor="text-rose-500"    iconBg="bg-rose-50"    to={`${navBase}/ndr/undelivered${rangeQ}`} />
+          <MiniStatCard title="RTO In-Transit" value={fmtN(ship.rtoInTransit)} deskIcon={Undo2} stacked    icon={RotateCcw}     tone="warning"     iconColor="text-emerald-500" iconBg="bg-emerald-50" to={`${navBase}/orders/rto-in-transit${allTimeQ}`} />
+        </KpiGroup>
           </>
         )}
 
@@ -640,13 +749,13 @@ export function AdminDashboard() {
                 </div>
                 <span className="text-[12px] text-[#94A3B8]">{filters.dateRange.label}</span>
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-                <MiniStatCard title="Total NDR"        value={fmtN(k.totalNdr)}        icon={AlertTriangle} to={`${navBase}/ndr/undelivered${rangeQ}`} />
-                <MiniStatCard title="Action Required"  value={fmtN(k.actionRequired)}  icon={FileText}      to={`${navBase}/ndr/action-required${rangeQ}`} />
-                <MiniStatCard title="Action Requested" value={fmtN(k.actionRequested)} icon={Package}       to={`${navBase}/ndr/action-requested${rangeQ}`} />
-                <MiniStatCard title="Delivered"        value={fmtN(k.ndrDelivered)}    icon={CheckCircle2}  to={`${navBase}/ndr/delivered${rangeQ}`} />
-                <MiniStatCard title="RTO Delivered"    value={fmtN(k.rto)}             icon={RotateCcw}     to={`${navBase}/orders/rto-delivered${rangeQ}`} />
-              </div>
+              <KpiGroup cols="grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+                <MiniStatCard title="Total NDR"        value={fmtN(k.totalNdr)} deskIcon={PackageX} stacked iconLg        icon={AlertTriangle} to={`${navBase}/ndr/undelivered${rangeQ}`} />
+                <MiniStatCard title="Action Required" value={fmtN(k.actionRequired)} deskIcon={ClipboardList} stacked iconLg  icon={FileText}      tone="warning"      to={`${navBase}/ndr/action-required${rangeQ}`} />
+                <MiniStatCard title="Action Requested" value={fmtN(k.actionRequested)} deskIcon={MessageSquareReply} stacked iconLg icon={Package}       to={`${navBase}/ndr/action-requested${rangeQ}`} />
+                <MiniStatCard title="Delivered"        value={fmtN(k.ndrDelivered)} deskIcon={PackageCheck} stacked iconLg    icon={CheckCircle2}  tone="success"  to={`${navBase}/ndr/delivered${rangeQ}`} />
+                <MiniStatCard title="RTO Delivered"    value={fmtN(k.rto)} deskIcon={Undo2} stacked iconLg             icon={RotateCcw}     tone="critical" to={`${navBase}/orders/rto-delivered${rangeQ}`} />
+              </KpiGroup>
               <NdrOutcomeCharts data={ndrOutcome.data} loading={ndrOutcome.loading} error={ndrOutcome.error} onRetry={ndrOutcome.retry} isSample={ndrOutcome.isSample}
                 onPickOutcome={(_branch, outcome) => navigate(`${navBase}/ndr/${outcome === 'delivered' ? 'delivered' : outcome === 'rto' ? 'rto-initiated' : 'undelivered'}${rangeQ}`)}
                 onPickMode={mode => navigate(`${navBase}/ndr/undelivered${rangeQ}&payment=${mode}`)} />
@@ -705,7 +814,7 @@ export function AdminDashboard() {
                           trend={`${monthGrowth}% vs last month`} isUp={parseFloat(monthGrowth) >= 0}
             Total Revenue → value={fmt(overview?.todaysRevenue)} icon={IndianRupee} trend="Last 30 days" isUp */}
         {/* ── Row 1b: Key metrics (seller 5 · admin 6, one row on desktop) ── */}
-        <div className={`grid gap-3 mb-3 grid-cols-2 md:grid-cols-3 ${isAdminView ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
+        <KpiGroup className="mb-3" cols={`grid-cols-2 md:grid-cols-3 ${isAdminView ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
           <StatCardWithTrend
             title="Total Orders" icon={CheckCircle2}
             value={fmtN(rangeOrders)}
@@ -728,10 +837,10 @@ export function AdminDashboard() {
             title="Avg. Ship Cost" icon={Truck}
             value={fmt(overview?.avgShippingCost)}
             trend="Selected range"
-            className={isAdminView ? 'flex' : 'hidden md:flex'}
+            className={isAdminView ? '' : 'hidden md:flex'}
           />
           <StatCardWithTrend
-            title="Delivery %" icon={Percent}
+            title="Delivery %" icon={Percent} tone="success"
             value={`${deliveryPct}%`}
             trend={`${fmtN(delivered)} of ${fmtN(totalShip)} shipments`}
           />
@@ -742,17 +851,16 @@ export function AdminDashboard() {
               trend="This month"
             />
           )}
-        </div>
+        </KpiGroup>
 
         {/* ── Row 2: Action Needed ───────────────────────────────────── */}
-        <SectionHeading title="Action Needed" />
-        <div className={`grid gap-3 grid-cols-2 sm:grid-cols-3 ${isAdminView ? 'lg:grid-cols-4 2xl:grid-cols-7' : 'lg:grid-cols-5'}`}>
+        <KpiGroup title="Action Needed" hint="Open items in the selected range" cols={`grid-cols-2 sm:grid-cols-3 ${isAdminView ? 'lg:grid-cols-4 2xl:grid-cols-7' : 'lg:grid-cols-5'}`}>
           <ActionCard title="Pickup Delays"
             value={fmtN(overview?.delayStats?.pickupDelays || 0)}
             icon={Clock} iconColor="text-amber-500" iconBg="bg-amber-50"
             to={`${navBase}/orders/ready-to-ship${rangeQ}`}
           />
-          <ActionCard title="Delayed Deliveries"
+          <ActionCard title="Late Deliveries" short="Delayed Deliveries" fullTitle="Delayed Deliveries"
             value={fmtN(overview?.delayStats?.delayedDeliveries || 0)}
             icon={AlertTriangle} iconColor="text-rose-500" iconBg="bg-rose-50"
             to={`${navBase}/orders/in-transit${rangeQ}`}
@@ -763,23 +871,23 @@ export function AdminDashboard() {
             to={`${navBase}/weight-discrepancy/pending${allTimeQ}`}
           />
           {isAdminView && (
-            <ActionCard title="Pending KYC/Docs"
+            <ActionCard title="KYC Pending" short="Pending KYC/Docs" fullTitle="Pending KYC / Documents"
               value={fmtN(actionCards?.pendingKYC)}
               icon={FileText} iconColor="text-blue-500" iconBg="bg-blue-50"
               to="/admin/users?kycStatus=pending"
             />
           )}
           {isAdminView && (
-            <ActionCard title="Negative Balance Sellers"
+            <ActionCard title="Negative Wallet" short="Negative Balance Sellers" fullTitle="Sellers with a negative wallet balance"
               value={fmtN(actionCards?.lowBalanceSellers)}
-              icon={CreditCard} iconColor="text-red-500" iconBg="bg-red-50"
+              icon={CreditCard} tone="critical" iconColor="text-red-500" iconBg="bg-red-50"
               to="/admin/users?balanceType=negative"
             />
           )}
           {/* TODO(backend): count of shipments with no tracking movement beyond the courier's threshold — not wired yet */}
-          <ActionCard title="Stuck Shipments" className="hidden md:block"
+          <ActionCard title="Stuck Shipments" fullTitle="Shipments with no tracking movement" className="hidden md:block"
             value={fmtN(overview?.delayStats?.stuckShipments || 0)}
-            icon={PackageX} iconColor="text-orange-500" iconBg="bg-orange-50"
+            icon={PackageX} tone="critical" iconColor="text-orange-500" iconBg="bg-orange-50"
             to={`${navBase}/orders/in-transit${rangeQ}`}
           />
           <ActionCard title="Pending NDR"
@@ -787,7 +895,7 @@ export function AdminDashboard() {
             icon={RotateCcw} iconColor="text-indigo-500" iconBg="bg-indigo-50"
             to={`${navBase}/ndr/action-required${rangeQ}`}
           />
-        </div>
+        </KpiGroup>
 
         {/* ── Overview analytics ─────────────────────────────────────── */}
         <OverviewInsights
@@ -798,14 +906,14 @@ export function AdminDashboard() {
           codSlot={isAdminView ? (
           <div>
                 <SectionHeading title="COD Status" rightText="Current balances (not date filtered)" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <MiniStatCard smallIcon title="Total COD Pending"  value={fmt(overview?.codTotal)}        icon={FileText}   iconColor="text-purple-500"  iconBg="bg-purple-50"  to={isAdminView ? `${navBase}/cod/all-cod-orders` : `${navBase}/cod`} />
+        <KpiGroup cols="grid-cols-2 md:grid-cols-4">
+          <MiniStatCard smallIcon title="Total COD Pending" value={fmt(overview?.codTotal)}        icon={FileText}   iconColor="text-purple-500"  iconBg="bg-purple-50"  to={isAdminView ? `${navBase}/cod/all-cod-orders` : `${navBase}/cod`} />
           {/* One seller: their last remittance. Whole platform: there is no single "last" one, so all-time remitted. */}
           <MiniStatCard smallIcon title={singleSeller ? 'Last COD Remitted' : 'Total COD Remitted'}
-            value={fmt(singleSeller ? overview?.lastCODRemitted : overview?.codRemittedTotal)} icon={RefreshCcw} iconColor="text-emerald-500" iconBg="bg-emerald-50" to={isAdminView ? `${navBase}/cod/seller-cod-remittance` : `${navBase}/cod`} />
+            value={fmt(singleSeller ? overview?.lastCODRemitted : overview?.codRemittedTotal)} icon={RefreshCcw} tone="success" iconColor="text-emerald-500" iconBg="bg-emerald-50" to={isAdminView ? `${navBase}/cod/seller-cod-remittance` : `${navBase}/cod`} />
           <MiniStatCard smallIcon title="COD Initiated"      value={fmt(overview?.codAvailable)}    icon={FileText}   iconColor="text-sky-500"     iconBg="bg-sky-50"     to={isAdminView ? `${navBase}/cod/all-cod-orders` : `${navBase}/cod`} />
           <MiniStatCard smallIcon title="COD To Be Remitted" value={fmt(overview?.codPending)}      icon={Clock}      iconColor="text-rose-400"    iconBg="bg-rose-50"    to={isAdminView ? `${navBase}/cod/seller-cod-remittance` : `${navBase}/cod`} />
-        </div>
+        </KpiGroup>
 
           </div>
           ) : undefined}
@@ -816,12 +924,12 @@ export function AdminDashboard() {
         {/* ── Row 5: Weight Discrepancy (admin) — sellers get the Weight & Remittance block below ── */}
         {isAdminView && <>
         <SectionHeading title="Weight Discrepancy Details" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <MiniStatCard title="Total Discrepancy"    value={fmtN(weightData.total)}                          icon={AlertTriangle} iconColor="text-teal-500"  iconBg="bg-teal-50"   to={`${navBase}/weight-discrepancy/all${allTimeQ}`} />
-          <MiniStatCard title="New Discrepancy"      value={fmtN(weightData.counts?.New || 0)}               icon={FileText}      iconColor="text-amber-500" iconBg="bg-amber-50"  to={`${navBase}/weight-discrepancy/pending${allTimeQ}`} />
-          <MiniStatCard title="Accepted Discrepancy" value={fmtN(weightData.counts?.Accepted || 0)}          icon={Package}       iconColor="text-blue-500"  iconBg="bg-blue-50"   to={`${navBase}/weight-discrepancy/complete${allTimeQ}`} />
-          <MiniStatCard title="Discrepancy Raised"   value={fmtN(weightData.counts?.DiscrepancyRaised || 0)} icon={AlertTriangle} iconColor="text-rose-500"  iconBg="bg-rose-50"   to={`${navBase}/weight-discrepancy/dispute${allTimeQ}`} />
-        </div>
+        <KpiGroup cols="grid-cols-2 md:grid-cols-4">
+          <MiniStatCard title="Total Discrepancy" value={fmtN(weightData.total)}                          icon={AlertTriangle} to={`${navBase}/weight-discrepancy/all${allTimeQ}`} />
+          <MiniStatCard title="New Discrepancy" value={fmtN(weightData.counts?.New || 0)}               icon={FileText}      tone="warning"  to={`${navBase}/weight-discrepancy/pending${allTimeQ}`} />
+          <MiniStatCard title="Accepted Discrepancy" value={fmtN(weightData.counts?.Accepted || 0)}          icon={Package}       tone="success"  to={`${navBase}/weight-discrepancy/complete${allTimeQ}`} />
+          <MiniStatCard title="Discrepancy Raised" value={fmtN(weightData.counts?.DiscrepancyRaised || 0)} icon={AlertTriangle} tone="critical" to={`${navBase}/weight-discrepancy/dispute${allTimeQ}`} />
+        </KpiGroup>
         </>}
 
         {/* ── Seller: Weight & Remittance (bottom of Overview) ─────── */}
@@ -831,31 +939,46 @@ export function AdminDashboard() {
           const wClosed = Math.max(wTotal - wOpen, 0);
           const panel = 'rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5 shadow-sm';
           // Colours are Tailwind classes (not inline styles) so the build-time dark theme maps them too.
+          // box/oValue/oIcon: the original phone boxes; tile/value: md+ divided row. Tailwind classes, so dark mode maps them.
           const TONES = {
-            slate:  { box: 'bg-[#F8FAFC] border-[#E2E8F0]', value: 'text-[#0F172A]', icon: 'text-[#64748B]' },
-            amber:  { box: 'bg-[#FFF7ED] border-[#FED7AA]', value: 'text-[#C2410C]', icon: 'text-[#EA580C]' },
-            green:  { box: 'bg-[#F0FDF4] border-[#BBF7D0]', value: 'text-[#047857]', icon: 'text-[#00A86B]' },
-            blue:   { box: 'bg-[#EFF6FF] border-[#BFDBFE]', value: 'text-[#1D4ED8]', icon: 'text-[#2563EB]' },
-            violet: { box: 'bg-[#F5F3FF] border-[#DDD6FE]', value: 'text-[#5B21B6]', icon: 'text-[#7C3AED]' },
+            slate:  { box: 'bg-[#F8FAFC] border-[#E2E8F0]', oValue: 'text-[#0F172A]', oIcon: 'text-[#64748B]', tile: 'bg-[#F1F5F9] text-[#475569]', value: 'text-[#0F172A]' },
+            amber:  { box: 'bg-[#FFF7ED] border-[#FED7AA]', oValue: 'text-[#C2410C]', oIcon: 'text-[#EA580C]', tile: 'bg-[#FFFBEB] text-[#D97706]', value: 'text-[#B45309]' },
+            green:  { box: 'bg-[#F0FDF4] border-[#BBF7D0]', oValue: 'text-[#047857]', oIcon: 'text-[#00A86B]', tile: 'bg-[#ECFDF5] text-[#059669]', value: 'text-[#047857]' },
+            blue:   { box: 'bg-[#EFF6FF] border-[#BFDBFE]', oValue: 'text-[#1D4ED8]', oIcon: 'text-[#2563EB]', tile: 'bg-[#F0FDF4] text-[#00A86B]', value: 'text-[#0F172A]' },
+            violet: { box: 'bg-[#F5F3FF] border-[#DDD6FE]', oValue: 'text-[#5B21B6]', oIcon: 'text-[#7C3AED]', tile: 'bg-[#F1F5F9] text-[#475569]', value: 'text-[#0F172A]' },
           } as const;
           const Stat = ({ value, label, short, icon: Icon, tone }: { value: string; label: string; short?: string; icon: any; tone: keyof typeof TONES }) => {
             const t = TONES[tone];
             return (
-              <div className={`min-w-0 rounded-xl border px-2.5 py-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row items-start sm:justify-between gap-1.5 sm:gap-3 ${t.box}`}>
-                {/* phones: small icon on top, then value and a wrapping label; sm+: value/label left, icon right */}
-                <Icon className={`sm:hidden w-5 h-5 shrink-0 ${t.icon}`} strokeWidth={1.6} fill="currentColor" fillOpacity={0.12} />
-                <div className="min-w-0 w-full">
-                  <div className={`text-[clamp(15px,4.4vw,18px)] sm:text-[22px] font-bold tabular-nums leading-tight break-words ${t.value}`}>{value}</div>
-                  <div className="mt-1 text-[11px] sm:text-[13px] leading-tight text-[#475569] break-words sm:truncate"><span className="sm:hidden">{short || label}</span><span className="hidden sm:inline">{label}</span></div>
+              <>
+                {/* phones (< md): the original tinted box */}
+                <div className={`md:hidden min-w-0 rounded-xl border px-2.5 py-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row items-start sm:justify-between gap-1.5 sm:gap-3 ${t.box}`}>
+                  <Icon className={`sm:hidden w-5 h-5 shrink-0 ${t.oIcon}`} strokeWidth={1.6} fill="currentColor" fillOpacity={0.12} />
+                  <div className="min-w-0 w-full">
+                    <div className={`text-[clamp(15px,4.4vw,18px)] sm:text-[22px] font-bold tabular-nums leading-tight break-words ${t.oValue}`}>{value}</div>
+                    <div className="mt-1 text-[11px] sm:text-[13px] leading-tight text-[#475569] break-words sm:truncate"><span className="sm:hidden">{short || label}</span><span className="hidden sm:inline">{label}</span></div>
+                  </div>
+                  <Icon className={`hidden sm:block w-7 h-7 shrink-0 ${t.oIcon}`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
                 </div>
-                <Icon className={`hidden sm:block w-7 h-7 md:w-8 md:h-8 shrink-0 ${t.icon}`} strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
-              </div>
+                {/* md+: one cell of a divided row — tile + figure, left-aligned so the cell has no dead space */}
+                <div className="hidden md:flex min-w-0 px-5 py-4 items-center gap-3.5">
+                  <span aria-hidden className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${t.tile}`}>
+                    <Icon className="w-6 h-6" strokeWidth={1.75} />
+                  </span>
+                  <div className="min-w-0">
+                    <div className={`text-[22px] font-bold tracking-[-0.02em] tabular-nums leading-7 whitespace-nowrap ${t.value}`} title={value}>{value}</div>
+                    <div className="mt-0.5 text-[12.5px] leading-4 text-[#64748B] truncate" title={label}>{short || label}</div>
+                  </div>
+                </div>
+              </>
             );
           };
           return (
             <section className="mt-6">
               <h3 className="mb-3 text-[15px] font-semibold text-[#0F172A]">Weight &amp; Remittance</h3>
-              <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-3 sm:gap-4">
+
+              {/* phones (< md): the original stacked panels, unchanged */}
+              <div className="md:hidden grid grid-cols-1 gap-3 sm:gap-4">
                 <div className={panel}>
                   <h4 className="text-[14px] font-semibold text-[#0F172A]">Weight Discrepancies</h4>
                   <p className="text-[12px] text-[#94A3B8]">Billed weight vs. declared weight disputes</p>
@@ -874,6 +997,40 @@ export function AdminDashboard() {
                   </div>
                 </div>
               </div>
+
+              {/* md+: two compact panels — title bar and one divided figures row. Columns are sized 3:2
+                  to match the number of figures, so every figure cell is the same width. */}
+              {(() => {
+                const shell = 'flex flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden';
+                const head = (title: string, action?: React.ReactNode) => (
+                  <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-[#EEF2F6]">
+                    <h4 className="text-[14px] font-semibold text-[#0F172A] leading-5">{title}</h4>
+                    {action}
+                  </div>
+                );
+                return (
+                  <div className="hidden md:grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-4 items-stretch">
+                    <div className={shell}>
+                      {head('Weight Discrepancies')}
+                      <div className="flex-1 grid grid-cols-3 divide-x divide-[#EEF2F6]">
+                        <Stat value={fmtN(wTotal)} label="Total Discrepancies" short="Total" icon={Scale} tone="slate" />
+                        <Stat value={fmtN(wOpen)} label="Open Discrepancies" short="Open" icon={AlertTriangle} tone="amber" />
+                        <Stat value={fmtN(wClosed)} label="Closed Discrepancies" short="Closed" icon={CheckCircle2} tone="green" />
+                      </div>
+                    </div>
+                    <div className={shell}>
+                      {head('COD Remittance',
+                        <Link to="/user/seller-remittance/early-cod" className="group shrink-0 inline-flex items-center gap-1 h-7 pl-2 pr-1.5 rounded-full bg-[#ECFDF5] text-[12px] font-semibold text-[#047857] hover:bg-[#D1FAE5] transition-colors">
+                          <Zap className="w-3.5 h-3.5" />Get Early COD<ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                        </Link>)}
+                      <div className="flex-1 grid grid-cols-2 divide-x divide-[#EEF2F6]">
+                        <Stat value={fmt(overview?.codPending)} label="Upcoming Remittance" short="Upcoming Remittance" icon={Wallet} tone="blue" />
+                        <Stat value={fmt(overview?.lastCODRemitted)} label="Last Remitted" icon={Landmark} tone="violet" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
           );
         })()}

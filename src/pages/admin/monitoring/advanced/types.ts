@@ -2,7 +2,7 @@
    All aggregation happens on the server; the page only renders. Dates are India time (YYYY-MM-DD),
    timestamps are ISO strings. */
 
-export type Team = 'all' | 'sales' | 'operations';
+export type Team = 'all' | 'sales' | 'operations' | 'kam';
 export type Source = 'all' | 'app' | 'web';
 export type RangePreset = 'today' | 'yesterday' | 'this_week' | 'last_7' | 'this_month' | 'last_month' | 'custom';
 export type ReportView = 'overview' | 'calls' | 'gaps' | 'employees' | 'attendance';

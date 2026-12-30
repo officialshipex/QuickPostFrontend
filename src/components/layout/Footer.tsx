@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { FooterWordmark } from './FooterWordmark';
 import { Link } from 'react-router-dom';
 
 // Inline Tabler Icons (Lucide-like)
@@ -127,7 +128,7 @@ export function Footer({ hideCta = false }: { hideCta?: boolean }) {
   }, []);
 
   return (
-    <footer ref={footerRef} className="overflow-hidden bg-transparent" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <footer ref={footerRef} className="overflow-hidden bg-transparent" style={{ fontFamily: 'var(--font-sans)' }}>
       
       {/* ================= ZONE 1: CTA STRIP ================= */}
       {!hideCta && <div className="bg-[#1D9E75] footer-zone-1 relative z-10 border-b border-white/15">
@@ -158,7 +159,7 @@ export function Footer({ hideCta = false }: { hideCta?: boolean }) {
       <MobileFooter />
 
       <div className="hidden md:block bg-[#0A0F0D] rounded-t-[40px] footer-zone-2">
-        <div className="max-w-[1240px] mx-auto px-10 pt-[72px] pb-[56px]">
+        <div className="max-w-[1240px] mx-auto px-10 pt-[72px] pb-[28px]">
           <div className="grid grid-cols-[1.35fr_1fr_1fr_1fr] gap-12">
 
             {/* Brand + reach us */}
@@ -210,8 +211,11 @@ export function Footer({ hideCta = false }: { hideCta?: boolean }) {
           </div>
         </div>
 
+        {/* Dotted wordmark with a soft moving light (desktop), above the © line */}
+        <FooterWordmark />
+
         {/* Bottom bar */}
-        <div className="footer-zone-3 border-t border-white/10">
+        <div className="footer-zone-3">
           <div className="max-w-[1240px] mx-auto px-10 py-6 flex items-center justify-between gap-6">
             <div className="min-w-0">
               <p className="text-[13.5px] text-white/60">

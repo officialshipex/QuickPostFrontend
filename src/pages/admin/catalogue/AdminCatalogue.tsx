@@ -336,12 +336,16 @@ export function AdminCatalogue() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3">
               {stats.map((s, i) => (
                 <motion.div key={s.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2">
+                  className="group rounded-xl border border-[#E2E8F0] px-3 py-2.5 md:px-5 md:py-2.5 flex items-center justify-between gap-2 md:gap-4 md:bg-white md:border-[#EEF2F6] md:shadow-[0_1px_2px_rgba(16,24,40,0.04),0_6px_18px_-10px_rgba(16,24,40,0.10)] md:transition-[border-color,box-shadow] md:duration-200 md:hover:border-[#E2E8F0] md:hover:shadow-[0_2px_4px_rgba(16,24,40,0.05),0_12px_24px_-12px_rgba(16,24,40,0.16)]">
                   <div className="min-w-0">
-                    <div className="text-[11.5px] md:text-[12px] font-medium text-[#64748B] leading-tight md:truncate">{s.label}</div>
-                    <div className="text-[18px] md:text-[20px] font-bold text-[#0F172A] tabular-nums leading-tight mt-0.5 truncate">{s.value}</div>
+                    <div className="text-[11.5px] md:text-[12.5px] font-medium text-[#64748B] leading-tight md:truncate">{s.label}</div>
+                    <div className="text-[18px] md:text-[22px] font-bold md:tracking-[-0.02em] text-[#0F172A] tabular-nums leading-tight md:leading-none mt-0.5 md:mt-1.5 truncate">{s.value}</div>
                   </div>
-                  <span className={`w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center shrink-0 ${s.warn ? 'bg-[#FFF7ED] text-[#EA580C]' : 'bg-[#F0FDF4] text-[#00A86B]'}`}><s.icon className="w-4 h-4" /></span>
+                  {/* phones: the original small tile; md+: a larger neutral tile with a duotone icon (amber stays for low stock) */}
+                  <span className={`md:hidden w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${s.warn ? 'bg-[#FFF7ED] text-[#EA580C]' : 'bg-[#F0FDF4] text-[#00A86B]'}`}><s.icon className="w-4 h-4" /></span>
+                  <span aria-hidden className={`hidden md:flex w-11 h-11 rounded-xl border items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${s.warn ? 'bg-[#FFF7ED] border-[#FDE7CF] text-[#EA580C]' : 'bg-[#F8FAFC] border-[#EEF2F6] text-[#334155] group-hover:text-[#0F172A]'}`}>
+                    <s.icon className="w-[22px] h-[22px]" strokeWidth={1.6} fill="currentColor" fillOpacity={0.08} />
+                  </span>
                 </motion.div>
               ))}
             </div>

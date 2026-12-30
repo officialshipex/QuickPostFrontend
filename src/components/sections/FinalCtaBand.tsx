@@ -52,7 +52,7 @@ function DottedCycle({ spin }: { spin: boolean }) {
 
 export function FinalCtaBand() {
   return (
-    <section className="relative bg-[#F4F7F5] px-4 md:px-8 py-12 md:py-20 overflow-hidden" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <section className="relative bg-[#F4F7F5] px-4 md:px-8 py-12 md:py-20 overflow-hidden" style={{ fontFamily: 'var(--font-sans)' }}>
       <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:radial-gradient(#C7D7CF_1.2px,transparent_1.2px)] [background-size:20px_20px] [mask-image:radial-gradient(ellipse_at_center,#000_35%,transparent_85%)]" />
       <div className="relative max-w-[1200px] mx-auto rounded-[28px] md:rounded-[36px] bg-[#00A86B] overflow-hidden">
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_80%_at_80%_0%,#00C47A_0%,transparent_60%),linear-gradient(180deg,#00A86B_0%,#008F5B_100%)]" />

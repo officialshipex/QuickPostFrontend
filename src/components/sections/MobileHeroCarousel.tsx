@@ -366,7 +366,7 @@ export function MobileHeroCarousel({ onStart }: { onStart: () => void }) {
   };
 
   return (
-    <div className="relative" style={{ fontFamily: 'Roboto, sans-serif' }}>
+    <div className="relative" style={{ fontFamily: 'var(--font-sans)' }}>
       <AnimatePresence mode="wait" initial={false}>
         {isIntro ? (
           <motion.div

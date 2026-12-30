@@ -33,6 +33,7 @@ import { CodAdjustmentBadge, CodAdjustmentNotes, CodRecoveryBanner, CodReversals
 import { BankHolidaysModal } from '../../components/cod/BankHolidaysModal';
 import { PaidByLine, PaymentHistoryModal, ReopenRemittanceModal } from '../../components/cod/CodPaymentHistory';
 import { CalendarOff } from 'lucide-react';
+import { SummaryCards } from '../../components/ui/SummaryCards';
 
 const ADMIN_TABS = [
   { name: 'All COD Orders' },
@@ -1233,28 +1234,13 @@ Type NOT SENT to confirm:`,
 
           {(activeTab === 'Seller COD Remittance' || activeTab === 'COD Remittance') && (
             <>
-              <div className="hidden md:flex p-4 border-b border-[#E2E8F0] bg-[#F8FAFC]/30 flex-nowrap overflow-x-auto gap-4 no-scrollbar">
-                <div className="flex-1 min-w-[200px] bg-[#F0F9FF] rounded-xl p-3 border border-[#E0F2FE] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#DBEAFE] flex items-center justify-center shrink-0"><Wallet className="w-4 h-4 text-[#3B82F6]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(sellerSummary.CODToBeRemitted)}</div><div className="text-[10px] font-semibold text-[#64748B]">COD To Be Remitted</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#FAF5FF] rounded-xl p-3 border border-[#F3E8FF] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#F3E8FF] flex items-center justify-center shrink-0"><Send className="w-4 h-4 text-[#A855F7]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(sellerSummary.LastCodRemmited)}</div><div className="text-[10px] font-semibold text-[#64748B]">Last COD Remitted</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#F0FDFA] rounded-xl p-3 border border-[#CCFBF1] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#CCFBF1] flex items-center justify-center shrink-0"><Banknote className="w-4 h-4 text-[#14B8A6]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(sellerSummary.TotalCODRemitted)}</div><div className="text-[10px] font-semibold text-[#64748B]">Total COD Remitted</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#FEFCE8] rounded-xl p-3 border border-[#FEF08A] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#FEF08A] flex items-center justify-center shrink-0"><MinusCircle className="w-4 h-4 text-[#EAB308]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(sellerSummary.TotalDeductionfromCOD)}</div><div className="text-[10px] font-semibold text-[#64748B]">Total Deduction</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#F8F5FF] rounded-xl p-3 border border-[#F3EFFF] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#EADDFF] flex items-center justify-center shrink-0"><Clock className="w-4 h-4 text-[#8B5CF6]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(sellerSummary.RemittanceInitiated)}</div><div className="text-[10px] font-semibold text-[#64748B]">Remittance Initiated</div></div>
-                </div>
-              </div>
+              <SummaryCards items={[
+                { label: 'COD To Be Remitted', value: fmtCurrency(sellerSummary.CODToBeRemitted), caption: 'Due in the next payout', icon: Wallet, tone: 'brand' },
+                { label: 'Last COD Remitted', value: fmtCurrency(sellerSummary.LastCodRemmited), caption: 'Most recent payout', icon: Send, tone: 'success' },
+                { label: 'Total COD Remitted', value: fmtCurrency(sellerSummary.TotalCODRemitted), caption: 'Paid out to date', icon: Banknote, tone: 'success' },
+                { label: 'Total Deduction', value: fmtCurrency(sellerSummary.TotalDeductionfromCOD), caption: 'Adjusted from COD', icon: MinusCircle, tone: 'neutral' },
+                { label: 'Remittance Initiated', value: fmtCurrency(sellerSummary.RemittanceInitiated), caption: 'Payout in process', icon: Clock, tone: 'warning' },
+              ]} />
 
               {/* Mobile Stat Cards */}
               <div className="md:hidden border-b border-[#E2E8F0] bg-white">
@@ -1319,20 +1305,11 @@ Type NOT SENT to confirm:`,
           )}
           {activeTab === 'Courier COD Remittance' && (
             <>
-              <div className="hidden md:flex p-4 border-b border-[#E2E8F0] bg-[#F8FAFC]/30 flex-nowrap overflow-x-auto gap-4 no-scrollbar">
-                <div className="flex-1 min-w-[200px] bg-[#F0F9FF] rounded-xl p-3 border border-[#E0F2FE] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#DBEAFE] flex items-center justify-center shrink-0"><Banknote className="w-4 h-4 text-[#3B82F6]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(courierSummary.totalCODAmount)}</div><div className="text-[10px] font-semibold text-[#64748B]">Total Courier COD</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#FEFCE8] rounded-xl p-3 border border-[#FEF08A] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#FEF08A] flex items-center justify-center shrink-0"><MinusCircle className="w-4 h-4 text-[#EAB308]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(courierSummary.paidCODAmount)}</div><div className="text-[10px] font-semibold text-[#64748B]">Paid COD Amount</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#FAF5FF] rounded-xl p-3 border border-[#F3E8FF] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#F3E8FF] flex items-center justify-center shrink-0"><Send className="w-4 h-4 text-[#A855F7]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(courierSummary.pendingCODAmount)}</div><div className="text-[10px] font-semibold text-[#64748B]">Pending COD Amount</div></div>
-                </div>
-              </div>
+              <SummaryCards items={[
+                { label: 'Total Courier COD', value: fmtCurrency(courierSummary.totalCODAmount), caption: 'Collected by couriers', icon: Banknote, tone: 'brand' },
+                { label: 'Paid COD Amount', value: fmtCurrency(courierSummary.paidCODAmount), caption: 'Received from couriers', icon: Check, tone: 'success' },
+                { label: 'Pending COD Amount', value: fmtCurrency(courierSummary.pendingCODAmount), caption: 'Yet to be received', icon: Clock, tone: 'warning' },
+              ]} />
 
               {/* Mobile Stat Cards */}
               <div className="md:hidden border-b border-[#E2E8F0] bg-white">
@@ -1376,20 +1353,11 @@ Type NOT SENT to confirm:`,
           )}
           {activeTab === 'All COD Orders' && (
             <>
-              <div className="hidden md:flex p-4 border-b border-[#E2E8F0] bg-[#F8FAFC]/30 flex-nowrap overflow-x-auto gap-4 no-scrollbar">
-                <div className="flex-1 min-w-[200px] bg-[#F0F9FF] rounded-xl p-3 border border-[#E0F2FE] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#DBEAFE] flex items-center justify-center shrink-0"><Banknote className="w-4 h-4 text-[#3B82F6]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(codSummary.totalCODAmount)}</div><div className="text-[10px] font-semibold text-[#64748B]">Total COD Amount</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#F0FDFA] rounded-xl p-3 border border-[#CCFBF1] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#CCFBF1] flex items-center justify-center shrink-0"><Check className="w-4 h-4 text-[#14B8A6]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(codSummary.paidCODAmount)}</div><div className="text-[10px] font-semibold text-[#64748B]">Paid COD Amount</div></div>
-                </div>
-                <div className="flex-1 min-w-[200px] bg-[#FEFCE8] rounded-xl p-3 border border-[#FEF08A] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#FEF08A] flex items-center justify-center shrink-0"><Clock className="w-4 h-4 text-[#EAB308]" /></div>
-                  <div><div className="text-[14px] font-bold text-[#0F172A]">{fmtCurrency(codSummary.pendingCODAmount)}</div><div className="text-[10px] font-semibold text-[#64748B]">Pending COD Amount</div></div>
-                </div>
-              </div>
+              <SummaryCards items={[
+                { label: 'Total COD Amount', value: fmtCurrency(codSummary.totalCODAmount), caption: 'All COD orders', icon: Banknote, tone: 'brand' },
+                { label: 'Paid COD Amount', value: fmtCurrency(codSummary.paidCODAmount), caption: 'Remitted', icon: Check, tone: 'success' },
+                { label: 'Pending COD Amount', value: fmtCurrency(codSummary.pendingCODAmount), caption: 'Awaiting remittance', icon: Clock, tone: 'warning' },
+              ]} />
 
               {/* Mobile Stat Cards */}
               <div className="md:hidden border-b border-[#E2E8F0] bg-white">
