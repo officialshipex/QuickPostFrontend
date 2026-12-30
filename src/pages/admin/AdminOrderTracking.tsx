@@ -22,6 +22,7 @@ import { RaiseDisputeModal } from '../../components/weightDispute/RaiseDisputeMo
 import { NdrActionModal } from './NdrActionModal';
 import { NdrStatusModal } from './NdrStatusModal';
 import { disputeTimeLeft } from '../../utils/weightDispute';
+import { CourierWeightPhotosButton, type CourierWeightPhoto } from '../../components/weightDispute/CourierWeightPhotos';
 
 // Milestone timeline icons are looked up dynamically by name (see getMilestonesFromStatus).
 const MILESTONE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -156,6 +157,7 @@ export interface DiscrepancyData {
   disputeDeadline?: string | null;
   disputeImages?: Record<string, string> | null;
   discrepancyDeclinedReason?: string;
+  courierWeightImages?: CourierWeightPhoto[] | null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -1360,6 +1362,7 @@ export function AdminOrderTracking() {
                               ? `Dispute raised. Status: ${discrepancy.clientStatus}.`
                               : 'Weight discrepancy detected on this shipment.'}
                           </span>
+                          <CourierWeightPhotosButton photos={discrepancy.courierWeightImages} />
                         </div>
                         {isDisputeDeclined ? (
                           <span className="bg-red-50 text-red-700 text-[10px] leading-4 font-semibold px-3 py-1 rounded-full border border-red-200 shrink-0">

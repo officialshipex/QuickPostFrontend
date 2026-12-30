@@ -31,6 +31,7 @@ import { CourierLogo } from '../../components/ui/CourierLogo';
 import { SharedUploadModal } from '../../components/ui/SharedUploadModal';
 import { AnchoredMenu } from '../../components/ui/AnchoredMenu';
 import { RaiseDisputeModal, DisputeEvidence } from '../../components/weightDispute/RaiseDisputeModal';
+import { CourierWeightPhotosButton } from '../../components/weightDispute/CourierWeightPhotos';
 import { disputeTimeLeft } from '../../utils/weightDispute';
 import { useShippingMode } from '../../context/shippingMode';
 import { ShipmentStatusBadge, SellerWalletHover } from '../../components/admin/weight/DiscrepancyLiveInfo';
@@ -1277,14 +1278,17 @@ export function AdminWeightDiscrepancy() {
                           </span>
                         </td>
 
-                        {/* Details — always shown for dispute-raised rows */}
+                        {/* Details — always shown for dispute-raised rows; the courier's weighing photo when it sent one */}
                         <td className="p-3 text-center">
+                          <div className="flex flex-col items-center gap-1">
                           {(isDisputeRaised || isDeclined) && (
                             <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null, declinedReason: isDeclined ? (order.discrepancyDeclinedReason || '') : null })}
                               className="text-[#00A86B] font-semibold text-xs hover:underline">
                               Details
                             </button>
                           )}
+                          <CourierWeightPhotosButton photos={order.courierWeightImages} />
+                          </div>
                         </td>
 
                         {/* Actions */}
@@ -1456,8 +1460,9 @@ export function AdminWeightDiscrepancy() {
                         </div>
 
                         {/* Actions row — only rendered when there's something to show */}
-                        {(isDisputeRaised || isDeclined || (!isAdminView && isPending) || hasAdminRowActions(order)) && (
+                        {(isDisputeRaised || isDeclined || (!isAdminView && isPending) || hasAdminRowActions(order) || order.courierWeightImages?.length > 0) && (
                           <div className="flex items-center gap-2 mt-2">
+                            <CourierWeightPhotosButton photos={order.courierWeightImages} block />
                             {(isDisputeRaised || isDeclined) && (
                               <button onClick={() => setDetailsModal({ open: true, text: order.text || '', imageUrl: order.imageUrl || '', images: order.disputeImages || null, declinedReason: isDeclined ? (order.discrepancyDeclinedReason || '') : null })}
                                 className="flex-1 h-8 rounded-full border border-[#E2E8F0] text-[#475569] text-[11px] font-bold hover:bg-[#F8FAFC] transition-colors">
