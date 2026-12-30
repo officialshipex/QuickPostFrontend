@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { apiClient } from '../../services/apiClient';
 import { TabCountPill } from '../../components/ui/TabCountPill';
+import { tabPillCls, TAB_TRACK_MD } from '../../components/ui/tabPillClass';
 import { Toast } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { getToken } from '../../utils/session';
@@ -558,12 +559,12 @@ export function AdminNDR() {
         <div className="bg-white relative z-50 shrink-0">
           <div className="hidden md:flex items-center px-6 py-2 border-b border-[#E2E8F0]">
             <div className="flex items-center flex-1 min-w-0">
-              <div className="flex gap-1 items-center min-w-0 bg-[#F7FEFC] rounded-full p-1.5">
+              <div className={`flex gap-1 items-center min-w-0 bg-[#F7FEFC] rounded-full p-1.5 ${TAB_TRACK_MD}`}>
                 <div className="flex gap-1 items-center overflow-x-auto no-scrollbar min-w-0">
                   {TABS.map(tab => (
                     <button key={tab} onClick={() => handleTabChange(tab)}
                       ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
-                      className={`group relative px-4 py-2 text-[14px] md:text-[13px] font-semibold md:font-bold transition-colors whitespace-nowrap rounded-full cursor-pointer inline-flex items-center ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
+                      className={tabPillCls(activeTab === tab)}>
                       <span>{tab}</span>
                       <TabCountPill value={tabCounts[tab]} active={activeTab === tab} />
                     </button>

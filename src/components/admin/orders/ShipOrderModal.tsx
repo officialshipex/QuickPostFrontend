@@ -19,14 +19,16 @@ const TXT = {
 // Substring-based logo lookup (matches old UI getCarrierLogo logic)
 const getLogoForCourier = (serviceName: string): string => {
   const n = (serviceName || '').toLowerCase();
-  if (n.includes('delhivery'))  return '/brands/delhivery.png';
-  if (n.includes('bluedart'))   return '/brands/bluedart.png';
-  if (n.includes('shadowfax'))  return '/brands/shadowfax.png';
-  if (n.includes('xpressbees')) return '/brands/xpressbees.png';
-  if (n.includes('shiprocket')) return '/brands/shiprocket.jpg';
-  if (n.includes('shree'))      return '/brands/shree_maruti.jpg';
-  if (n.includes('dtdc'))       return '/brands/dtdc.png';
-  if (n.includes('ekart'))      return '/brands/ekart.png';
+  // /brands/trim/*: the same logos with the empty margins cropped, so they fill the tile and stay sharp
+  if (n.includes('delhivery'))  return '/brands/trim/delhivery.png';
+  if (n.includes('bluedart') || n.includes('blue dart')) return '/brands/trim/bluedart.png';
+  if (n.includes('shadowfax'))  return '/brands/trim/shadowfax.png';
+  if (n.includes('xpressbees')) return '/brands/trim/xpressbees.png';
+  if (n.includes('shiprocket')) return '/brands/trim/shiprocket.png';
+  if (n.includes('shree'))      return '/brands/trim/shree_maruti.png';
+  if (n.includes('dtdc'))       return '/brands/trim/dtdc.png';
+  if (n.includes('ekart'))      return '/brands/trim/ekart.png';
+  if (n.includes('gati'))       return '/brands/gati.svg';
   if (n.includes('ecom'))       return '/brands/ecom_express.png';
   if (n.includes('nimbus'))     return '/brands/nimbuspost.png';
   return '';
@@ -587,22 +589,28 @@ export function ShipOrderModal({ order, onClose, onShipped, cargo = false }: Shi
                       const isCheapest = item.courierServiceName === cheapestServiceName;
                       return (
                         <motion.div
-                          key={item.courierServiceName}
-                          initial={{ opacity: 0, y: 8 }}
+                          key={`${activeTab}-${item.courierServiceName}`}
+                          initial={{ opacity: 0, y: 14 }}
                           animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.2, delay: Math.min(i * 0.04, 0.3) }}
-                          className={`relative grid grid-cols-[1.7fr_1fr_1fr_1fr_1fr_0.9fr] gap-2 items-center px-5 py-4 border-b last:border-b-0 transition-colors ${isCheapest ? 'bg-[#F0FDF4] border-[#BBF7D0] border-l-4 border-l-[#00A86B] pl-4' : 'border-[#F1F5F9] hover:bg-[#F8FAFC]'}`}
+                          transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1], delay: Math.min(i * 0.05, 0.4) }}
+                          className={`group relative grid grid-cols-[1.7fr_1fr_1fr_1fr_1fr_0.9fr] gap-2 items-center px-5 py-4 border-b last:border-b-0 transition-colors duration-200 ${isCheapest ? 'bg-[#F0FDF4] border-[#BBF7D0] border-l-4 border-l-[#00A86B] pl-4' : 'border-[#F1F5F9] hover:bg-[#F8FAFC]'}`}
                         >
                           {/* Courier logo + name */}
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-[8px] border border-[#E2E8F0] bg-white flex items-center justify-center shrink-0 overflow-hidden">
+                            <motion.div
+                              initial={{ opacity: 0, scale: 0.8, rotate: -6 }}
+                              animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                              transition={{ type: 'spring', stiffness: 380, damping: 22, delay: Math.min(i * 0.05, 0.4) + 0.08 }}
+                              whileHover={{ scale: 1.08, y: -1 }}
+                              className="w-[76px] h-10 rounded-[10px] border border-[#E2E8F0] bg-white px-1.5 py-1 flex items-center justify-center shrink-0 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-shadow duration-200 group-hover:shadow-[0_4px_12px_-4px_rgba(15,23,42,0.18)] group-hover:border-[#CBD5E1]"
+                            >
                               {logo ? (
-                                <img src={logo} alt={item.courierServiceName} className="max-w-full max-h-full object-contain"
+                                <img src={logo} alt={item.courierServiceName} loading="lazy" decoding="async" className="max-w-full max-h-full object-contain"
                                   onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                               ) : (
-                                <Truck className="w-4 h-4 text-[#94A3B8]" />
+                                <Truck className="w-5 h-5 text-[#94A3B8]" />
                               )}
-                            </div>
+                            </motion.div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <p className={`${TXT.label} text-[#0F172A] truncate`}>{item.courierServiceName}</p>

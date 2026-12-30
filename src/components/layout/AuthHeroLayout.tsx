@@ -10,12 +10,16 @@ interface AuthHeroLayoutProps {
   /** 'top': the form sits near the top of the section (Login) instead of centred against the tall left column,
       so it is fully visible on a laptop screen without scrolling. */
   formPosition?: 'center' | 'top';
+  /** Decorative layer rendered behind the content, inside the section. */
+  backdrop?: ReactNode;
 }
 
-export function AuthHeroLayout({ children, showInlineLogo = true, formPosition = 'center' }: AuthHeroLayoutProps) {
+export function AuthHeroLayout({ children, showInlineLogo = true, formPosition = 'center', backdrop }: AuthHeroLayoutProps) {
   return (
     <section className={`relative min-h-screen bg-[#00A86B] overflow-hidden pb-16 ${showInlineLogo ? 'pt-8' : 'pt-[88px]'}`}>
-      <div className="container mx-auto px-6 md:px-12 max-w-7xl">
+      {/* optional decorative layer behind the content (e.g. the landing page's petal shower) */}
+      {backdrop}
+      <div className="relative z-10 container mx-auto px-6 md:px-12 max-w-7xl">
         {/* Header / Logo — hidden when the page Navbar handles branding.
             Same logo image the Navbar uses (white variant, for contrast
             against this section's solid green background) — this used to be

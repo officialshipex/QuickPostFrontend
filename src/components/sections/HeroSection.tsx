@@ -6,6 +6,7 @@ import { SignupCard } from '../forms/SignupCard';
 import { SignupCardMobile } from '../forms/SignupCardMobile';
 import { LiveLogisticsConsole } from './LiveLogisticsConsole';
 import { MobileHeroCarousel } from './MobileHeroCarousel';
+import { HeroPetals } from './HeroPetals';
 
 interface HeroSectionProps {
   /** Skip straight to the signup form (e.g. deep-linked from a "Get Started" CTA elsewhere on the page). */
@@ -35,7 +36,7 @@ export function HeroSection({ openSignupOnMount = false }: HeroSectionProps) {
 
       {/* Desktop: 3D flip card (Live Logistics Console <-> Signup) inside AuthHeroLayout */}
       <div className="hidden md:block">
-        <AuthHeroLayout showInlineLogo={false}>
+        <AuthHeroLayout showInlineLogo={false} backdrop={<HeroPetals split={0.5} />}>
           <>
             {/* 3D Flip Card Styles */}
             <style>{`

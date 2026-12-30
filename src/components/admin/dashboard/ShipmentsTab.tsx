@@ -1,6 +1,6 @@
 import { getCourierBrandLogo } from '../../../utils/courierLogo';
 import { useState } from 'react';
-import { BadgeCheck, Boxes, Info } from 'lucide-react';
+import { Info, Container, PackageCheck, OctagonAlert } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { PieChart, Pie, Cell } from 'recharts';
 import { VsSplit } from './OverviewInsights';
@@ -37,7 +37,108 @@ function Figure({ label, value, sub, subColor = '#94A3B8' }: { label: string; va
 const WEIGHT_COLORS = ['#6D4FC2', '#0DB25B', '#2F80ED', '#F5843B', '#38B6F0', '#7C5E4A', '#E8365D', '#94A3B8'];
 
 type Slice = { name: string; value: number; color: string };
+/** Shipments tab headline card: neutral white card with soft edges — label, then the full figure, a neutral icon tile on
+    the right, and (when given) a slim progress bar for the rate pinned to the bottom. Colour only on the bar. */
+const KPI_TONE = {
+  green: { bar: 'bg-[#0DB25B]' },
+  amber: { bar: 'bg-[#F59E0B]' },
+} as const;
+function KpiTile({ icon: Icon, tone, label, value, share, hint }: {
+  icon: React.ElementType; tone: keyof typeof KPI_TONE; label: string; value: number;
+  /** 0–100; shows the progress bar + % when present */ share?: number; hint?: string;
+}) {
+  const t = KPI_TONE[tone];
+  const pct = share == null ? null : Math.max(0, Math.min(100, share));
+  return (
+    <section title={hint}
+      className="min-w-0 h-full flex flex-col bg-white rounded-2xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)] px-4 py-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-medium text-[#64748B] leading-4 truncate">{label}</h3>
+          <div className="mt-1.5 text-[26px] font-bold text-[#0F172A] tabular-nums leading-8 tracking-[-0.02em] truncate">{value.toLocaleString('en-IN')}</div>
+        </div>
+        <span aria-hidden className="w-12 h-12 rounded-2xl bg-[#F8FAFC] border border-[#EEF2F6] text-[#334155] flex items-center justify-center shrink-0"><Icon className="w-7 h-7" strokeWidth={1.5} fill="currentColor" fillOpacity={0.08} /></span>
+      </div>
+      {pct != null && (
+        <div className="mt-auto pt-3 flex items-center gap-2.5">
+          <div className="flex-1 h-1.5 rounded-full bg-[#EEF2F7] overflow-hidden" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`${label} share`}>
+            <motion.div className={`h-full rounded-full ${t.bar}`} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }} />
+          </div>
+          <span className="text-[12px] font-semibold tabular-nums text-[#0F172A]">{pct.toFixed(pct > 0 && pct < 99.95 ? 1 : 0)}%</span>
+        </div>
+      )}
+    </section>
+  );
+}
 const CARD_CLS = 'min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col';
+
+/* ── Ageing cards (desktop): pending pickups by hours waiting, in-transit shipments past their EDD by days late ──
+   TODO(backend): the dashboard API does not send these yet. Expected on the shipments summary (`ship`):
+     ship.pendingPickupAging = { h18_36, h36_48, h48plus }               counts of shipments still not picked up
+     ship.delayedInTransit   = { d1_2, d2_3, d3_4, d4_5, d5plus }         in-transit shipments by days past EDD
+   Until then both cards show the SAMPLE_* figures below (dummy data — remove once the API sends the real ones). */
+type AgeSlice = { name: string; value: number; color: string };
+const SAMPLE_PICKUP_AGING = { h18_36: 420, h36_48: 180, h48plus: 96 };
+const SAMPLE_DELAYED_IN_TRANSIT = { d1_2: 310, d2_3: 220, d3_4: 140, d4_5: 85, d5plus: 60 };
+/* TODO(backend): ship.deliveryTat = { d0_2, d3_4, d5_7, d8plus } — delivered shipments by days from pickup to delivery */
+const SAMPLE_DELIVERY_TAT = { d0_2: 1240, d3_4: 860, d5_7: 310, d8plus: 95 };
+
+
+function AgeingCard({ title, slices, half = false }: { title: string; slices: AgeSlice[]; half?: boolean }) {
+  const [active, setActive] = useState<string | null>(null);
+  const total = slices.reduce((a, x) => a + x.value, 0);
+  const shown = total > 0 ? slices.filter(x => x.value > 0) : [];
+  const data = shown.length ? shown : [{ name: 'none', value: 1, color: '#EEF2F7' }];
+  const R = 72, T = 16, PAD = 6;                       // outer radius, ring thickness, room for the hover "pop"
+  const box = 2 * (R + PAD);                           // full chart square
+  const cx = half ? PAD : R + PAD;                     // half ring: centre on the left edge, arc to the right
+  const cur = active ? slices.find(x => x.name === active) : null;
+  const share = (v: number) => (total > 0 ? `${((v / total) * 100).toFixed(1)}%` : '0%');
+  return (
+    <section className="min-w-0 h-full flex flex-col bg-white rounded-2xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)] px-4 py-3.5">
+      <header className="flex items-center justify-between gap-2">
+        <h3 className="text-[14px] font-semibold text-[#0F172A]">{title}</h3>
+        <span className="h-6 px-2.5 inline-flex items-center rounded-full bg-[#F8FAFC] border border-[#EEF2F6] text-[12px] font-semibold text-[#475569] tabular-nums">{total.toLocaleString('en-IN')}</span>
+      </header>
+      <div className="flex-1 flex items-center justify-evenly gap-6 mt-2.5 min-w-0 [&_svg]:outline-none [&_*:focus]:outline-none" onMouseLeave={() => setActive(null)}>
+        <div className="relative shrink-0" style={{ width: half ? R + 2 * PAD : box, height: box }}>
+          <PieChart accessibilityLayer={false} width={half ? R + 2 * PAD : box} height={box}>
+            <Pie data={data} dataKey="value" nameKey="name" cx={cx} cy={R + PAD} innerRadius={R - T} outerRadius={R}
+              startAngle={90} endAngle={half ? -90 : -270} cornerRadius={4} paddingAngle={shown.length > 1 ? 2 : 0} stroke="none"
+              animationDuration={700}
+              onMouseEnter={(_: unknown, idx: number) => shown.length && setActive(data[idx]?.name ?? null)}>
+              {data.map(d => (
+                <Cell key={d.name} fill={d.color} cursor={shown.length ? 'pointer' : 'default'}
+                  style={{ transition: 'opacity 150ms', opacity: active && active !== d.name ? 0.3 : 1 }} />
+              ))}
+            </Pie>
+          </PieChart>
+          {/* centre read-out (full ring only; the half ring's hollow is open on the left) */}
+          {!half && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+              <span className="text-[18px] font-bold text-[#0F172A] tabular-nums leading-6">{(cur ? cur.value : total).toLocaleString('en-IN')}</span>
+              <span className="text-[11px] text-[#64748B] leading-4 max-w-[96px] truncate">{cur ? `${cur.name} · ${share(cur.value)}` : 'Total'}</span>
+            </div>
+          )}
+        </div>
+        <ul className="w-[184px] min-w-0 shrink space-y-0.5">
+          {slices.map(x => {
+            const on = active === x.name;
+            return (
+              <li key={x.name} onMouseEnter={() => x.value > 0 && setActive(x.name)}
+                className={`flex items-center gap-2 h-7 px-2 -mx-2 rounded-lg text-[13px] cursor-default transition-colors ${on ? 'bg-[#F1F5F9]' : ''} ${active && !on ? 'opacity-50' : ''}`}>
+                <span aria-hidden className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: x.color }} />
+                <span className="text-[#475569] truncate">{x.name}</span>
+                <span className="ml-auto font-semibold text-[#0F172A] tabular-nums">{x.value.toLocaleString('en-IN')}</span>
+                <span className={`w-11 text-right text-[11px] tabular-nums ${on ? 'text-[#0F172A] font-semibold' : 'text-[#94A3B8]'}`}>{share(x.value)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
 
 /** Fixed-size ring (never clipped by a narrow card), total in the centre; hover a slab or legend row to focus it.
     Sits beside its legend only when the card itself is wide enough (container query), stacked otherwise. */
@@ -313,6 +414,12 @@ function PickupDeliveryCard({ ship, onTime = {} }: { ship: any; onTime?: OnTimeS
 export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit = [], courierIcon, attempts = {}, onTime }: { ship?: any; fmt: (v: any) => string; weightSplit?: { range: string; count: number }[]; couriersSplit?: { name: string; value: number }[]; courierIcon?: (n: string) => string | null | undefined; attempts?: { first?: number; second?: number; third?: number; more?: number }; onTime?: OnTimeStats }) {
   const total = n(ship.total);
   const delivered = n(ship.delivered);
+  // Exceptions = shipments that left the happy path: NDR still open, RTO at any stage, lost (OverviewInsights buckets)
+  const pickupAging = ship.pendingPickupAging ?? SAMPLE_PICKUP_AGING;          // TODO(backend): drop the sample
+  const delayedTransit = ship.delayedInTransit ?? SAMPLE_DELAYED_IN_TRANSIT;   // TODO(backend): drop the sample
+  const deliveryTat = ship.deliveryTat ?? SAMPLE_DELIVERY_TAT;                 // TODO(backend): drop the sample
+  const exceptions = n(ship.undelivered) + n(ship.actionRequested)
+    + n(ship.rtoInitiated) + n(ship.rtoInTransitInRange) + n(ship.rto) + n(ship.lost);
   // Delivered shipments by attempt (1 + NDR rounds before delivery); adds up to Delivered
   const attemptRows = [
     { name: '1st attempt delivery', value: n(attempts.first), color: '#0DB25B' },
@@ -323,38 +430,38 @@ export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit =
 
   return (
     <div className="space-y-3">
-    {/* Compact KPI tiles on the left, journey/performance on the right */}
-    <div className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)] gap-3">
-      <div className="grid grid-cols-2 xl:grid-cols-1 gap-3">
-        <section className="min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 flex flex-col justify-center gap-2.5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-[14px] font-medium text-[#475569]">Total Shipments</h3>
-              <div className="mt-1.5 text-[28px] font-semibold text-[#0F172A] tabular-nums leading-tight tracking-[-0.02em]">{total.toLocaleString('en-IN')}</div>
-            </div>
-            <Boxes className="w-7 h-7 md:w-8 md:h-8 text-[#00A86B] shrink-0" strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
-          </div>
-          <div className="text-[12px] text-[#94A3B8]">in selected range</div>
-        </section>
-        <section className="min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 flex flex-col justify-center gap-2.5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-[14px] font-medium text-[#475569]">Delivery Metrics</h3>
-              <div className="mt-1.5 text-[28px] font-semibold text-[#0F172A] tabular-nums leading-tight tracking-[-0.02em]">{delivered.toLocaleString('en-IN')}</div>
-            </div>
-            <BadgeCheck className="w-7 h-7 md:w-8 md:h-8 text-[#00A86B] shrink-0" strokeWidth={1.4} fill="currentColor" fillOpacity={0.12} />
-          </div>
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="text-[#64748B]">Delivery rate</span>
-            <span className="text-[14px] font-bold text-[#0DB25B] tabular-nums">{pctLabel(delivered, total)}</span>
-          </div>
-          <div className="-mt-1 h-2 rounded-full bg-[#EEF2F7] overflow-hidden">
-            <motion.div className="h-full rounded-full bg-gradient-to-r from-[#34D399] to-[#0DB25B]"
-              initial={{ width: 0 }} animate={{ width: `${total > 0 ? (delivered / total) * 100 : 0}%` }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }} />
-          </div>
-        </section>
-      </div>
-      <PickupDeliveryCard ship={ship} onTime={onTime} />
+    {/* Headline KPIs stacked on the left (a row on smaller screens), journey/performance card on the right */}
+    <div className="grid grid-cols-1 xl:grid-cols-[280px_minmax(0,1fr)] gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-3 items-stretch">
+      <KpiTile icon={Container} tone="green" label="Total Shipments" value={total} />
+      <KpiTile icon={PackageCheck} tone="green" label="Delivery Metrics" value={delivered}
+        share={total > 0 ? (delivered / total) * 100 : 0} hint="Delivered shipments and delivery rate" />
+      <KpiTile icon={OctagonAlert} tone="amber" label="Exceptions" value={exceptions}
+        share={total > 0 ? (exceptions / total) * 100 : 0}
+        hint="NDR still open + RTO at any stage + lost — the same buckets as Shipments by Status" />
+    </div>
+    <PickupDeliveryCard ship={ship} onTime={onTime} />
+    </div>
+    {/* Ageing & delivery time (desktop only): Pending Pickups · Delayed In-Transit · Delivery TAT */}
+    <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-3 items-stretch">
+      <AgeingCard title="Pending Pickups" slices={[
+        { name: '18–36 Hrs', value: n(pickupAging.h18_36), color: '#059669' },
+        { name: '36–48 Hrs', value: n(pickupAging.h36_48), color: '#FBBF24' },
+        { name: '48+ Hrs', value: n(pickupAging.h48plus), color: '#EA580C' },
+      ]} />
+      <AgeingCard title="Delayed In-Transit" half slices={[
+        { name: '1–2 Days', value: n(delayedTransit.d1_2), color: '#A7F3D0' },
+        { name: '2–3 Days', value: n(delayedTransit.d2_3), color: '#059669' },
+        { name: '3–4 Days', value: n(delayedTransit.d3_4), color: '#EAB308' },
+        { name: '4–5 Days', value: n(delayedTransit.d4_5), color: '#EA580C' },
+        { name: '5+ Days', value: n(delayedTransit.d5plus), color: '#DC2626' },
+      ]} />
+      <AgeingCard title="Delivery TAT" slices={[
+        { name: '0–2 Days', value: n(deliveryTat.d0_2), color: '#059669' },
+        { name: '3–4 Days', value: n(deliveryTat.d3_4), color: '#34D399' },
+        { name: '5–7 Days', value: n(deliveryTat.d5_7), color: '#FBBF24' },
+        { name: '8+ Days', value: n(deliveryTat.d8plus), color: '#EA580C' },
+      ]} />
     </div>
     <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3 items-stretch">
       <WeightCard split={weightSplit} />

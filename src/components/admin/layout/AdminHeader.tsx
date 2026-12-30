@@ -517,7 +517,7 @@ export function AdminHeader({ onMobileMenuToggle }: AdminHeaderProps) {
       {isImpersonating && createPortal(
         <SpectateFloat
           name={businessName || userName || 'User'}
-          role={isSalesEmployee ? 'Sales' : 'Seller'}
+          role={isSalesEmployee || isEmployee ? 'Employee' : 'Seller'}
           onExit={handleReturnToAdmin}
         />,
         document.body,
