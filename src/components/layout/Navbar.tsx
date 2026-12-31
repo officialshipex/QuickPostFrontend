@@ -28,7 +28,9 @@ export function Navbar({ alwaysFloating = true }: { alwaysFloating?: boolean } =
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   // Mobile festive strip above the navbar; closing it lasts for this visit
-  const [offerClosed, setOfferClosed] = useState(() => { try { return sessionStorage.getItem('qp_festive_bar_closed') === '1'; } catch { return false; } });
+  // December offer ended: the strip is off (offerClosed always true). To bring it back, restore the line below and the <FestiveOfferBar> render.
+  // const [offerClosed, setOfferClosed] = useState(() => { try { return sessionStorage.getItem('qp_festive_bar_closed') === '1'; } catch { return false; } });
+  const [offerClosed, setOfferClosed] = useState(true);
   const closeOffer = () => { setOfferClosed(true); try { sessionStorage.setItem('qp_festive_bar_closed', '1'); } catch { /* ignore */ } };
 
   // Desktop: once the hero is behind us the bar turns into a floating capsule
@@ -113,7 +115,7 @@ export function Navbar({ alwaysFloating = true }: { alwaysFloating?: boolean } =
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
       >
-        <FestiveOfferBar hidden={offerClosed || isScrolled} onClose={closeOffer} />
+        {/* <FestiveOfferBar hidden={offerClosed || isScrolled} onClose={closeOffer} /> — December offer ended */}
         {/* Phones: the bar is a floating white capsule; from lg it is the full-width bar */}
         <div className={`max-w-7xl mx-auto px-4 sm:px-6 md:px-10 h-[78px] flex items-center justify-between gap-3 sm:gap-6 lg:transition-all lg:duration-500 lg:ease-[cubic-bezier(0.16,1,0.3,1)] ${floating
           ? 'lg:mt-3 lg:max-w-[1180px] lg:h-[66px] lg:!pl-7 lg:!pr-2.5'

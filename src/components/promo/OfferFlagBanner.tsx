@@ -77,7 +77,9 @@ export function OfferFlagBanner({ offer, className = '' }: { offer: SellerOffer;
   const benefitParts = offer.benefit.split(/(₹[\d,]+)/);
 
   const campaign = DEC_ORDER_CASHBACK_OFFER;
-  const scene2 = isOfferVisible(campaign);
+  // December offer ended: the "Ship more, earn more" cashback scene is switched off; the banner shows only the recharge flag.
+  // To bring it back: const scene2 = isOfferVisible(campaign);
+  const scene2 = false && isOfferVisible(campaign);
   // Rotation: cashback offer (truck reveal) first, then the recharge flag; repeats. Dots switch manually.
   type Scene = 'cashback' | 'recharge';
   const [scene, setScene] = useState<Scene>(scene2 ? 'cashback' : 'recharge');

@@ -4,6 +4,7 @@ import {
   ArrowLeft, Camera, CheckCircle2, FileText, FileUp, Loader2, Plus, RefreshCcw, Search, ShieldAlert, Video, X, XCircle, Zap, Info,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
+import { ClaimStatCards, ClaimsEmptyState, ClaimSteps, InsuranceCard } from '../../components/claims/ClaimsShared';
 import {
   CLAIM_BOXES, CLAIM_CAP, CLAIM_MAX_FILE_MB, CLAIM_PERCENT, CLAIM_STATUS, CLAIM_VIDEO_ENABLED, PROOF_BOXES, rupees, type ProofField,
 } from '../../config/claims';
@@ -47,8 +48,8 @@ function ClaimList() {
       <div className="max-w-[1200px] mx-auto pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h1 className="text-[20px] font-bold text-[#0F172A]">Lost &amp; Damage Claims</h1>
-            <p className="text-[12.5px] text-[#64748B]">
+            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-[#0F172A]">Lost &amp; Damage Claims</h1>
+            <p className="mt-0.5 text-[13px] text-[#64748B]">
               Claim within the time limit after delivery, up to {rupees(CLAIM_CAP)} or {CLAIM_PERCENT}% of the shipment value (whichever is lower).{' '}
               <Link to="/user/support/sop#sop-claims" className="font-semibold text-[#00A86B] hover:underline">Claim rules</Link>
             </p>
@@ -63,17 +64,26 @@ function ClaimList() {
           </div>
         </div>
 
+        <InsuranceCard />
+
         {error && <p className="mb-3 rounded-xl bg-red-50 text-red-700 text-[13px] px-4 py-3">{error}</p>}
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden">
+        {claims.length > 0 && (
+          <ClaimStatCards items={[
+            { label: 'Total claims', value: claims.length.toLocaleString('en-IN'), accent: '#475569' },
+            { label: 'Under review', value: claims.filter(c => c.status === 'submitted').length.toLocaleString('en-IN'), accent: '#F59E0B' },
+            { label: 'Approved', value: claims.filter(c => c.status === 'approved').length.toLocaleString('en-IN'), accent: '#00A86B' },
+            { label: 'Credited to wallet', value: rupees(claims.reduce((a, c) => a + (c.status === 'approved' ? Number(c.approvedAmount) || 0 : 0), 0)), accent: '#0EA5A4' },
+          ]} />
+        )}
+
+        <div className="rounded-2xl border border-[#E5E9EF] bg-white overflow-hidden shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
           {loading && !claims.length ? (
             <div className="py-16 flex justify-center text-[#94A3B8]"><Loader2 className="w-5 h-5 animate-spin" /></div>
           ) : !claims.length ? (
-            <div className="py-16 text-center">
-              <ShieldAlert className="w-9 h-9 mx-auto text-[#CBD5E1]" />
-              <p className="mt-2 text-[14px] font-semibold text-[#0F172A]">No claims yet</p>
-              <p className="text-[12.5px] text-[#64748B]">Received a damaged, wrong or empty package, or a shipment was lost? Raise a claim.</p>
-            </div>
+            <ClaimsEmptyState title="No claims, all your shipments are safe"
+              hint="Received a damaged, wrong or empty package, or was a shipment lost? Raise a claim with its AWB and proofs."
+              action={<div className="w-full"><button onClick={() => navigate('/user/claims?new=1')} className="h-10 px-5 rounded-full bg-[#00A86B] hover:bg-[#009B63] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors"><Plus className="w-4 h-4" /> Create new claim</button><ClaimSteps /></div>} />
           ) : (
             <>
             {/* mobile: one card per claim */}

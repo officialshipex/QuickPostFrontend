@@ -41,6 +41,22 @@ function Card({ title, sub, action, children, className = '' }: { title: string;
   );
 }
 
+/** Card shell for the overview charts: one size, padding and header style everywhere. */
+function Panel({ title, sub, right, children, className = '' }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`min-w-0 bg-white rounded-2xl border border-[#E9EEF3] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_8px_24px_-16px_rgba(16,24,40,0.10)] px-5 py-4 flex flex-col ${className}`}>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-[#0F172A] leading-tight">{title}</h3>
+          {sub && <p className="mt-1 text-[12px] text-[#94A3B8] leading-tight">{sub}</p>}
+        </div>
+        {right && <div className="shrink-0 text-[12px] text-[#64748B]">{right}</div>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
 /** One bar split into coloured segments; grey when there is nothing to show. */
 function SplitBar({ parts, height = 10 }: { parts: { value: number; color: string; label: string }[]; height?: number }) {
   const total = parts.reduce((s, p) => s + p.value, 0);
@@ -125,7 +141,7 @@ function Legend({ data, total }: { data: { name: string; value: number; color: s
 
 /** Ring with rounded segments, % labels outside on short leader lines, dot legend underneath.
     With no data the ring still shows every status in equal parts (all labelled 0%). */
-export function StatusDonut({ data, total }: { data: { name: string; value: number; color: string }[]; total: number }) {
+export function StatusDonut({ data, total, side = false }: { data: { name: string; value: number; color: string }[]; total: number; side?: boolean }) {
   const ring = data.map(d => ({ ...d, slice: total > 0 ? d.value : 1 }));
   const RAD = Math.PI / 180;
   /* Label layout: each % label starts at its slice, but labels on the same side are spread to at least GAP px
@@ -190,8 +206,8 @@ export function StatusDonut({ data, total }: { data: { name: string; value: numb
     return { x: Math.cos(mid * RAD) * r, y: -Math.sin(mid * RAD) * r };
   })();
   return (
-    <div className="flex flex-col items-center -mt-[5px]">
-      <div className="relative w-full h-[270px]" onClick={() => setSel(null)}>
+    <div className={side ? 'flex flex-col md:flex-row md:items-center gap-4 md:gap-6' : 'flex flex-col items-center -mt-[5px]'}>
+      <div className={`relative h-[270px] ${side ? 'w-full md:w-[320px] md:shrink-0' : 'w-full'}`} onClick={() => setSel(null)}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie data={ring} dataKey="slice" nameKey="name" innerRadius={84} outerRadius={110} paddingAngle={3} cornerRadius={7}
@@ -223,7 +239,24 @@ export function StatusDonut({ data, total }: { data: { name: string; value: numb
           )}
         </AnimatePresence>
       </div>
-      <ul className="mt-2 flex flex-wrap justify-center gap-x-5 gap-y-2">
+      {side && (
+        <ul className="flex-1 min-w-0 divide-y divide-[#F1F5F9]">
+          {data.map((d, i) => (
+            <li key={d.name}>
+              <button type="button" onClick={() => setSel(cur => (cur === i ? null : i))}
+                className={`w-full grid grid-cols-[minmax(0,1fr)_auto_52px] items-center gap-3 py-2.5 text-left rounded-md transition-opacity ${sel == null || sel === i ? '' : 'opacity-45'}`}>
+                <span className="min-w-0 flex items-center gap-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
+                  <span className="text-[13.5px] text-[#334155] truncate">{d.name}</span>
+                </span>
+                <span className="text-[14px] font-semibold text-[#0F172A] tabular-nums">{d.value.toLocaleString('en-IN')}</span>
+                <span className="text-[12px] text-[#94A3B8] tabular-nums text-right">{pctLabel(d.value, total)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ul className={side ? 'hidden' : 'mt-2 flex flex-wrap justify-center gap-x-5 gap-y-2'}>
         {data.map((d, i) => (
           <li key={d.name}>
             <button type="button" onClick={() => setSel(cur => (cur === i ? null : i))}
@@ -240,28 +273,27 @@ export function StatusDonut({ data, total }: { data: { name: string; value: numb
 /** "A vs B vs C" figures (first left, middle centred, last right) over one thick split bar. */
 export function VsSplit({ items }: { items: { label: string; value: number; color: string }[] }) {
   const t = items.reduce((x, y) => x + y.value, 0);
-  const cols = items.map(() => '1fr').join('_auto_');
-  const align = (i: number) => (i === 0 ? 'flex-start' : i === items.length - 1 ? 'flex-end' : 'center');
-  const text = (i: number) => (i === 0 ? 'text-left' : i === items.length - 1 ? 'text-right' : 'text-center');
   return (
     <>
-      <div className="mt-3 grid items-center gap-2" style={{ gridTemplateColumns: cols.replace(/_/g, ' ') }}>
+      <div className="mt-4 grid gap-4" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((it, i) => (
-          <div key={it.label} className="contents">
-            {i > 0 && <span className="text-[11px] text-[#94A3B8] self-center">vs</span>}
-            <div className={`min-w-0 ${text(i)}`}>
-              <div className="min-h-[30px] flex items-end text-[11.5px] leading-[15px] text-[#64748B] break-words" style={{ justifyContent: align(i) }}>{it.label}</div>
-              <div className="mt-1 text-[24px] font-semibold text-[#0F172A] tabular-nums leading-none">{it.value.toLocaleString('en-IN')}</div>
-              <div className="mt-1.5 text-[11px] font-medium tabular-nums" style={{ color: it.color }}>{pctLabel(it.value, t)}</div>
+          <div key={it.label} className={`min-w-0 ${i > 0 ? 'pl-4 border-l border-[#F1F5F9]' : ''}`}>
+            <div className="flex items-center gap-1.5 text-[12.5px] text-[#64748B] leading-tight">
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: it.color }} />
+              <span className="truncate">{it.label}</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2 min-w-0">
+              <span className="text-[24px] font-semibold tracking-[-0.02em] text-[#0F172A] tabular-nums leading-none">{it.value.toLocaleString('en-IN')}</span>
+              <span className="text-[12px] font-medium tabular-nums text-[#94A3B8]">{pctLabel(it.value, t)}</span>
             </div>
           </div>
         ))}
       </div>
-      <div className="mt-3 h-[18px] w-full rounded-full bg-[#EEF2F7] overflow-hidden flex gap-[2px]">
+      <div className="mt-4 h-2.5 w-full rounded-full bg-[#EEF2F7] overflow-hidden flex gap-[3px]">
         {t > 0 && items.map(it => it.value > 0 && (
-          <span key={it.label} title={`${it.label}: ${it.value} (${pctLabel(it.value, t)})`}
+          <span key={it.label} title={`${it.label}: ${it.value.toLocaleString('en-IN')} (${pctLabel(it.value, t)})`}
             className="h-full first:rounded-l-full last:rounded-r-full transition-[width] duration-700 ease-out"
-            style={{ width: `${pct(it.value, t)}%`, background: `linear-gradient(180deg, ${it.color}, ${it.color}D9)` }} />
+            style={{ width: `${pct(it.value, t)}%`, background: it.color }} />
         ))}
       </div>
     </>
@@ -369,6 +401,108 @@ function ZoneStatusCard({ rows }: { rows: ZoneRow[] }) {
 }
 
 /* ── main ──────────────────────────────────────────────────────────── */
+const fmtIN = (v: number) => v.toLocaleString('en-IN');
+
+/** Compact donut + value legend. Hovering a slice or a legend row shows it in the centre. */
+function StatusSummaryCard({ data, total }: { data: { name: string; value: number; color: string }[]; total: number }) {
+  const [hi, setHi] = useState<number | null>(null);
+  const shown = data.filter(d => d.value > 0);
+  const cur = hi != null ? shown[hi] : null;
+  return (
+    <Panel title="Shipments by Status" right={<span className="px-2.5 py-1 rounded-full bg-[#F1F5F9] text-[12px] font-semibold text-[#475569] tabular-nums">{fmtIN(total)}</span>}>
+      <div className="mt-3 flex-1 flex items-center gap-5">
+        <div className="relative w-[124px] h-[124px] shrink-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={shown.length ? shown : [{ name: 'None', value: 1, color: '#EEF2F7' }]} dataKey="value" innerRadius={44} outerRadius={60}
+                startAngle={90} endAngle={-270} stroke="#fff" strokeWidth={2} isAnimationActive animationDuration={700}
+                onMouseEnter={(_, i) => shown.length && setHi(i)} onMouseLeave={() => setHi(null)}>
+                {(shown.length ? shown : [{ name: 'None', value: 1, color: '#EEF2F7' }]).map((d, i) => (
+                  <Cell key={d.name} fill={d.color} opacity={hi == null || hi === i ? 1 : 0.3} style={{ outline: 'none', transition: 'opacity .2s' }} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span className="text-[16px] font-semibold text-[#0F172A] tabular-nums leading-none">{fmtIN(cur ? cur.value : total)}</span>
+            <span className="mt-1 text-[11px] text-[#94A3B8] truncate max-w-[90px]">{cur ? `${cur.name} · ${pctLabel(cur.value, total)}` : 'Shipments'}</span>
+          </div>
+        </div>
+        <ul className="flex-1 min-w-0 space-y-0.5">
+          {data.map(d => {
+            const i = shown.indexOf(d);
+            return (
+              <li key={d.name} onMouseEnter={() => i >= 0 && setHi(i)} onMouseLeave={() => setHi(null)}
+                className={`flex items-center gap-2.5 px-2 py-1 -mx-2 rounded-lg cursor-default transition-colors ${hi != null && hi === i ? 'bg-[#F8FAFC]' : ''}`}>
+                <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: d.color }} />
+                <span className="flex-1 min-w-0 truncate text-[13.5px] text-[#334155]">{d.name}</span>
+                <span className="text-[14px] font-semibold text-[#0F172A] tabular-nums">{fmtIN(d.value)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Panel>
+  );
+}
+
+/** NDR raised in the range: how they ended, plus where the open ones stand. */
+function NdrOutcomeCard({ ndr = {} }: { ndr?: any }) {
+  const total = n(ndr.totalNdr);
+  const rows = [
+    { label: 'Delivered', value: n(ndr.ndrDelivered), color: '#0DB25B' },
+    { label: 'RTO', value: n(ndr.ndrRto), color: '#E8365D' },
+    ...(n(ndr.ndrLost) > 0 ? [{ label: 'Lost', value: n(ndr.ndrLost), color: '#64748B' }] : []),
+    { label: 'Open', value: n(ndr.ndrOpen), color: '#F5A524' },
+  ];
+  return (
+    <Panel title="NDR Breakdown & Outcome" right={<span className="px-2.5 py-1 rounded-full bg-[#F1F5F9] text-[12px] font-semibold text-[#475569] tabular-nums">{fmtIN(total)}</span>}>
+      <div className="mt-3 flex-1 flex flex-col justify-around gap-3">
+        {rows.map(r => (
+          <div key={r.label} title={`${r.label}: ${fmtIN(r.value)} (${pctLabel(r.value, total)})`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[13.5px] text-[#334155]">{r.label}</span>
+              <span className="text-[13.5px] font-semibold text-[#0F172A] tabular-nums">{fmtIN(r.value)} <span className="font-medium text-[#94A3B8]">({pctLabel(r.value, total)})</span></span>
+            </div>
+            <div className="mt-1.5 h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+              <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct(r.value, total)}%`, background: r.color }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+/** One comparison: title, headline shares on the right, a segmented bar and a small value legend. */
+function SplitBlock({ title, items }: { title: string; items: { label: string; value: number; color: string }[] }) {
+  const t = items.reduce((a, b) => a + b.value, 0);
+  const head = items.slice(0, 2).map(i => pctLabel(i.value, t)).join(' / ');
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-[#0F172A]">{title}</h3>
+        <span className="text-[13px] text-[#64748B] tabular-nums">{t > 0 ? head : '—'}</span>
+      </div>
+      <div className="mt-2.5 h-2 rounded-full bg-[#F1F5F9] overflow-hidden flex gap-[2px]">
+        {t > 0 && items.map(it => it.value > 0 && (
+          <span key={it.label} title={`${it.label}: ${fmtIN(it.value)} (${pctLabel(it.value, t)})`}
+            className="h-full first:rounded-l-full last:rounded-r-full transition-[width] duration-700 ease-out"
+            style={{ width: `${pct(it.value, t)}%`, background: it.color }} />
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+        {items.map(it => (
+          <span key={it.label} className="inline-flex items-center gap-1.5 text-[12px] text-[#64748B]">
+            <span className="w-2 h-2 rounded-full" style={{ background: it.color }} />
+            {it.label} <span className="font-semibold text-[#334155] tabular-nums">{fmtIN(it.value)}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewInsights({ ship = {}, ndr = {}, overview = {}, zones = [], navBase, rangeQ, fmt, isAdminView, codSlot, paymentMode = [] }: {
   ship?: any; ndr?: any; overview?: any; zones?: { zone: string; label: string; count?: number; percentage?: number }[];
   navBase: string; rangeQ: string; fmt: (v: any) => string; isAdminView?: boolean; codSlot?: React.ReactNode; paymentMode?: { name: string; value: number }[];
@@ -382,20 +516,9 @@ export function OverviewInsights({ ship = {}, ndr = {}, overview = {}, zones = [
     { name: 'RTO', value: sRto, color: '#E8365D' },
     { name: 'Delivered', value: n(ship.delivered), color: '#0DB25B' },
     { name: 'NDR Pending', value: sNdr, color: '#F5843B' },
-    ...(n(ship.lost) > 0 ? [{ name: 'Lost', value: n(ship.lost), color: '#64748B' }] : []),
     ...(n(ship.other) > 0 ? [{ name: 'Other', value: n(ship.other), color: '#CBD5E1' }] : []),
   ];
   const statusTotal = status.reduce((s, d) => s + d.value, 0);
-
-  /* NDR raised in the range — where each one stands (pending + taken + no action = total) */
-  const ndrTotal = n(ndr.totalNdr);
-  const ndrPending = n(ndr.undelivered);        // still Undelivered, waiting for a seller action
-  const ndrTaken = n(ndr.actionTaken);          // seller acted (re-attempt / address / RTO request …)
-  const ndrNoAction = n(ndr.noAction);          // closed or moving again with no seller action
-  const ndrDelivered = n(ndr.ndrDelivered);
-  const ndrRto = n(ndr.ndrRto);
-  const ndrLost = n(ndr.ndrLost);
-  const ndrOpen = n(ndr.ndrOpen);
 
   /* Delivered vs RTO vs Undelivered — shipments booked in the range */
   const dDelivered = n(ship.delivered);
@@ -443,64 +566,22 @@ export function OverviewInsights({ ship = {}, ndr = {}, overview = {}, zones = [
 
   return (
     <div className="mt-3 space-y-3">
-      {/* Row A: status · NDR · outcome + TAT */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        <Card title="Shipments by Status">
-          <StatusDonut data={status} total={statusTotal} />
-        </Card>
-
-        {/* NDR raised in the range: three-way split (no action vs action taken vs action pending) + outcome bars */}
-        <section className="min-w-0 bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col">
-          <h3 className="text-[15px] font-semibold text-[#0F172A]">NDR: <span className="font-bold tabular-nums">{ndrTotal.toLocaleString('en-IN')}</span></h3>
-          <VsSplit items={[
-            { label: 'No Action Taken', value: ndrNoAction, color: '#7C3AED' },
-            { label: 'Action Taken', value: ndrTaken, color: '#2F80ED' },
-            { label: 'Action Pending', value: ndrPending, color: '#F5843B' },
+      {/* Row A: status · NDR outcome · delivered vs RTO + payment mode — three equal cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-stretch">
+        <StatusSummaryCard data={status} total={statusTotal} />
+        <NdrOutcomeCard ndr={ndr} />
+        <section className="min-w-0 bg-white rounded-2xl border border-[#E9EEF3] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_8px_24px_-16px_rgba(16,24,40,0.10)] px-5 py-4 flex flex-col justify-between gap-3 md:col-span-2 xl:col-span-1">
+          <SplitBlock title="Delivered vs RTO" items={[
+            { label: 'Delivered', value: dDelivered, color: '#0DB25B' },
+            { label: 'RTO', value: dRto, color: '#E8365D' },
+            { label: 'Undelivered', value: dUndelivered, color: '#F5A524' },
           ]} />
-
-          <h4 className="mt-7 mb-3 text-[15px] font-medium text-[#0F172A]">Outcome</h4>
-          <div className="space-y-3.5">
-            {[
-              { label: 'RTO', value: ndrRto, color: '#E8365D' },
-              { label: 'Delivered', value: ndrDelivered, color: '#0DB25B' },
-              ...(ndrLost > 0 ? [{ label: 'Lost', value: ndrLost, color: '#64748B' }] : []),
-              { label: 'Open', value: ndrOpen, color: '#2F80ED' },
-            ].map(o => (
-              <div key={o.label} className="grid grid-cols-[150px_minmax(0,1fr)] items-center gap-4">
-                <div className="min-w-0 flex items-baseline gap-1">
-                  <span className="text-[14px] text-[#0F172A]">{o.label}</span>
-                  <span className="text-[11px] text-[#94A3B8] tabular-nums">{o.value.toLocaleString('en-IN')} ({pctLabel(o.value, ndrTotal)})</span>
-                </div>
-                <div className="h-4 rounded-full bg-[#EEF2F7] overflow-hidden" title={`${o.label}: ${o.value} (${pctLabel(o.value, ndrTotal)})`}>
-                  <div className="h-full rounded-full transition-[width] duration-700 ease-out"
-                    style={{ width: `${pct(o.value, ndrTotal)}%`, background: `linear-gradient(90deg, ${o.color}CC, ${o.color})` }} />
-                </div>
-              </div>
-            ))}
-          </div>
+          <div className="h-px bg-[#F1F5F9]" />
+          <SplitBlock title="Prepaid vs COD" items={[
+            { label: 'Prepaid', value: payPrepaid, color: '#6D4FC2' },
+            { label: 'COD', value: payCod, color: '#F5843B' },
+          ]} />
         </section>
-
-        <div className="grid gap-3 min-w-0">
-          <section className="min-w-0 bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5">
-            <h3 className="text-[15px] font-semibold text-[#0F172A]">Delivered vs RTO vs Undelivered</h3>
-            <VsSplit items={[
-              { label: 'Delivered', value: dDelivered, color: '#0DB25B' },
-              { label: 'RTO', value: dRto, color: '#E8365D' },
-              { label: 'Undelivered', value: dUndelivered, color: '#F5843B' },
-            ]} />
-          </section>
-
-          <section className="min-w-0 bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-semibold text-[#0F172A]">Payment Mode</h3>
-              <span className="text-[12px] text-[#64748B]">Shipments: <span className="font-semibold text-[#0F172A] tabular-nums">{(payPrepaid + payCod).toLocaleString('en-IN')}</span></span>
-            </div>
-            <VsSplit items={[
-              { label: 'Prepaid', value: payPrepaid, color: '#6D4FC2' },
-              { label: 'COD', value: payCod, color: '#F5843B' },
-            ]} />
-          </section>
-        </div>
       </div>
 
       {/* Row B: COD status (cards passed in by the dashboard) */}

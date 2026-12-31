@@ -768,44 +768,33 @@ export function AdminWeightDiscrepancy() {
             </div>
           </div>
 
-          {/* ── Summary cards (desktop) ── */}
-          <div className="hidden md:flex p-4 border-b border-[#E2E8F0] bg-[#F8FAFC]/30 flex-wrap gap-4">
-            <div className="flex-1 min-w-[180px] bg-white rounded-xl p-3 border border-[#E2E8F0] flex items-center gap-3 shadow-sm">
-              <div className="w-8 h-8 rounded-full bg-[#E0F2FE] flex items-center justify-center shrink-0">
-                <Package className="w-4 h-4 text-[#0EA5E9]" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[18px] font-bold text-[#0F172A] leading-tight">{counts['pending'] ?? 0}</div>
-                <div className="text-[10px] font-semibold text-[#64748B] leading-tight truncate">New Discrepancies</div>
-              </div>
-            </div>
-            <div className="flex-1 min-w-[180px] bg-[#F0FDF4] rounded-xl p-3 border border-[#BBF7D0] flex items-center gap-3 shadow-sm">
-              <div className="w-8 h-8 rounded-full bg-[#BBF7D0] flex items-center justify-center shrink-0">
-                <Check className="w-4 h-4 text-[#16A34A]" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[18px] font-bold text-[#0F172A] leading-tight">{counts['accepted'] ?? 0}</div>
-                <div className="text-[10px] font-semibold text-[#64748B] leading-tight truncate">Accepted</div>
-              </div>
-            </div>
-            <div className="flex-1 min-w-[180px] bg-[#FFFBEB] rounded-xl p-3 border border-[#FDE68A] flex items-center gap-3 shadow-sm">
-              <div className="w-8 h-8 rounded-full bg-[#FDE68A] flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4 text-[#D97706]" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[18px] font-bold text-[#0F172A] leading-tight">{counts['discrepancy raised'] ?? 0}</div>
-                <div className="text-[10px] font-semibold text-[#64748B] leading-tight truncate">Disputes</div>
-              </div>
-            </div>
-            <div className="flex-1 min-w-[180px] bg-[#FFF1F2] rounded-xl p-3 border border-[#FECDD3] flex items-center gap-3 shadow-sm">
-              <div className="w-8 h-8 rounded-full bg-[#FECDD3] flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4 text-[#E11D48]" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[18px] font-bold text-[#0F172A] leading-tight">{counts['escalated'] ?? 0}</div>
-                <div className="text-[10px] font-semibold text-[#64748B] leading-tight truncate">Escalated</div>
-              </div>
-            </div>
+          {/* ── Summary cards (desktop): accent cards — coloured left edge, label, value, share of all ── */}
+          <div className="hidden md:grid grid-cols-4 gap-2.5 px-4 py-3.5 border-b border-[#E2E8F0]">
+            {[
+              { label: 'New Discrepancies', key: 'pending',            accent: '#F59E0B', Icon: Package },
+              { label: 'Accepted',          key: 'accepted',           accent: '#00A86B', Icon: Check },
+              { label: 'Disputes',          key: 'discrepancy raised', accent: '#8B5CF6', Icon: AlertTriangle },
+              { label: 'Escalated',         key: 'escalated',          accent: '#EF4444', Icon: AlertTriangle },
+            ].map(({ label, key, accent, Icon }) => {
+              const v = Number(counts[key] ?? 0);
+              const all = Number(counts['all'] ?? 0);
+              const zero = v === 0;
+              return (
+                <div key={key} className="relative overflow-hidden min-w-0 bg-white rounded-2xl border border-[#E5E9EF] shadow-[0_1px_2px_rgba(16,24,40,0.04)] pl-5 pr-4 py-3.5 flex items-center gap-3 transition-[box-shadow,transform,border-color] duration-200 hover:-translate-y-px hover:border-[#D9E0E8] hover:shadow-[0_2px_4px_rgba(16,24,40,0.05),0_12px_24px_-14px_rgba(16,24,40,0.18)]">
+                  <span aria-hidden className="absolute left-0 inset-y-0 w-[3px]" style={{ backgroundColor: accent }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-medium text-[#64748B] leading-tight truncate">{label}</div>
+                    <div className="mt-2 flex items-baseline gap-2 min-w-0">
+                      <span className={`text-[24px] font-semibold tracking-[-0.025em] tabular-nums leading-none ${zero ? 'text-[#94A3B8]' : 'text-[#0F172A]'}`}>{v.toLocaleString('en-IN')}</span>
+                      {all > 0 && <span className="text-[12px] text-[#94A3B8] tabular-nums">{((v / all) * 100).toFixed(1)}% of all</span>}
+                    </div>
+                  </div>
+                  <span aria-hidden className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-[#F8FAFC] border border-[#EEF2F6] text-[#334155]">
+                    <Icon className="w-[19px] h-[19px]" strokeWidth={1.7} />
+                  </span>
+                </div>
+              );
+            })}
           </div>
 
           {/* ── Summary cards (mobile, collapsible) ── */}

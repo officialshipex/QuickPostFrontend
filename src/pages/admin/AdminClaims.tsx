@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Camera, CheckCircle2, FileText, Loader2, RefreshCcw, Search, ShieldAlert, Video, X, XCircle } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
+import { ClaimStatCards, ClaimsEmptyState } from '../../components/claims/ClaimsShared';
+import { TAB_TRACK_MD, tabPillCls } from '../../components/ui/tabPillClass';
+import { TabCountPill } from '../../components/ui/TabCountPill';
 import { CLAIM_CAP, CLAIM_PERCENT, CLAIM_STATUS, PROOF_BOXES, rupees, type ProofField } from '../../config/claims';
 import { approveClaim, getAllClaims, openClaimFile, rejectClaim, type Claim } from '../../services/api/claimsService';
 
@@ -45,8 +48,8 @@ export function AdminClaims() {
       <div className="max-w-[1400px] mx-auto pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h1 className="text-[20px] font-bold text-[#0F172A]">Claims</h1>
-            <p className="text-[12.5px] text-[#64748B]">Lost &amp; damage claims. Payout at most {rupees(CLAIM_CAP)} or {CLAIM_PERCENT}% of the shipment value, whichever is lower; credited to the seller's wallet.</p>
+            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-[#0F172A]">Lost &amp; Damage Claims</h1>
+            <p className="mt-0.5 text-[13px] text-[#64748B]">Lost &amp; damage claims. Payout at most {rupees(CLAIM_CAP)} or {CLAIM_PERCENT}% of the shipment value, whichever is lower; credited to the seller's wallet.</p>
           </div>
           <div className="flex items-center gap-2">
             <form onSubmit={e => { e.preventDefault(); setLoading(true); setQuery(search.trim()); }} className="relative">
@@ -58,22 +61,29 @@ export function AdminClaims() {
           </div>
         </div>
 
-        <div className="flex gap-1 bg-[#F7FEFC] rounded-full p-1.5 w-fit mb-4">
+        <ClaimStatCards items={[
+          { label: 'Under review', value: (counts.submitted || 0).toLocaleString('en-IN'), accent: '#F59E0B', sub: 'Waiting for a decision', active: tab === 'submitted', onClick: () => { if (tab !== 'submitted') { setLoading(true); setTab('submitted'); } } },
+          { label: 'Approved', value: (counts.approved || 0).toLocaleString('en-IN'), accent: '#00A86B', sub: 'Credited to seller wallets', active: tab === 'approved', onClick: () => { if (tab !== 'approved') { setLoading(true); setTab('approved'); } } },
+          { label: 'Rejected', value: (counts.rejected || 0).toLocaleString('en-IN'), accent: '#EF4444', sub: 'With a reason to the seller', active: tab === 'rejected', onClick: () => { if (tab !== 'rejected') { setLoading(true); setTab('rejected'); } } },
+          { label: 'All claims', value: total.toLocaleString('en-IN'), accent: '#475569', sub: 'Lost & damage', active: tab === '', onClick: () => { if (tab !== '') { setLoading(true); setTab(''); } } },
+        ]} />
+
+        <div className={`flex gap-1 rounded-full p-1 w-fit mb-4 ${TAB_TRACK_MD}`}>
           {TABS.map(t => (
-            <button key={t.key || 'all'} onClick={() => { if (t.key !== tab) { setLoading(true); setTab(t.key); } }}
-              className={`px-4 py-1.5 rounded-full text-[13px] font-semibold ${tab === t.key ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
-              {t.label} <span className="text-[#94A3B8] font-normal">{t.key ? counts[t.key] || 0 : total}</span>
+            <button key={t.key || 'all'} onClick={() => { if (t.key !== tab) { setLoading(true); setTab(t.key); } }} className={tabPillCls(tab === t.key)}>
+              {t.label} <TabCountPill value={t.key ? counts[t.key] || 0 : total} active={tab === t.key} />
             </button>
           ))}
         </div>
 
         {error && <p className="mb-3 rounded-xl bg-red-50 text-red-700 text-[13px] px-4 py-3">{error}</p>}
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden">
+        <div className="rounded-2xl border border-[#E5E9EF] bg-white overflow-hidden shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
           {loading && !claims.length ? (
             <div className="py-16 flex justify-center text-[#94A3B8]"><Loader2 className="w-5 h-5 animate-spin" /></div>
           ) : !claims.length ? (
-            <div className="py-16 text-center text-[#64748B] text-[13px]"><ShieldAlert className="w-8 h-8 mx-auto text-[#CBD5E1] mb-2" />No claims here.</div>
+            <ClaimsEmptyState title={query ? 'No claims match this search' : tab === 'submitted' ? 'All caught up, nothing to review' : 'No claims here'}
+              hint={query ? 'Try another AWB, claim or ticket number.' : 'New lost & damage claims from sellers show up here for review.'} />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[980px] text-[13px]">

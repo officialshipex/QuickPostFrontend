@@ -1045,3 +1045,10 @@ thead th,
   font-family: var(--font-sans) !important; /* was Archivo */
 }
 /* ── END TABLE HEADER TYPOGRAPHY ── */
+
+/* Thin, quiet scrollbar for compact dashboard lists */
+.qp-thin-scroll { scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+.qp-thin-scroll::-webkit-scrollbar { width: 6px; }
+.qp-thin-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
+.qp-thin-scroll::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+.qp-thin-scroll::-webkit-scrollbar-track { background: transparent; }

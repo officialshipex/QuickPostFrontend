@@ -52,8 +52,8 @@ import flatRateAdImg from '../../assets/flat-rate-ad.webp';
 import { ProtectedAdImage } from '../../components/ui/ProtectedAdImage';
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
-const MAIN_TABS = ['New', 'Ready to Ship', 'Pickup & Manifest', 'In Transit', 'Delivered'];
-const MORE_TABS = ['Out for Delivery', 'Cancelled', 'Lost', 'Damaged', 'RTO Initiated', 'RTO In Transit', 'RTO Delivered', 'RTO Lost', 'RTO Damaged', 'All'];
+const MAIN_TABS = ['New', 'Ready to Ship', 'Pickup & Manifest', 'In Transit', 'Out for Delivery', 'Delivered'];
+const MORE_TABS = ['Cancelled', 'Lost', 'Damaged', 'RTO Initiated', 'RTO In Transit', 'RTO Delivered', 'RTO Lost', 'RTO Damaged', 'All'];
 
 // Each tab gets its own URL sub-route (/admin/orders/:tabSlug) so refresh, back/forward and deep links work per-status.
 const TAB_SLUG_MAP: Record<string, string> = {
