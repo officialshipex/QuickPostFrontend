@@ -5,6 +5,7 @@ import type { Notice } from './types';
 import { ago } from './config';
 import { escApi } from './escApi';
 import { useEscAccess } from './ui';
+import { getToken } from '../../utils/session';
 
 /* Header bell for escalation updates (Operations, Sales, KAM, Technical). Polls like the Sales bell: every 45 s, every
    2 min in a background tab, and at once when the tab comes back. TODO(backend): switch to the server's push channel
@@ -12,12 +13,51 @@ import { useEscAccess } from './ui';
 
 const POLL = 45_000; const POLL_HIDDEN = 120_000;
 
+/* Arrival chime: plays once when the person arrives (a new login, or returning after IDLE_MS without any activity)
+   and escalation messages are unread at that moment. Never on every poll. If the browser blocks autoplay, it plays
+   on the first click / key press instead. */
+const IDLE_MS = 15 * 60_000;
+const SOUND_SRC = '/sounds/escalation-alert.mp3';
+const SESSION_KEY = 'qp_esc_chime_session';
+// Short fingerprint so a fresh login (new token) counts as an arrival even in the same tab. Not stored in full.
+const sessionMark = () => { const t = getToken() || ''; return t ? `${t.length}:${t.slice(-8)}` : ''; };
+
+function playChime() {
+  const a = new Audio(SOUND_SRC); a.volume = 0.6;
+  const retry = () => { off(); void new Audio(SOUND_SRC).play().catch(() => undefined); };
+  const off = () => { window.removeEventListener('pointerdown', retry); window.removeEventListener('keydown', retry); };
+  a.play().catch(() => { window.addEventListener('pointerdown', retry, { once: true }); window.addEventListener('keydown', retry, { once: true }); });
+}
+
 export function EscalationBell() {
-  const { allowed, loading } = useEscAccess();
+  const { allowed, loading, owner } = useEscAccess();
   const nav = useNavigate();
   const [items, setItems] = useState<Notice[]>([]); const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const load = useCallback(() => { escApi.notices().then(r => setItems(r.data)).catch(() => undefined); }, []);
+  // armed = this load follows an arrival, so it may chime (once) if anything is unread.
+  const armed = useRef(false);
+  const load = useCallback(() => {
+    escApi.notices().then(r => {
+      setItems(r.data);
+      // Employees only; the owner/admin account never chimes.
+      if (armed.current) { armed.current = false; if (!owner && r.data.some(n => !n.read)) playChime(); }
+    }).catch(() => undefined);
+  }, [owner]);
+  useEffect(() => {
+    if (loading || !allowed || owner) return;
+    const mark = sessionMark();
+    if (mark && sessionStorage.getItem(SESSION_KEY) !== mark) { sessionStorage.setItem(SESSION_KEY, mark); armed.current = true; load(); }
+    let last = Date.now();
+    const act = () => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - last > IDLE_MS) { armed.current = true; load(); }
+      last = now;
+    };
+    const evs = ['pointerdown', 'keydown', 'mousemove', 'wheel', 'touchstart', 'visibilitychange'] as const;
+    evs.forEach(e => (e === 'visibilitychange' ? document : window).addEventListener(e, act, { passive: true }));
+    return () => evs.forEach(e => (e === 'visibilitychange' ? document : window).removeEventListener(e, act));
+  }, [allowed, loading, load]);
   useEffect(() => {
     if (loading || !allowed) return;
     load();
@@ -25,7 +65,7 @@ export function EscalationBell() {
     const vis = () => { window.clearInterval(t); if (!document.hidden) load(); t = window.setInterval(load, document.hidden ? POLL_HIDDEN : POLL); };
     document.addEventListener('visibilitychange', vis);
     return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', vis); };
-  }, [allowed, loading, load]);
+  }, [allowed, loading, owner, load]);
   useEffect(() => {
     if (!open) return;
     const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
