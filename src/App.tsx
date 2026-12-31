@@ -85,6 +85,11 @@ const BookSession = lazy(() => import('./pages/BookSession').then(m => ({ defaul
 const SalesDashboard = lazy(() => import('./pages/admin/sales/SalesDashboard').then(m => ({ default: m.SalesDashboard })));
 const SalesTasks = lazy(() => import('./pages/admin/sales/SalesTasks').then(m => ({ default: m.SalesTasks })));
 const SalesManagement = lazy(() => import('./pages/admin/sales/SalesManagement').then(m => ({ default: m.SalesManagement })));
+// KAM (Key Account Manager) panel — frontend only until the KAM APIs are live (src/pages/kam/KAM_API_REQUIREMENTS.md)
+const KamRoutes = lazy(() => import('./pages/kam/KamRoutes'));
+const HrRoutes = lazy(() => import('./pages/hr/HrRoutes'));
+// Centralized escalations (Operations, Sales, KAM, Technical) — frontend only until the APIs are live (src/pages/escalations/ESCALATION_API_REQUIREMENTS.md)
+const EscRoutes = lazy(() => import('./pages/escalations/EscRoutes'));
 const VasHub = lazy(() => import('./pages/admin/vas/VasHub').then(m => ({ default: m.VasHub })));
 const NdrFollowups = lazy(() => import('./pages/admin/vas/NdrFollowups').then(m => ({ default: m.NdrFollowups })));
 const ModeRoute = lazy(() => import('./pages/cargo/ModeRoute').then(m => ({ default: m.ModeRoute })));
@@ -345,6 +350,11 @@ function App() {
                   <Route path="/admin/accounts" element={<Navigate to="/admin/roles" replace />} />
                   <Route path="/admin/companies" element={<SensitiveGate><AdminCompanies /></SensitiveGate>} />
                   <Route path="/admin/sales" element={<SalesDashboard />} />
+                  <Route path="/admin/kam/*" element={<KamRoutes />} />
+                  <Route path="/admin/kam-management" element={<KamRoutes admin />} />
+                  <Route path="/admin/hr/*" element={<HrRoutes />} />
+                  <Route path="/admin/hr-monitoring" element={<HrRoutes admin />} />
+                  <Route path="/admin/escalations/*" element={<EscRoutes />} />
                   <Route path="/admin/tasks" element={<SalesTasks />} />
                   <Route path="/admin/rate-comparison" element={<SensitiveGate><Suspense fallback={null}><RateComparison /></Suspense></SensitiveGate>} />
                   <Route path="/admin/sales-management" element={<SensitiveGate><SalesManagement /></SensitiveGate>} />

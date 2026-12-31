@@ -52,6 +52,15 @@ import {
   LifeBuoy,
   Boxes,
   UserCheck,
+  LineChart,
+  Briefcase,
+  BadgePercent,
+  MessageSquareWarning,
+  CalendarCheck,
+  ClipboardList,
+  CalendarClock,
+  UserSearch,
+  IdCard,
 } from 'lucide-react';
 
 const LOGO_URL = '/logo-white.png';
@@ -80,6 +89,12 @@ interface MenuGroup {
   divider?: boolean;
   permission?: string; // only for groups that are themselves a link (no items)
   salesEmployeeOnly?: boolean;
+  /** KAM (Key Account Manager) panel: shown only to KAM employees */
+  kamOnly?: boolean;
+  /** HR panel: shown to HR employees (next to the modules they were granted) */
+  hrOnly?: boolean;
+  /** Centralized escalations: Operations, Sales and Technical in the admin panel (KAM has its own entry above). */
+  escalation?: boolean;
 }
 
 const MENU_GROUPS: MenuGroup[] = [
@@ -110,6 +125,44 @@ const MENU_GROUPS: MenuGroup[] = [
     permission: 'sales',
     salesEmployeeOnly: true,
   },
+  // ---- KAM panel (KAM employees only; pages under /admin/kam) ----
+  { label: 'Dashboard', icon: LayoutDashboard, path: '/admin/kam/dashboard', kamOnly: true },
+  { label: 'My Sellers', icon: Users, path: '/admin/kam/sellers', kamOnly: true },
+  { label: 'Seller Analytics', icon: LineChart, path: '/admin/kam/analytics', kamOnly: true },
+  { label: 'Shipments', icon: Truck, path: '/admin/kam/shipments', kamOnly: true },
+  { label: 'Follow-ups', icon: CalendarCheck, path: '/admin/kam/follow-ups', kamOnly: true },
+  { label: 'Escalations', icon: MessageSquareWarning, path: '/admin/escalations', kamOnly: true },
+  { label: 'Finance', icon: Wallet, path: '/admin/kam/finance', kamOnly: true },
+  { label: 'Pricing & Requests', icon: BadgePercent, path: '/admin/kam/requests', kamOnly: true },
+  { label: 'Communication', icon: PhoneCall, path: '/admin/kam/communication', kamOnly: true },
+  { label: 'Reports', icon: FileText, path: '/admin/kam/reports', kamOnly: true },
+  { label: 'My Performance', icon: Gauge, path: '/admin/kam/performance', kamOnly: true },
+  // ---- HR panel (HR employees; pages under /admin/hr) ----
+  { label: 'HR Dashboard', icon: LayoutDashboard, path: '/admin/hr/dashboard', hrOnly: true },
+  {
+    label: 'Recruitment', icon: UserSearch, hrOnly: true, items: [
+      { name: 'Job Openings', path: '/admin/hr/jobs', icon: Briefcase },
+      { name: 'Recruitment CRM', path: '/admin/hr/candidates', icon: Users },
+      { name: 'Interviews', path: '/admin/hr/interviews', icon: CalendarClock },
+      { name: 'Follow-ups', path: '/admin/hr/follow-ups', icon: CalendarCheck },
+    ],
+  },
+  {
+    label: 'Hiring', icon: UserCheck, hrOnly: true, items: [
+      { name: 'Offer Management', path: '/admin/hr/offers', icon: ScrollText },
+      { name: 'Onboarding', path: '/admin/hr/onboarding', icon: ListChecks },
+    ],
+  },
+  {
+    label: 'People', icon: IdCard, hrOnly: true, items: [
+      { name: 'Employee Directory', path: '/admin/hr/employees', icon: Users },
+      { name: 'Attendance & Leaves', path: '/admin/hr/attendance', icon: CalendarCheck },
+    ],
+  },
+  { label: 'HR Communication', icon: PhoneCall, path: '/admin/hr/communication', hrOnly: true },
+  { label: 'Daily Reports', icon: ClipboardList, path: '/admin/hr/reports', hrOnly: true },
+  { label: 'My Tasks', icon: ListChecks, path: '/admin/hr/tasks', hrOnly: true },
+  { label: 'My HR Performance', icon: Gauge, path: '/admin/hr/performance', hrOnly: true },
   {
     label: 'Tasks',
     icon: ListChecks,
@@ -138,6 +191,7 @@ const MENU_GROUPS: MenuGroup[] = [
     path: '/admin/ndr',
     permission: 'ndr',
   },
+  { label: 'Escalations', icon: MessageSquareWarning, path: '/admin/escalations', escalation: true },
 
   { divider: true },
   {
@@ -226,6 +280,8 @@ const MENU_GROUPS: MenuGroup[] = [
       // { name: 'System Settings', path: '/admin/settings', icon: Settings, noEmployee: true },
       { name: 'Companies', path: '/admin/companies', icon: Building2, noEmployee: true },
       { name: 'Sales Management', path: '/admin/sales-management', icon: Target, permission: 'salesTeam|salesKyc' },
+      { name: 'KAM Management', path: '/admin/kam-management', icon: Briefcase, noEmployee: true, isNew: true },
+      { name: 'HR Monitoring', path: '/admin/hr-monitoring', icon: UserSearch, noEmployee: true, isNew: true },
       { name: 'Seller Feedback', path: '/admin/seller-feedback', icon: MessageSquare, permission: 'sellerFeedback' },
       { name: 'Callback Requests', path: '/admin/callback-requests', icon: PhoneCall, permission: 'callbackRequests' },
       { name: 'System Logs', path: '/admin/system-logs', icon: ScrollText, noEmployee: true },
@@ -268,7 +324,7 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
   // Desktop flyouts open upward only when their icon sits in the lower half of the screen. Counting groups instead
   // opened a short menu (e.g. Internal CRM + System) upward, and its top items (Support Tickets) went under the header.
   const [flyUp, setFlyUp] = useState<Record<number, boolean>>({});
-  const { isAdmin, adminTab, isEmployee, employeeAccessRights, isSalesEmployee, salesHasAdminAccess } = useAdminTab();
+  const { isAdmin, adminTab, isEmployee, employeeAccessRights, isSalesEmployee, salesHasAdminAccess, isKamEmployee, isHrEmployee } = useAdminTab();
   const { logout } = useAuth();
   const isDark = useTheme().theme === 'dark';
   const isAdminView = isAdmin && adminTab;
@@ -304,9 +360,17 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
       return true;
     });
 
+  const filterItemsOk = (group: MenuGroup) => !group.items || filterItems(group.items).length > 0;
   const shouldShowGroup = (group: MenuGroup) => {
     // Sales people: their Sales Dashboard, Tasks and Rate Comparison always; next to them only the admin-panel
     // modules they were also given (the rules below, like any admin-panel employee).
+    // KAM people see only their KAM panel; the KAM groups are hidden from everyone else.
+    if (isKamEmployee) return !!group.kamOnly;
+    if (group.kamOnly) return false;
+    if (group.escalation) return isAdminView && !isHrEmployee;
+    // HR people get the HR panel on top of their granted modules; their landing page is the HR Dashboard.
+    if (group.hrOnly) return isHrEmployee && filterItemsOk(group);
+    if (isHrEmployee && group.path === '/admin/dashboard') return false;
     if (isSalesEmployee && group.salesEmployeeOnly) return true;
     if (isSalesEmployee && !salesHasAdminAccess) return false;
     if (group.divider) return true;

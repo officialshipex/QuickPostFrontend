@@ -7,6 +7,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { ModeSwitch } from './ModeSwitch';
 import { AdminCargoSwitch } from './AdminCargoSwitch';
 import { SalesNotificationBell } from './SalesNotificationBell';
+import { EscalationBell } from '../../../pages/escalations/EscalationBell';
 import { SalesTicketAlert } from './SalesTicketAlert';
 import { ThemeToggle } from '../../ui/ThemeToggle';
 import { SellerLookupButton } from './SellerLookup';
@@ -1415,6 +1416,8 @@ export function AdminHeader({ onMobileMenuToggle }: AdminHeaderProps) {
 
         {/* Sales notifications — overdue / due tasks and follow-ups (Sales team) */}
         {isSalesEmployee && <SalesNotificationBell />}
+        {/* escalation updates: Operations, Sales, KAM, Technical (renders nothing for anyone else) */}
+        {isAdmin && adminTab && <EscalationBell />}
         {/* pop-up + chime when a ticket lands in the Sales team's queue */}
         {isSalesEmployee && <SalesTicketAlert />}
 

@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, ty
 import { apiClient } from '../services/apiClient';
 import { getToken, removeToken, getRoleFromToken, isEmployeeToken, getEmployeeFromToken } from '../utils/session';
 import { isCargoUrl } from '../utils/shippingMode';
+import { isHrTeam, isKamTeam } from '../utils/kamTeam';
 import { hasAccessBeyondSales } from '../utils/permissions';
 
 export interface EmployeeAccessRights {
@@ -39,6 +40,10 @@ interface AdminTabContextType {
   isSalesEmployee: boolean;
   /** A sales person also given admin-panel modules (Orders, NDR, …): those open next to their Sales Dashboard. */
   salesHasAdminAccess: boolean;
+  /** Admin-panel employee on the KAM (Key Account Manager) team — works from the KAM Dashboard. */
+  isKamEmployee: boolean;
+  /** Employee on the HR team — sees the HR panel in addition to their granted modules */
+  isHrEmployee: boolean;
   /** Admin-panel employee on the support Tech team: sees only the tickets Support moved to Tech. */
   isTechSupport: boolean;
   parentEmail: string;
@@ -70,6 +75,8 @@ const AdminTabContext = createContext<AdminTabContextType>({
   employeeAccessRights: {},
   employeeRightsLoaded: false,
   isSalesEmployee: false,
+  isKamEmployee: false,
+  isHrEmployee: false,
   salesHasAdminAccess: false,
   isTechSupport: false,
   parentEmail: '',
@@ -235,6 +242,8 @@ export function AdminUserProvider({ children }: { children: ReactNode }) {
       isSalesEmployee: isEmployee && employeeTeam === 'sales',
       salesHasAdminAccess: isEmployee && employeeTeam === 'sales' && hasAccessBeyondSales(employeeAccessRights),
       isTechSupport: isEmployee && employeeSupportRole === 'tech',
+      isKamEmployee: isEmployee && isKamTeam(employeeTeam, userEmail),
+      isHrEmployee: isEmployee && !isKamTeam(employeeTeam, userEmail) && isHrTeam(employeeTeam, userEmail),
       showOnboarding, setShowOnboarding,
       toggleAdminTab,
       refetchUser: fetchAdminTab,

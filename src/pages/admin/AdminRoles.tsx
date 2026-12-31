@@ -12,6 +12,7 @@ import {
   PERM_TYPES, modulesFor, emptyAccessRights, toFormRights, toStoredRights, hasPermission, hasAnyView, rightsBeyond, SALES_NOT_GRANTABLE,
   type AccessRights, type PanelType, type PermKey,
 } from '../../utils/permissions';
+import { isHrTeam, isKamTeam, rememberHrEmail, rememberKamEmail } from '../../utils/kamTeam';
 import {
   Users, Plus, X, Edit2, Trash2,
   AlertCircle, RefreshCcw, Shield, Lock, Copy, Check,
@@ -41,7 +42,7 @@ interface Employee {
   accessRights: Record<string, any>;
   createdAt: string;
   /** Admin-panel employees: 'sales' gets the Sales Dashboard */
-  team?: 'operations' | 'sales' | 'kam';
+  team?: 'operations' | 'sales' | 'kam' | 'hr';
   /** Support tickets: 'desk' sees every ticket (default), 'tech' only the tickets moved to the Tech team */
   supportRole?: 'desk' | 'tech';
   /** Sales people: the code sellers register with */
@@ -171,7 +172,7 @@ function EmployeeModal({ employee, onClose, onSaved, panel }: EmployeeModalProps
   const [email, setEmail]           = useState(employee?.email || '');
   const [contactNumber, setContact] = useState(employee?.contactNumber || '');
   const [role, setRole]             = useState(employee?.role || '');
-  const [team, setTeam]             = useState<'operations' | 'sales' | 'kam'>(employee?.team || 'operations');
+  const [team, setTeam]             = useState<'operations' | 'sales' | 'kam' | 'hr'>(isKamTeam(employee?.team, employee?.email) ? 'kam' : isHrTeam(employee?.team, employee?.email) ? 'hr' : employee?.team || 'operations');
   const [supportRole, setSupportRole] = useState<'desk' | 'tech'>(employee?.supportRole === 'tech' ? 'tech' : 'desk');
   const [password, setPassword]     = useState('');
   // Sales hires: offer letter details (editable later in Sales Management) and whether to email the login
@@ -228,6 +229,7 @@ function EmployeeModal({ employee, onClose, onSaved, panel }: EmployeeModalProps
         const body: any = { fullName: fullName.trim(), contactNumber: contactNumber.trim(), role: role.trim(), accessRights: storedRights, mode: panel, ...(isAdminView ? { team, supportRole: isSales ? 'desk' : supportRole } : {}), ...(isSales ? { salesOffer } : {}) };
         if (password) body.password = password;
         const res = await apiClient.put(`/staffRole/updateRole/${employee!._id}`, body);
+        if (isAdminView) { rememberKamEmail(employee?.email, team === 'kam'); rememberHrEmail(employee?.email, team === 'hr'); }
         onSaved(res.data.updatedRole);
       } else {
         // `mode` tells the server which panel's employee this is (an admin works in both panels)
@@ -237,6 +239,7 @@ function EmployeeModal({ employee, onClose, onSaved, panel }: EmployeeModalProps
           ...(isSales ? { salesOffer, sendCredentials, loginUrl: `${window.location.origin}/employee-login` } : {}),
         });
         const user = res.data.data.user;
+        if (isAdminView) { rememberKamEmail(email, team === 'kam'); rememberHrEmail(email, team === 'hr'); }
         onSaved(user as any, isSales ? { fullName: fullName.trim(), email: email.trim().toLowerCase(), password, referralCode: user.referralCode, emailed: res.data.data.emailed } : undefined);
       }
       onClose();
@@ -330,12 +333,14 @@ function EmployeeModal({ employee, onClose, onSaved, panel }: EmployeeModalProps
                 {isAdminView && (
                   <div className="sm:col-span-2">
                     <label className={labelCls}>Team</label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                       {([
                         { key: 'operations', title: 'Operations', hint: 'Orders, NDR, finance, support…' },
                         { key: 'sales', title: 'Sales', hint: 'Own Sales Dashboard (referral code, KYC, offer letter, commission) + any modules you tick below' },
                         // TODO(backend): accept team 'kam' on staffRole create/update (Key Account Manager); access is the modules ticked below
                         { key: 'kam', title: 'KAM', hint: 'Key Account Manager: looks after assigned sellers, with the modules you tick below' },
+                        // TODO(backend): accept team 'hr' on staffRole create/update; HR keeps the modules ticked below plus the HR panel
+                        { key: 'hr', title: 'HR', hint: 'Recruitment: job openings, candidates, interviews, offers and onboarding + any modules you tick below' },
                       ] as const).map(t => {
                         const on = team === t.key;
                         return (
@@ -465,7 +470,7 @@ export function AdminRoles() {
       if (current) localStorage.setItem('admin_token_backup', current);
       setToken(res.data.token);
       const e = res.data.employee || {};
-      const page = e.team === 'sales' ? '/admin/sales' : e.parentType === 'user' ? '/user/dashboard' : '/admin/dashboard';
+      const page = e.team === 'sales' ? '/admin/sales' : isKamTeam(e.team, e.email || (emp as { email?: string }).email) ? '/admin/kam/dashboard' : isHrTeam(e.team, e.email || (emp as { email?: string }).email) ? '/admin/hr/dashboard' : e.parentType === 'user' ? '/user/dashboard' : '/admin/dashboard';
       window.location.href = modeUrl(e.mode === 'cargo' ? 'cargo' : 'b2c', page);
     } catch (err: any) {
       showToast('error', err.response?.data?.message || 'Could not sign in as this employee. Please try again.');
@@ -752,7 +757,7 @@ export function AdminRoles() {
                               <span className="inline-flex items-center gap-1.5 max-w-full px-2.5 py-0.5 min-h-6 bg-[#F8FAFC] border border-[#EEF2F6] rounded-full text-[11.5px] font-medium text-[#334155] break-words">
                                 <Briefcase className="w-3 h-3 text-[#94A3B8] shrink-0" />{emp.role}
                               </span>
-                              {emp.team === 'sales' && <span className="px-1.5 py-px rounded-md bg-[#F0FDF4] text-[#00A86B] text-[10px] font-bold uppercase tracking-wider">Sales</span>}{emp.team === 'kam' && <span className="px-1.5 py-px rounded-md bg-[#F1F5F9] text-[#334155] text-[10px] font-bold uppercase tracking-wider">KAM</span>}{emp.supportRole === 'tech' && <span className="px-1.5 py-px rounded-md bg-violet-50 text-violet-700 text-[10px] font-bold uppercase tracking-wider">Tech</span>}
+                              {emp.team === 'sales' && <span className="px-1.5 py-px rounded-md bg-[#F0FDF4] text-[#00A86B] text-[10px] font-bold uppercase tracking-wider">Sales</span>}{isKamTeam(emp.team, emp.email) && <span className="px-1.5 py-px rounded-md bg-[#F1F5F9] text-[#334155] text-[10px] font-bold uppercase tracking-wider">KAM</span>}{isHrTeam(emp.team, emp.email) && <span className="px-1.5 py-px rounded-md bg-[#F0FDFA] text-[#0F766E] text-[10px] font-bold uppercase tracking-wider">HR</span>}{emp.supportRole === 'tech' && <span className="px-1.5 py-px rounded-md bg-violet-50 text-violet-700 text-[10px] font-bold uppercase tracking-wider">Tech</span>}
                               <span className="px-1.5 py-px rounded-md bg-[#F1F5F9] text-[#64748B] text-[10.5px] font-mono">ID {emp.employeeId}</span>
                               {emp.team === 'sales' && emp.referralCode && <span className="text-[11px] text-[#94A3B8]">Code <span className="font-mono font-semibold text-[#475569]">{emp.referralCode}</span></span>}
                             </div>
@@ -845,7 +850,7 @@ export function AdminRoles() {
                           <td className="py-3 px-4">
                             <span className="inline-flex items-center gap-1.5 px-2.5 h-7 bg-[#F8FAFC] border border-[#EEF2F6] rounded-full text-[12px] font-medium text-[#334155]">
                               <Briefcase className="w-3 h-3 text-[#94A3B8]" />{emp.role}
-                              {emp.team === 'sales' && <span className="ml-1 px-1.5 py-px rounded-md bg-[#F0FDF4] text-[#00A86B] text-[10px] font-bold uppercase tracking-wider">Sales</span>}{emp.team === 'kam' && <span className="ml-1 px-1.5 py-px rounded-md bg-[#F1F5F9] text-[#334155] text-[10px] font-bold uppercase tracking-wider">KAM</span>}{emp.supportRole === 'tech' && <span className="ml-1 px-1.5 py-px rounded-md bg-violet-50 text-violet-700 text-[10px] font-bold uppercase tracking-wider">Tech</span>}
+                              {emp.team === 'sales' && <span className="ml-1 px-1.5 py-px rounded-md bg-[#F0FDF4] text-[#00A86B] text-[10px] font-bold uppercase tracking-wider">Sales</span>}{isKamTeam(emp.team, emp.email) && <span className="ml-1 px-1.5 py-px rounded-md bg-[#F1F5F9] text-[#334155] text-[10px] font-bold uppercase tracking-wider">KAM</span>}{isHrTeam(emp.team, emp.email) && <span className="ml-1 px-1.5 py-px rounded-md bg-[#F0FDFA] text-[#0F766E] text-[10px] font-bold uppercase tracking-wider">HR</span>}{emp.supportRole === 'tech' && <span className="ml-1 px-1.5 py-px rounded-md bg-violet-50 text-violet-700 text-[10px] font-bold uppercase tracking-wider">Tech</span>}
                             </span>
                             {emp.team === 'sales' && emp.referralCode && <div className="text-[11px] text-[#94A3B8] mt-1 pl-1">Code <span className="font-mono font-semibold text-[#475569]">{emp.referralCode}</span></div>}
                           </td>

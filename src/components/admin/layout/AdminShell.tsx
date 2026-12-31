@@ -31,11 +31,17 @@ function CargoRouteGuard() {
   useEffect(() => {
     if (wrongPanel) window.location.replace(modeUrl(employeeMode!, pathname));
   }, [wrongPanel, employeeMode, pathname]);
-  const { isSalesEmployee, salesHasAdminAccess, isEmployee, isAdmin, adminTab, employeeAccessRights, employeeRightsLoaded } = useAdminTab();
+  const { isSalesEmployee, salesHasAdminAccess, isEmployee, isAdmin, adminTab, employeeAccessRights, employeeRightsLoaded, isKamEmployee, isHrEmployee } = useAdminTab();
   if (wrongPanel) return null;
+  // KAM employees work from the KAM Dashboard (pages under /admin/kam); everything else lands there.
+  // Escalations are shared by Operations, Sales, KAM and Technical: open for all of them.
+  const escalations = pathname === '/admin/escalations' || pathname.startsWith('/admin/escalations/');
+  if (isKamEmployee && !escalations && !pathname.startsWith('/admin/kam/') && pathname !== '/admin/profile') return <Navigate to="/admin/kam/dashboard" replace />;
+  // HR employees land on the HR Dashboard; the rest of their granted modules stay reachable.
+  if (isHrEmployee && (pathname === '/admin/dashboard' || pathname === '/admin')) return <Navigate to="/admin/hr/dashboard" replace />;
   // Sales employees work in the Sales panel. Anything else lands there, except the admin-panel modules they were
   // also given (Orders, NDR, …; the main dashboard only with the Dashboard permission).
-  if (isSalesEmployee && !SALES_PATHS.includes(pathname)) {
+  if (isSalesEmployee && !escalations && !SALES_PATHS.includes(pathname)) {
     const opensHere = salesHasAdminAccess && canAccessRoute(employeeAccessRights, pathname) &&
       (pathname !== '/admin/dashboard' || hasPermission(employeeAccessRights, 'dashboard', 'view'));
     if (!opensHere) return <Navigate to="/admin/sales" replace />;
