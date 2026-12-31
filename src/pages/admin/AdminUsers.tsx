@@ -147,7 +147,8 @@ export function AdminUsers() {
   const [pendingKycCount, setPendingKycCount] = useState(0);
   // Counts from the last load WITHOUT a KYC filter: the stat cards keep showing the real split while one KYC status is filtered
   const [kycBase, setKycBase] = useState<{ total: number; verified: number; pending: number; inactive: number | null } | null>(null);
-  // TODO(backend): GET users list should return inactiveUsersCount; until it does the Inactive Users card shows "—"
+  // inactiveUsersCount: users (under the current filters) with no shipment booked in the last 30 days — backend
+  // Users/usersController collectAdminUsers. Clicking the card lists just them (?activity=inactive).
   const [inactiveUsersCount, setInactiveUsersCount] = useState<number | null>(null);
   const [newUsersCount, setNewUsersCount] = useState(0);
 
@@ -180,6 +181,7 @@ export function AdminUsers() {
   // ─── Applied filters (trigger API call) ────────────────────────────────────
   const [appliedSearch, setAppliedSearch] = useState('');
   const [appliedKyc, setAppliedKyc] = useState<string[]>(_initKyc);
+  const [appliedInactive, setAppliedInactive] = useState(false);
   const [appliedRateCard, setAppliedRateCard] = useState<string[]>([]);
   const [appliedBalance, setAppliedBalance] = useState<string[]>(_initBal);
   const [appliedTiers, setAppliedTiers] = useState<string[]>([]);
@@ -276,8 +278,9 @@ export function AdminUsers() {
       // Applied by the backend over ALL users (they used to filter only the page on screen)
       if (appliedTiers.length) params.tier = appliedTiers;
       if (appliedUserTypes.length) params.userType = appliedUserTypes;
+      if (appliedInactive) params.activity = 'inactive';
     return params;
-  }, [globalSearch, appliedSearch, appliedUserEmail, appliedKyc, appliedRateCard, appliedBalance, appliedDateStart, appliedDateEnd, appliedTiers, appliedUserTypes]);
+  }, [appliedInactive, globalSearch, appliedSearch, appliedUserEmail, appliedKyc, appliedRateCard, appliedBalance, appliedDateStart, appliedDateEnd, appliedTiers, appliedUserTypes]);
 
   const fetchUsers = useCallback(async (page: number) => {
     setIsLoading(true);
@@ -291,7 +294,7 @@ export function AdminUsers() {
       setPendingKycCount(res.data.pendingKycCount || 0);
       const inactive = typeof res.data.inactiveUsersCount === 'number' ? res.data.inactiveUsersCount : null;
       setInactiveUsersCount(inactive);
-      if (appliedKyc.length === 0) {
+      if (appliedKyc.length === 0 && !appliedInactive) {
         setKycBase({ total: res.data.totalCount || 0, verified: res.data.verifiedKycCount || 0, pending: res.data.pendingKycCount || 0, inactive });
       }
       setNewUsersCount(res.data.newUsersCount || 0);
@@ -300,7 +303,7 @@ export function AdminUsers() {
     } finally {
       setIsLoading(false);
     }
-  }, [buildFilterParams, rowsPerPage]);
+  }, [buildFilterParams, rowsPerPage, appliedKyc.length, appliedInactive]);
 
   // Action → Export: every user the applied filters find (all pages), as an Excel file from the backend.
   const exportUsers = async () => {
@@ -378,6 +381,7 @@ export function AdminUsers() {
     setDateEnd('');
     setAppliedSearch('');
     setAppliedKyc([]);
+    setAppliedInactive(false);
     setAppliedRateCard([]);
     setAppliedBalance([]);
     setAppliedTiers([]);
@@ -490,14 +494,22 @@ export function AdminUsers() {
 
           {/* Summary Cards Row — desktop: clickable stat cards that filter by KYC (synced with the KYC dropdown) */}
           {(() => {
-            const base = appliedKyc.length > 0 && kycBase ? kycBase : { total: totalCount, verified: verifiedKycCount, pending: pendingKycCount, inactive: inactiveUsersCount };
+            const base = (appliedKyc.length > 0 || appliedInactive) && kycBase ? kycBase : { total: totalCount, verified: verifiedKycCount, pending: pendingKycCount, inactive: inactiveUsersCount };
             const denom = base.total > 0 ? base.total : base.verified + base.pending;
             const pct = (v: number | null) => (v != null && denom > 0 ? (v / denom) * 100 : null);
-            const activeKyc = appliedKyc.length === 1 ? appliedKyc[0] : '';
+            const activeKyc = appliedInactive ? 'Inactive' : appliedKyc.length === 1 ? appliedKyc[0] : '';
+            // one card at a time: Total (all), Verified / Pending KYC, or Inactive
             const pickKyc = (k: '' | 'Verified' | 'Pending') => {
               const v = k ? [k] : [];
+              setAppliedInactive(false);
               setSelectedKycStatuses(v);
               setAppliedKyc(v);
+              setCurrentPage(1);
+            };
+            const pickInactive = () => {
+              setSelectedKycStatuses([]);
+              setAppliedKyc([]);
+              setAppliedInactive(true);
               setCurrentPage(1);
             };
             return (
@@ -518,7 +530,8 @@ export function AdminUsers() {
                   active={activeKyc === 'Pending'} onClick={() => pickKyc('Pending')} ariaLabel={`Pending KYC: ${base.pending}. Show users with pending KYC`}
                   right={<CircularProgress value={pct(base.pending)} label="Pending KYC share" progressClass="stroke-[#E59008]" trackClass="stroke-[#FEF0D1]" />} />
                 <StatCard icon={UserRoundX} label="Inactive Users" value={base.inactive} tone="neutral" loading={isLoading && !kycBase}
-                  ariaLabel={base.inactive == null ? 'Inactive users: not available yet' : `Inactive users: ${base.inactive}`}
+                  active={activeKyc === 'Inactive'} onClick={pickInactive}
+                  ariaLabel={base.inactive == null ? 'Inactive users' : `Inactive users (no shipment in the last 30 days): ${base.inactive}. Show them`}
                   right={<CircularProgress value={pct(base.inactive)} label="Inactive users share" progressClass="stroke-[#64748B]" trackClass="stroke-[#E2E8F0]" />} />
               </div>
             );
