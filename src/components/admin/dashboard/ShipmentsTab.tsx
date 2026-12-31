@@ -72,16 +72,12 @@ function KpiTile({ icon: Icon, tone, label, value, share, hint }: {
 }
 const CARD_CLS = 'min-w-0 h-full bg-white rounded-xl border border-[#EEF2F6] shadow-[0_1px_2px_rgba(16,24,40,0.03),0_4px_16px_-6px_rgba(16,24,40,0.06)] p-4 md:p-5 flex flex-col';
 
-/* ── Ageing cards (desktop): pending pickups by hours waiting, in-transit shipments past their EDD by days late ──
-   TODO(backend): the dashboard API does not send these yet. Expected on the shipments summary (`ship`):
-     ship.pendingPickupAging = { h18_36, h36_48, h48plus }               counts of shipments still not picked up
-     ship.delayedInTransit   = { d1_2, d2_3, d3_4, d4_5, d5plus }         in-transit shipments by days past EDD
-   Until then both cards show the SAMPLE_* figures below (dummy data — remove once the API sends the real ones). */
+/* ── Ageing cards (desktop) — live from getDashboardOverview → shipmentStats (shipments booked in the range):
+     pendingPickupAging = { h18_36, h36_48, h48plus }          still Ready To Ship, by hours since booking
+     delayedInTransit   = { d1_2, d2_3, d3_4, d4_5, d5plus }    in transit / out for delivery past the EDD, by days late
+     deliveryTat        = { d0_2, d3_4, d5_7, d8plus }          delivered, by days from pickup scan to delivery scan
+   (These showed fixed sample numbers until 2026-12-31.) */
 type AgeSlice = { name: string; value: number; color: string };
-const SAMPLE_PICKUP_AGING = { h18_36: 420, h36_48: 180, h48plus: 96 };
-const SAMPLE_DELAYED_IN_TRANSIT = { d1_2: 310, d2_3: 220, d3_4: 140, d4_5: 85, d5plus: 60 };
-/* TODO(backend): ship.deliveryTat = { d0_2, d3_4, d5_7, d8plus } — delivered shipments by days from pickup to delivery */
-const SAMPLE_DELIVERY_TAT = { d0_2: 1240, d3_4: 860, d5_7: 310, d8plus: 95 };
 
 
 function AgeingCard({ title, slices, half = false }: { title: string; slices: AgeSlice[]; half?: boolean }) {
@@ -415,9 +411,9 @@ export function ShipmentsTab({ ship = {}, fmt, weightSplit = [], couriersSplit =
   const total = n(ship.total);
   const delivered = n(ship.delivered);
   // Exceptions = shipments that left the happy path: NDR still open, RTO at any stage, lost (OverviewInsights buckets)
-  const pickupAging = ship.pendingPickupAging ?? SAMPLE_PICKUP_AGING;          // TODO(backend): drop the sample
-  const delayedTransit = ship.delayedInTransit ?? SAMPLE_DELAYED_IN_TRANSIT;   // TODO(backend): drop the sample
-  const deliveryTat = ship.deliveryTat ?? SAMPLE_DELIVERY_TAT;                 // TODO(backend): drop the sample
+  const pickupAging = ship.pendingPickupAging ?? {};
+  const delayedTransit = ship.delayedInTransit ?? {};
+  const deliveryTat = ship.deliveryTat ?? {};
   const exceptions = n(ship.undelivered) + n(ship.actionRequested)
     + n(ship.rtoInitiated) + n(ship.rtoInTransitInRange) + n(ship.rto) + n(ship.lost);
   // Delivered shipments by attempt (1 + NDR rounds before delivery); adds up to Delivered

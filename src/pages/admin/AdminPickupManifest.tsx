@@ -55,6 +55,8 @@ interface Props {
   /** Reports current bulk-selection count to the caller, so an Action button rendered
    *  outside this component can show the same badge/disabled state. */
   onSelectedCountChange?: (count: number) => void;
+  /** Manifests listed under the current filters (date range included) — the Orders page's tab count pill */
+  onTotalChange?: (total: number) => void;
   /** Lets the caller trigger the bulk "Download Manifests" action from an Action button
    *  rendered outside this component. */
   onBulkActionRequest?: (trigger: (() => void)) => void;
@@ -68,6 +70,7 @@ export function AdminPickupManifest({
   mobileFiltersOpen,
   onMobileFiltersOpenChange,
   onSelectedCountChange,
+  onTotalChange,
   onBulkActionRequest,
 }: Props) {
   const navigate = useNavigate();
@@ -145,6 +148,7 @@ export function AdminPickupManifest({
       setManifests(res.data?.manifests || []);
       setTotalPages(res.data?.totalPages || 1);
       setTotalRecords(res.data?.total || res.data?.manifests?.length || 0);
+      onTotalChange?.(Number(res.data?.total ?? res.data?.manifests?.length ?? 0));
       if (res.data?.courierServices) setCourierOptions(res.data.courierServices.map((s: any) => {
         const v = typeof s === 'string' ? s : String(s?.name || s?.courierServiceName || '');
         return { label: v, value: v };

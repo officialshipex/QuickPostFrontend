@@ -24,7 +24,7 @@ import {
 import { usePagination, DesktopPagination } from '../../hooks/usePagination';
 import { MobilePaginationBar } from '../../hooks/useMobilePaginationBar';
 import { useUserSearchFilter } from '../../hooks/filters/useUserSearchFilter';
-import { getSharedOrDefaultRange, useDateRangeFilter } from '../../hooks/filters/useDateRangeFilter';
+import { getLast7DaysStr, getSharedOrDefaultRange, useDateRangeFilter } from '../../hooks/filters/useDateRangeFilter';
 import { useFilterApplyState } from '../../hooks/filters/useFilterApplyState';
 import { TableLoader } from '../../components/ui/TableLoader';
 import { ShineButton } from '../../components/ui/ShineButton';
@@ -702,6 +702,16 @@ export function AdminOrders() {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
+  // Dashboard "Pickup Delays" / "Late Deliveries" open the All tab with ?delay=pickup|delivery: the list then holds
+  // exactly the shipments that card counted (backend Admin/order.js DELAY_FILTERS). Any other tab drops it.
+  const delayParam = searchParams.get('delay');
+  const delayFilter: 'pickup' | 'delivery' | null = activeTab === 'All' && (delayParam === 'pickup' || delayParam === 'delivery') ? delayParam : null;
+  const clearDelayFilter = useCallback(() => {
+    setSearchParams(prev => { const p = new URLSearchParams(prev); p.delete('delay'); return p; }, { replace: true });
+    setPage(1);
+    setRefreshTrigger(t => t + 1);
+  }, [setSearchParams]);
+
   // ── Shared params builder for order fetches/exports ──
   const buildOrderParams = useCallback((pg: number, limit: number) => {
     const statuses = STATUS_FOR_TAB[activeTab] || [];
@@ -721,8 +731,9 @@ export function AdminOrders() {
     else if (!isAdminView && currentUserId) params.userId = currentUserId;
     if (globalSearchQuery)             params.searchQuery          = globalSearchQuery;
     if (bulkRefs.length > 0)           params.refs                 = bulkRefs.join(',');
+    if (delayFilter)                   params.delay                = delayFilter;
     return params;
-  }, [bulkRefs, activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickupAddresses, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdmin, isAdminView, currentUserId]);
+  }, [delayFilter, bulkRefs, activeTab, orderId, awbNumber, selectedCouriers, selectedPaymentTypes, selectedPickupAddresses, dateStart, dateEnd, userMongoId, globalSearchQuery, isAdmin, isAdminView, currentUserId]);
 
   // ── Fetch orders from API ──
   // Every list request is numbered; only the LATEST one may write the table. Switching New → Ready to Ship quickly
@@ -767,6 +778,13 @@ export function AdminOrders() {
   // every list load (shipping / cancelling an order moves the numbers right away); the More tabs load when that menu
   // opens, so a normal page load stays at a handful of light requests.
   const [tabCounts, setTabCounts] = useState<Partial<Record<string, number>>>({});
+  // Pickup & Manifest: while open, the tab sends the number it lists under its own filters (its date range included);
+  // closed, the count below uses that tab's default range (last 7 days), which is what it shows when opened again.
+  const isPMTabRef = useRef(false);
+  isPMTabRef.current = activeTab === 'Pickup & Manifest';
+  const onPmTotal = useCallback((total: number) => {
+    if (Number.isFinite(total)) setTabCounts(prev => ({ ...prev, 'Pickup & Manifest': total }));
+  }, []);
   const countSeqRef = useRef<Record<string, number>>({});
   const loadTabCounts = useCallback((tabs: string[], group: string) => {
     if (!isAdminView && !currentUserId) return; // admins count across all sellers (or the seller picked)
@@ -774,7 +792,21 @@ export function AdminOrders() {
     const seq = (countSeqRef.current[group] = (countSeqRef.current[group] || 0) + 1);
     const base = buildOrderParams(1, 1);
     Promise.all(tabs.map(tab => {
+      // Pickup & Manifest lists manifests (its own endpoint), not orders: count them the way that tab lists them —
+      // its default last-7-days pickup range, the seller (or the seller an admin picked). The order statuses mapped
+      // to this tab never exist on an order, so its pill was always empty.
+      if (tab === 'Pickup & Manifest') {
+        if (isPMTabRef.current) return Promise.resolve([tab, undefined] as const); // the open tab reports its own count
+        const [startDate, endDate] = getLast7DaysStr();
+        const pm: Record<string, any> = { page: 1, limit: 1, startDate, endDate };
+        if (isAdminView && userMongoId) pm.userId = userMongoId;
+        else if (!isAdminView && currentUserId) pm.userId = currentUserId;
+        return apiClient.get('/admin/filterPickupManifests', { params: pm })
+          .then(r => [tab, Number(r.data?.total ?? 0)] as const)
+          .catch(() => [tab, undefined] as const);
+      }
       const params: Record<string, any> = { ...base };
+      if (tab !== 'All') delete params.delay;
       const st = STATUS_FOR_TAB[tab] || [];
       if (st.length) params.status = st; else delete params.status;
       return apiClient.get('/admin/filterEmployeeOrders', { params })
@@ -788,7 +820,7 @@ export function AdminOrders() {
         return next;
       });
     });
-  }, [buildOrderParams, isAdminView, currentUserId]);
+  }, [buildOrderParams, isAdminView, currentUserId, userMongoId]);
 
   useEffect(() => {
     if (loading) return;
@@ -1574,6 +1606,20 @@ export function AdminOrders() {
             </AnimatePresence>
           )}
 
+          {/* ── Dashboard delay filter banner: says exactly what the list holds, with a way back to all orders ── */}
+          {delayFilter && (
+            <div className="flex flex-wrap items-center gap-2 px-4 md:px-6 py-2.5 border-b border-amber-200 bg-amber-50 text-[12.5px] text-amber-900">
+              <span className="font-semibold">{delayFilter === 'pickup' ? 'Pickup Delays' : 'Late Deliveries'}:</span>
+              <span>
+                {delayFilter === 'pickup'
+                  ? 'shipments still Ready To Ship after their pickup day'
+                  : 'shipments in transit or out for delivery past their expected delivery date'}
+                {' '}— {totalRecords.toLocaleString('en-IN')} shipment{totalRecords === 1 ? '' : 's'}, booked in the selected dates (same as the dashboard card).
+              </span>
+              <button type="button" onClick={clearDelayFilter} className="ml-auto h-7 px-3 rounded-full border border-amber-300 bg-white font-semibold hover:bg-amber-100">Show all orders</button>
+            </div>
+          )}
+
           {/* ── Filter Row — hidden for Pickup & Manifest (that tab has its own UI) ── */}
           {!isPMTab && <div className="orders-filter-bar hidden md:flex py-3 px-6 border-b border-[#CBD5F5] flex-wrap items-center gap-3 bg-[#F8FAFC]/50">
 
@@ -1788,6 +1834,7 @@ export function AdminOrders() {
               mobileFiltersOpen={isMobileFiltersOpen}
               onMobileFiltersOpenChange={setIsMobileFiltersOpen}
               onSelectedCountChange={setPmSelectedCount}
+              onTotalChange={onPmTotal}
               onBulkActionRequest={(trigger) => { pmBulkActionRef.current = trigger; }}
             />
           </div>
