@@ -16,8 +16,8 @@ function Section({ title, hint, count, icon: Icon, children }: { title: string; 
 }
 const PAGE = 15;
 
-export function GapsTab({ query, staff, onSample, sample, notify }: {
-  query: ReportQuery; staff: StaffOption[]; onSample: (s: boolean) => void; sample: boolean; notify: (msg: string, ok?: boolean) => void;
+export function GapsTab({ query, staff, onSample, notify }: {
+  query: ReportQuery; staff: StaffOption[]; onSample: (s: boolean) => void; notify: (msg: string, ok?: boolean) => void;
 }) {
   const key = JSON.stringify(query);
   const res = useReport(() => reportsApi.gaps(query), [key]);
@@ -31,15 +31,15 @@ export function GapsTab({ query, staff, onSample, sample, notify }: {
   const [busy, setBusy] = useState('');
   const [assignFor, setAssignFor] = useState<string | null>(null);
 
-  const markInvalid = async (phone: string) => {
-    setBusy(phone);
-    try { const r = await reportsApi.markInvalid(phone, sample); setDone(d => ({ ...d, [phone]: 'invalid' })); notify(r.message || 'Marked invalid.'); }
+  const markInvalid = async (ref: string) => {
+    setBusy(ref);
+    try { const r = await reportsApi.markInvalid(ref); setDone(d => ({ ...d, [ref]: 'invalid' })); notify(r.message || 'Marked invalid.'); }
     catch (e) { notify(errMessage(e, 'Could not mark the number invalid.'), false); }
     finally { setBusy(''); }
   };
-  const reassign = async (phone: string, to: string) => {
-    setBusy(phone); setAssignFor(null);
-    try { const r = await reportsApi.reassign(phone, to, sample); setDone(d => ({ ...d, [phone]: to })); notify(r.message || 'Reassigned.'); }
+  const reassign = async (ref: string, to: string) => {
+    setBusy(ref); setAssignFor(null);
+    try { const r = await reportsApi.reassign(ref, to); setDone(d => ({ ...d, [ref]: to })); notify(r.message || 'Reassigned.'); }
     catch (e) { notify(errMessage(e, 'Could not reassign the number.'), false); }
     finally { setBusy(''); }
   };
@@ -68,9 +68,9 @@ export function GapsTab({ query, staff, onSample, sample, notify }: {
                 </tr></thead>
                 <tbody>
                   {neverConnected.slice(0, more.nc).map(g => {
-                    const state = done[g.phone];
+                    const state = done[g.ref];
                     return (
-                      <tr key={g.phone} className="border-b border-[#F1F5F9] text-[13px] hover:bg-[#F8FAFC]">
+                      <tr key={g.ref} className="border-b border-[#F1F5F9] text-[13px] hover:bg-[#F8FAFC]">
                         <td className="py-2.5 pl-4 pr-3 font-semibold tabular-nums text-[#0F172A] whitespace-nowrap">{g.phone}</td>
                         <td className="px-3 text-[#0F172A]">{g.leadName || <span className="text-[#94A3B8]">—</span>}</td>
                         <td className="px-3 text-right tabular-nums">{g.attempts}</td>
@@ -80,21 +80,21 @@ export function GapsTab({ query, staff, onSample, sample, notify }: {
                           {state ? (
                             <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#64748B]"><Check className="w-3.5 h-3.5 text-[#00A86B]" />
                               {state === 'invalid' ? 'Marked invalid' : `Reassigned to ${staff.find(s => s.id === state)?.name || 'employee'}`}</span>
-                          ) : busy === g.phone ? <Loader2 className="w-4 h-4 animate-spin text-[#00A86B] inline" /> : (
+                          ) : busy === g.ref ? <Loader2 className="w-4 h-4 animate-spin text-[#00A86B] inline" /> : (
                             <span className="relative inline-flex gap-1.5">
-                              <button onClick={() => setAssignFor(a => (a === g.phone ? null : g.phone))} aria-expanded={assignFor === g.phone}
+                              <button onClick={() => setAssignFor(a => (a === g.ref ? null : g.ref))} aria-expanded={assignFor === g.ref}
                                 className={`h-8 px-3 inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] text-[12px] font-semibold text-[#0F172A] hover:border-[#00A86B] hover:text-[#00A86B] ${focusRing}`}>
                                 <UserRoundCog className="w-3.5 h-3.5" />Reassign
                               </button>
-                              <button onClick={() => markInvalid(g.phone)}
+                              <button onClick={() => markInvalid(g.ref)}
                                 className={`h-8 px-3 inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] text-[12px] font-semibold text-[#475569] hover:border-[#94A3B8] ${focusRing}`}>
                                 <Ban className="w-3.5 h-3.5" />Mark invalid
                               </button>
-                              {assignFor === g.phone && (
+                              {assignFor === g.ref && (
                                 <ul role="menu" className="absolute right-0 top-full mt-1.5 z-20 w-[220px] max-h-[240px] overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-xl py-1 text-left">
                                   {sales.filter(s => s.id !== g.employeeId).map(s => (
                                     <li key={s.id} role="none">
-                                      <button role="menuitem" onClick={() => reassign(g.phone, s.id)} className={`w-full flex items-center gap-2 px-3 py-2 text-[12.5px] text-[#0F172A] hover:bg-[#F8FAFC] ${focusRing}`}>
+                                      <button role="menuitem" onClick={() => reassign(g.ref, s.id)} className={`w-full flex items-center gap-2 px-3 py-2 text-[12.5px] text-[#0F172A] hover:bg-[#F8FAFC] ${focusRing}`}>
                                         <Avatar name={s.name} size={22} />{s.name}
                                       </button>
                                     </li>

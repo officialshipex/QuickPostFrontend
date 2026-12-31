@@ -563,7 +563,7 @@ export function AdminEmployeeMonitoring() {
   const [date, setDate] = useState(today);
   const [sp, setSp] = useSearchParams();
   const [tab, setTabState] = useState<Tab>(() => (sp.get('view') === 'advanced' ? 'advanced' : 'attendance'));
-  // the sidebar's "Advanced Reports" link (…?view=advanced) opens that tab even when the page is already open
+  // a ?view=advanced link opens that tab even when the page is already open
   const viewParam = sp.get('view');
   const [seenView, setSeenView] = useState(viewParam);
   if (viewParam !== seenView) { setSeenView(viewParam); if (viewParam === 'advanced') setTabState('advanced'); }

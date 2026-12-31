@@ -9,7 +9,7 @@ import { buildBulkLabelPdf, buildBulkInvoicePdf, downloadPdf, bulkSkippedMessage
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Package, IndianRupee, Download, MapPin, Users, Truck, Loader2, X, ChevronRight,
-  ChevronLeft, Clock, AlertTriangle, RotateCcw, ShieldAlert, FileCheck2, Megaphone,
+  ChevronLeft, Clock, AlertTriangle, ShieldAlert, FileCheck2, Megaphone,
   Gift, Wallet, Zap, Store, ArrowRight, Bell, FileSignature, UploadCloud, BellRing,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
@@ -285,7 +285,6 @@ export function CargoHome() {
       setHasAnyOrder(s.hasAnyOrder !== false);
       setActions([
         { key: 'kyc', label: 'Complete your KYC', desc: 'Verify your business to unlock shipping and COD remittance', count: a.kycPending && !isEmployee ? 1 : 0, to: '/user/profile?tab=kyc', icon: FileCheck2, tone: 'bg-blue-50 text-blue-600' },
-        { key: 'ndr', label: 'NDR Action Required', desc: 'Shipments awaiting your reattempt or RTO decision', count: a.ndrActionRequired || 0, to: '/user/ndr/action-required', icon: RotateCcw, tone: 'bg-indigo-50 text-indigo-600' },
         { key: 'pickup', label: 'Pickup Delays', desc: 'Orders not yet picked up by the courier', count: a.pickupDelays || 0, to: `/user/orders/ready-to-ship${delayRange()}`, icon: Clock, tone: 'bg-amber-50 text-amber-600' },
         { key: 'delivery', label: 'Delayed Deliveries', desc: 'In-transit shipments past their expected delivery date', count: a.delayedDeliveries || 0, to: `/user/orders/in-transit${delayRange()}`, icon: AlertTriangle, tone: 'bg-rose-50 text-rose-600' },
         { key: 'weight', label: 'Weight Discrepancies', desc: 'New weight disputes that need your review', count: a.weightNew || 0, to: '/user/weight-discrepancy/pending', icon: ShieldAlert, tone: 'bg-purple-50 text-purple-600' },

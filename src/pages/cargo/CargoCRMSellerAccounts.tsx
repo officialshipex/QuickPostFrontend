@@ -44,6 +44,8 @@ export function CargoCRMSellerAccounts() {
   const [dateFrom, setDateFrom] = useState(() => getLast7DaysStr()[0]);
   const [dateTo, setDateTo] = useState(() => getLast7DaysStr()[1]);
   const [defStart, defEnd] = getLast7DaysStr();
+  // What the list actually uses: copied from the picked filters only by Apply Filters (picking used to filter at once)
+  const [applied, setApplied] = useState(() => ({ search: '', kycFilter: 'All', statusFilter: 'All', city: [] as string[], from: defStart, to: defEnd }));
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const perPage = 10;
 
@@ -56,9 +58,9 @@ export function CargoCRMSellerAccounts() {
     setLoading(true);
     try {
       const params: Record<string, string> = { page: '1', limit: '100000' };
-      if (search) params.search = search;
-      if (kycFilter !== 'All') params.kycStatus = kycFilter;
-      if (statusFilter !== 'All') params.accountStatus = statusFilter;
+      if (applied.search) params.search = applied.search;
+      if (applied.kycFilter !== 'All') params.kycStatus = applied.kycFilter;
+      if (applied.statusFilter !== 'All') params.accountStatus = applied.statusFilter;
 
       const res = await apiClient.get('/crm/sellers', { params });
       setSellers(res.data.sellers || []);
@@ -69,9 +71,9 @@ export function CargoCRMSellerAccounts() {
     } finally {
       setLoading(false);
     }
-  }, [search, kycFilter, statusFilter]);
+  }, [applied.search, applied.kycFilter, applied.statusFilter]);
 
-  useEffect(() => { fetchSellers(); }, [search, kycFilter, statusFilter]);
+  useEffect(() => { fetchSellers(); }, [fetchSellers]);
 
   const handleExport = async () => {
     try {
@@ -99,26 +101,32 @@ export function CargoCRMSellerAccounts() {
   // City / Date Range are client-side filters (no backend param) applied on top of the fetched list
   const displaySellers = useMemo(() => {
     return sellers.filter(s => {
-      if (cityFilter.length && !cityFilter.includes(s.city)) return false;
-      if (dateFrom || dateTo) {
+      if (applied.city.length && !applied.city.includes(s.city)) return false;
+      if (applied.from || applied.to) {
         if (!s.createdAt) return false;
         const created = new Date(s.createdAt).getTime();
-        if (dateFrom && created < new Date(dateFrom).getTime()) return false;
-        if (dateTo && created > new Date(dateTo).getTime() + 24 * 60 * 60 * 1000 - 1) return false;
+        if (applied.from && created < new Date(applied.from).getTime()) return false;
+        if (applied.to && created > new Date(applied.to).getTime() + 24 * 60 * 60 * 1000 - 1) return false;
       }
       return true;
     });
-  }, [sellers, cityFilter, dateFrom, dateTo]);
+  }, [sellers, applied]);
 
   const { page, setPage, totalPages, paginatedData, startIndex, endIndex, rowsPerPage, setRowsPerPage } = usePagination({ data: displaySellers, perPage });
 
   const hasActiveFilters = !!search || kycFilter !== 'All' || statusFilter !== 'All' || cityFilter.length > 0 || (dateFrom && dateTo && !(dateFrom === defStart && dateTo === defEnd));
 
-  const handleApplyFilters = () => { fetchSellers(); };
+  // a changed set re-fetches through fetchSellers's dependencies; an unchanged one is fetched again directly
+  const handleApplyFilters = () => {
+    const next = { search, kycFilter, statusFilter, city: cityFilter, from: dateFrom, to: dateTo };
+    if (JSON.stringify(next) !== JSON.stringify(applied)) setApplied(next);
+    else fetchSellers();
+  };
 
   const handleClearAllFilters = () => {
     setSearch(''); setKycFilter('All'); setStatusFilter('All');
     setCityFilter([]); setDateFrom(defStart); setDateTo(defEnd);
+    setApplied({ search: '', kycFilter: 'All', statusFilter: 'All', city: [] as string[], from: defStart, to: defEnd });
   };
 
   const stats = [

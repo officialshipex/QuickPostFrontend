@@ -80,6 +80,7 @@ export interface CallRow {
   outcomeRecorded: boolean;
 }
 export interface CallGroupRow {
+  ref: string;                // id of the latest call to this number (rows never carry the full number unless revealed)
   phone: string;
   leadName?: string | null;
   attempts: number;
@@ -108,7 +109,7 @@ export interface CallsResponse {
 }
 
 // ─── Gaps (manager work queue) ───────────────────────────────────────────────────────────────────────
-export interface GapNumber { phone: string; leadId?: string | null; leadName?: string | null; attempts: number; lastAt: string; employeeId: string; employeeName: string }
+export interface GapNumber { ref: string; phone: string; leadId?: string | null; leadName?: string | null; attempts: number; lastAt: string; employeeId: string; employeeName: string }
 export interface GapNoOutcome { callId: string; phone: string; leadName?: string | null; connectedAt: string; durationSec: number; employeeId: string; employeeName: string }
 export interface GapOverdue { leadId: string; leadName: string; phone: string; followUpAt: string; employeeId: string; employeeName: string }
 export interface GapsResponse { neverConnected: GapNumber[]; noOutcome: GapNoOutcome[]; overdue: GapOverdue[] }
@@ -136,11 +137,17 @@ export interface EmployeeRow {
   spark7: number[];          // calls placed, last 7 days
   state: OnlineState;
   lastHeartbeatAt: string | null;
+  lateDays?: number;
+  daysPresent?: number;
+  daysAbsent?: number;
+  notConnected?: number;
+  removed?: boolean;
 }
 
 export type TimelineKind = 'login' | 'page' | 'call' | 'idle' | 'logout';
 export interface TimelineItem { kind: TimelineKind; at: string; endAt?: string; label: string; connected?: boolean; durationSec?: number }
-export interface AttendanceDay { date: string; status: 'on_time' | 'late' | 'absent' | 'weekend'; loginAt?: string | null; lateByMin?: number; reason?: string }
+/** none = nothing expected that day (before joining, a deactivated account, or today before the start time). */
+export interface AttendanceDay { date: string; status: 'on_time' | 'late' | 'absent' | 'weekend' | 'none'; loginAt?: string | null; lateByMin?: number; reason?: string }
 export interface EmployeeDrill {
   employee: EmployeeRow;
   timelineDate: string;

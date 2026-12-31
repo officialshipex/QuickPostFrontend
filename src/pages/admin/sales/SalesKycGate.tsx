@@ -14,7 +14,7 @@ import { loadDraft, removeDraftDocument, SALES_DRAFT_URL, uploadDraftDocument, u
 
 /* Sales people can do nothing in the Sales panel until their own KYC is verified. This gate loads /sales/me and,
    for a sales person without verified KYC, shows the KYC screen instead of the page:
-     e-KYC   PAN -> Aadhaar OTP -> bank, verified live; submit = verified, offer letter issued at once.
+     e-KYC   PAN -> Aadhaar (DigiLocker) -> bank, verified live; submit = verified, offer letter issued at once.
      manual  details + documents; a popup says it takes up to 24 hours; the admin approves in Sales Management.
    Everyone else (the owner viewing a sales person) passes straight through. */
 
@@ -65,7 +65,7 @@ function Step({ n, title, icon: Icon, done, doneText, children }: { n: number; t
 function EkycFlow({ kyc, draft, onChange, onVerified }: { kyc: SalesKyc; draft: KycDraft | null; onChange: (k: SalesKyc) => void; onVerified: () => void }) {
   const saved = draft?.ekyc ?? {};
   const [pan, setPan] = useState<string>(saved.pan || ''); const [panName, setPanName] = useState<string>(saved.panName || '');
-  const [aadhaar, setAadhaar] = useState<string>(saved.aadhaar || ''); const [otp, setOtp] = useState('');
+  const [aadhaar, setAadhaar] = useState<string>(saved.aadhaar || '');
   const [account, setAccount] = useState<string>(saved.account || ''); const [ifsc, setIfsc] = useState<string>(saved.ifsc || '');
   useDraftAutosave(SALES_DRAFT_URL, { method: 'ekyc', ekyc: { pan, panName, aadhaar, account, ifsc } }, true);
   const [busy, setBusy] = useState(''); const [error, setError] = useState(''); const [info, setInfo] = useState('');
@@ -75,12 +75,11 @@ function EkycFlow({ kyc, draft, onChange, onVerified }: { kyc: SalesKyc; draft: 
     try {
       const res = await salesApiClient.post(url, body);
       if (res.data?.kyc) onChange(res.data.kyc);
-      if (key === 'otp') setInfo(res.data?.message || 'OTP sent');
       return true;
     } catch (e) { setError(kycSubmitError(e)); return false; } finally { setBusy(''); }
   };
 
-  // Aadhaar through DigiLocker: the main way (the OTP is kept as the fallback)
+  // Aadhaar is verified only through DigiLocker (Cashfree has discontinued the Aadhaar OTP)
   const digi = useDigilocker({
     client: salesApiClient,
     startUrl: '/kyc/ekyc/aadhaar/digilocker/start',
@@ -103,25 +102,18 @@ function EkycFlow({ kyc, draft, onChange, onVerified }: { kyc: SalesKyc; draft: 
         </div>
       </Step>
       <Step n={2} title="Aadhaar" icon={Fingerprint} done={kyc.aadhaar.verified} doneText={`${kyc.aadhaar.number} · ${kyc.aadhaar.name}`}>
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
           <div><label className={labelCls}>Aadhaar number</label><input value={aadhaar} disabled={digi.phase !== 'idle'} onChange={e => setAadhaar(e.target.value.replace(/\D/g, '').slice(0, 12))} inputMode="numeric" placeholder="12-digit Aadhaar" className={fieldCls} /></div>
           <button disabled={!!busy || digi.phase !== 'idle' || aadhaar.length !== 12} onClick={startDigi} className={primaryBtn}>{digi.phase === 'starting' ? 'Opening…' : 'Verify with DigiLocker'}</button>
-          <button disabled={!!busy || digi.phase !== 'idle' || aadhaar.length !== 12} onClick={() => run('otp', '/kyc/ekyc/aadhaar/otp', { aadhaarNo: aadhaar })} className={`${primaryBtn} bg-white !text-[#00A86B] border border-[#00A86B] hover:!bg-[#F0FDF4]`}>{busy === 'otp' ? 'Sending…' : kyc.aadhaar.otpSent ? 'Resend OTP' : 'Use OTP instead'}</button>
         </div>
         {digi.phase === 'waiting' && (
           <div className="mt-3 px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[12.5px] text-[#475569]">
-            <b className="text-[#0F172A]">Waiting for DigiLocker…</b> Log in in the new window and click <b>Allow</b> to share your Aadhaar. This page updates by itself.
+            <b className="text-[#0F172A]">Waiting for DigiLocker…</b> Log in in the new window, select <b>Aadhaar</b> and click <b>Allow</b>. This page updates by itself.
             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-semibold">
               {digi.link && <a href={digi.link} target="_blank" rel="noopener" className="text-[#00A86B] hover:underline">Open DigiLocker again</a>}
               <button type="button" onClick={() => void digi.checkNow()} className="text-[#00A86B] hover:underline">I have finished</button>
               <button type="button" onClick={digi.cancel} className="text-[#64748B] hover:underline">Cancel</button>
             </div>
-          </div>
-        )}
-        {kyc.aadhaar.otpSent && (
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end mt-3">
-            <div><label className={labelCls}>OTP sent to your Aadhaar-linked mobile</label><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="6-digit OTP" className={fieldCls} /></div>
-            <button disabled={!!busy || otp.length !== 6} onClick={() => run('aadhaar', '/kyc/ekyc/aadhaar/verify', { otp })} className={primaryBtn}>{busy === 'aadhaar' ? 'Verifying…' : 'Verify OTP'}</button>
           </div>
         )}
       </Step>
@@ -332,7 +324,7 @@ function KycScreen({ me, reload, onVerified }: { me: SalesMe; reload: () => Prom
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {([
-          { key: 'ekyc', icon: Zap, title: 'Instant e-KYC', body: 'PAN, Aadhaar OTP and bank verified online. Your offer letter is ready immediately.' },
+          { key: 'ekyc', icon: Zap, title: 'Instant e-KYC', body: 'PAN, Aadhaar (DigiLocker) and bank verified online. Your offer letter is ready immediately.' },
           { key: 'manual', icon: Upload, title: 'Manual KYC', body: 'Upload your documents. The admin verifies them within 24 hours.' },
         ] as const).map(m => (
           <button key={m.key} type="button" onClick={() => switchMethod(m.key)}

@@ -40,6 +40,8 @@ export function CRMLeads() {
   const [dateFrom, setDateFrom] = useState(() => getLast7DaysStr()[0]);
   const [dateTo, setDateTo] = useState(() => getLast7DaysStr()[1]);
   const [defStart, defEnd] = getLast7DaysStr();
+  // What the list actually uses: copied from the picked filters only by Apply Filters (picking used to filter at once)
+  const [applied, setApplied] = useState(() => ({ search: '', source: 'All Sources', stage: 'All', city: [] as string[], from: defStart, to: defEnd }));
 
   const [leads, setLeads] = useState<any[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -55,9 +57,9 @@ export function CRMLeads() {
     setLoading(true);
     try {
       const params: Record<string, string> = { page: '1', limit: '100000' };
-      if (search) params.search = search;
-      if (source !== 'All Sources') params.source = source;
-      if (stage !== 'All') params.stage = stage;
+      if (applied.search) params.search = applied.search;
+      if (applied.source !== 'All Sources') params.source = applied.source;
+      if (applied.stage !== 'All') params.stage = applied.stage;
 
       const res = await apiClient.get('/crm/leads', { params });
       setLeads(res.data.leads || []);
@@ -68,9 +70,9 @@ export function CRMLeads() {
     } finally {
       setLoading(false);
     }
-  }, [search, source, stage]);
+  }, [applied.search, applied.source, applied.stage]);
 
-  useEffect(() => { fetchLeads(); }, [search, source, stage]);
+  useEffect(() => { fetchLeads(); }, [fetchLeads]);
 
   const handleAddLead = async () => {
     if (!form.businessName || !form.contactName || !form.phone) return;
@@ -92,26 +94,32 @@ export function CRMLeads() {
   // City / Date Range (followUpDate) are client-side filters applied on top of the fetched list
   const displayLeads = useMemo(() => {
     return leads.filter(l => {
-      if (cityFilter.length && !cityFilter.includes(l.city)) return false;
-      if (dateFrom || dateTo) {
+      if (applied.city.length && !applied.city.includes(l.city)) return false;
+      if (applied.from || applied.to) {
         if (!l.followUpDate) return false;
         const d = new Date(l.followUpDate).getTime();
-        if (dateFrom && d < new Date(dateFrom).getTime()) return false;
-        if (dateTo && d > new Date(dateTo).getTime() + 24 * 60 * 60 * 1000 - 1) return false;
+        if (applied.from && d < new Date(applied.from).getTime()) return false;
+        if (applied.to && d > new Date(applied.to).getTime() + 24 * 60 * 60 * 1000 - 1) return false;
       }
       return true;
     });
-  }, [leads, cityFilter, dateFrom, dateTo]);
+  }, [leads, applied]);
 
   const { page, setPage, totalPages, paginatedData, startIndex, endIndex, rowsPerPage, setRowsPerPage } = usePagination({ data: displayLeads, perPage: 10 });
 
   const hasActiveFilters = !!search || stage !== 'All' || source !== 'All Sources' || cityFilter.length > 0 || (dateFrom && dateTo && !(dateFrom === defStart && dateTo === defEnd));
 
-  const handleApplyFilters = () => { fetchLeads(); };
+  // a changed set re-fetches through fetchLeads's dependencies; an unchanged one is fetched again directly
+  const handleApplyFilters = () => {
+    const next = { search, source, stage, city: cityFilter, from: dateFrom, to: dateTo };
+    if (JSON.stringify(next) !== JSON.stringify(applied)) setApplied(next);
+    else fetchLeads();
+  };
 
   const handleClearAllFilters = () => {
     setSearch(''); setStage('All'); setSource('All Sources');
     setCityFilter([]); setDateFrom(defStart); setDateTo(defEnd);
+    setApplied({ search: '', source: 'All Sources', stage: 'All', city: [] as string[], from: defStart, to: defEnd });
   };
 
   const funnelStats = [

@@ -27,6 +27,8 @@ export interface LabelSettings {
   hideSku: boolean;
   hideTotalAmount: boolean;
   hideProduct: boolean;
+  /** the company's label design (QuickPost > Companies), read-only here: it only picks the preview */
+  design: 'classic' | 'modern';
 }
 
 export const DEFAULT_SETTINGS: LabelSettings = {
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: LabelSettings = {
   hideSku: false,
   hideTotalAmount: false,
   hideProduct: false,
+  design: 'classic',
 };
 
 // Map backend response → frontend state
@@ -69,6 +72,7 @@ export function fromBackend(data: any): LabelSettings {
     hideSku: p.hideSKU ?? false,
     hideTotalAmount: p.hideTotalAmount ?? false,
     hideProduct: p.hideProduct ?? false,
+    design: data.labelTemplate === 'modern' ? 'modern' : 'classic',
   };
 }
 
@@ -100,29 +104,6 @@ function toBackend(s: LabelSettings, logoUrl: string | null, labelSize: 'a4' | '
   };
 }
 
-// Deterministic pseudo-barcode
-function Barcode({ value, height = 36 }: { value: string; height?: number }) {
-  const bars: { w: number; gap: number }[] = [];
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    bars.push({ w: (code % 3) + 1, gap: ((code >> 2) % 3) + 1 });
-    bars.push({ w: ((code >> 4) % 3) + 1, gap: ((code >> 6) % 2) + 1 });
-  }
-  const totalWidth = bars.reduce((sum, b) => sum + b.w + b.gap, 0);
-  return (
-    <svg viewBox={`0 0 ${totalWidth} ${height}`} width={Math.min(totalWidth * 1.6, 160)} height={height} className="block">
-      {(() => {
-        let x = 0;
-        return bars.map((b, i) => {
-          const rect = <rect key={i} x={x} y={0} width={b.w} height={height} fill="#0F172A" />;
-          x += b.w + b.gap;
-          return rect;
-        });
-      })()}
-    </svg>
-  );
-}
-
 function CheckboxRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
   return (
     <div onClick={onChange} className="flex items-center gap-2.5 cursor-pointer group select-none py-0.5">
@@ -143,112 +124,155 @@ export type LabelPreviewAddress = LabelPreviewTo;
 function Blank({ w = 'w-32' }: { w?: string }) {
   return <span className={`inline-block align-middle h-2.5 rounded-full bg-[#E2E8F0] ${w}`} />;
 }
-const Pending = ({ text = 'On order' }: { text?: string }) => <span className="text-[#94A3B8] italic">{text}</span>;
 
+// Sample bars (not a real code) at the full width of their box, like the label's AWB barcode
+function Bars({ value, h = 36, faded }: { value: string; h?: number; faded?: boolean }) {
+  const bars: number[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charCodeAt(i);
+    bars.push((c % 3) + 1, ((c >> 2) % 3) + 1, ((c >> 4) % 3) + 1, ((c >> 6) % 2) + 1);
+  }
+  const total = bars.reduce((a, b) => a + b, 0);
+  let x = 0;
+  return (
+    <svg viewBox={`0 0 ${total} ${h}`} width="100%" height={h} preserveAspectRatio="none" className={`block ${faded ? 'opacity-25' : ''}`}>
+      {bars.map((w, i) => {
+        const r = i % 2 === 0 ? <rect key={i} x={x} y={0} width={w} height={h} fill="#000" /> : null;
+        x += w;
+        return r;
+      })}
+    </svg>
+  );
+}
+
+const Tag = ({ children, outline }: { children: string; outline?: boolean }) => (
+  <span className={`inline-block px-1.5 text-[8px] font-bold leading-[14px] ${outline ? 'border border-black text-black' : 'border-b border-black text-black'}`}>{children}</span>
+);
+
+/** The shipping label as it downloads (backend label/shippingLabelLayout.js). Same order on both designs -- ship to +
+    logo (top-right), order details, shipment details, products, addresses; settings.design (the company's choice in
+    Companies) only changes the style. The hide / show options remove the same parts the PDF removes. */
 export function LabelPreview({ settings, logoUrl, to, pickup }: { settings: LabelSettings; logoUrl: string | null; to?: LabelPreviewTo; pickup?: LabelPreviewAddress | null }) {
   const live = !!to;
+  const modern = settings.design === 'modern';
   const v = (val: string | undefined, sample: string, w?: string) => (live ? (val ? val : <Blank w={w} />) : sample);
-  const productCols = [!settings.hideSku, !settings.hideProduct, !settings.hideHsn, !settings.hideQty, !settings.hideOrderAmount, !settings.hideTotalAmount].filter(Boolean).length;
-  const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const ph = (sample: string, placeholder = 'On order') => (live ? <span className="text-[#94A3B8] italic font-normal">{placeholder}</span> : sample);
+  const showAmount = !settings.hideOrderAmount;
+  const logo = settings.showLogo && logoUrl ? logoUrl : null;
+  const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const cols = [
+    !settings.hideSku && { k: 'SKU', v: 'KUR-IND-M', w: '1.1fr' },
+    !settings.hideProduct && { k: 'ITEM', v: 'Cotton Kurti - Indigo (M)', w: '2fr', bold: true },
+    !settings.hideHsn && { k: 'HSN', v: '6204', w: '0.7fr' },
+    !settings.hideQty && { k: 'QTY', v: '1', w: '0.5fr', right: true },
+    showAmount && { k: 'PRICE', v: '1299.00', w: '0.9fr', right: true },
+    !settings.hideTotalAmount && { k: 'TOTAL', v: '1299.00', w: '0.9fr', right: true },
+  ].filter(Boolean) as { k: string; v: string; w: string; bold?: boolean; right?: boolean }[];
+  const gridCols = { gridTemplateColumns: cols.map((c) => c.w).join(' ') };
 
-  const addressBlock = (title: string, hideName: boolean, hideMobile: boolean) => (
-    <div className="mt-3">
-      <p className={TXT.label}>{title}</p>
-      {live && !pickup ? (
-        <p className="text-[#94A3B8] italic">Your primary pickup address</p>
-      ) : (
-        <>
-          {!hideName && <p>{pickup ? pickup.name : 'Ajeet Kumar'}</p>}
-          <p>{pickup ? pickup.address : 'Vaidic Panchgavyya, Near LIC Building, Laxmi Sweets, Sagwan Chowk'}</p>
-          <p>{pickup ? pickup.cityLine : 'Sirsa, HARYANA, 125055'}</p>
-          {!hideMobile && <p>Mobile No: {pickup ? pickup.mobile : '9518156020'}</p>}
-        </>
-      )}
-    </div>
-  );
-
-  return (
-    <div className="bg-white border border-[#0F172A]/80 rounded-lg p-5 text-[11px] text-[#1E293B] leading-relaxed font-sans">
-      {/* same place as the downloaded label: the address on the left, the logo at the top-right */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className={TXT.label}>To:</p>
-          <p className="mt-1 break-words">{v(to?.name, 'narinder kaur', 'w-28')}</p>
-          <p className="break-words">{v(to?.address, 'block c 14/2 new govind pura street no-8 near gandhi park', 'w-48')}</p>
-          <p>{v(to?.cityLine, 'East Delhi, DELHI, 110051', 'w-36')}</p>
-          {!settings.hideCustomerMobile && <p>MOBILE NO: {v(to?.mobile, '9718794406', 'w-20')}</p>}
-        </div>
-        {settings.showLogo && logoUrl && (
-          <img src={logoUrl} alt="Company logo" className="h-10 max-w-[110px] object-contain object-right shrink-0" />
+  const addrBlock = (title: string, hideName: boolean, hideAddr: boolean, hideMobile: boolean) => {
+    if (hideName && hideAddr && hideMobile) return null;
+    return (
+      <div key={title} className="min-w-0">
+        <Tag outline={modern}>{title}</Tag>
+        {live && !pickup ? (
+          <p className="text-[#94A3B8] italic mt-0.5">Your primary pickup address</p>
+        ) : (
+          <>
+            {!hideName && <p className="font-bold mt-0.5">{pickup ? pickup.name : 'Kiara Fashions Pvt Ltd'}</p>}
+            {!hideAddr && <p>{pickup ? `${pickup.address}, ${pickup.cityLine}` : 'Plot 17, Sector 63, Noida, Uttar Pradesh - 201301'}</p>}
+            {!hideMobile && <p>Ph: {pickup ? pickup.mobile : '9811122233'}</p>}
+          </>
         )}
       </div>
+    );
+  };
+  const addrs = [
+    addrBlock('PICKUP FROM', settings.hidePickupName, settings.hidePickupAddress, settings.hidePickupMobile),
+    addrBlock('RETURN TO (IF UNDELIVERED)', settings.hideRtoName, settings.hideRtoAddress, settings.hideRtoMobile),
+  ].filter(Boolean);
 
-      <div className="h-px bg-[#CBD5E1] my-3" />
-
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-0.5">
-          <p><span className={TXT.label}>Order Date:</span> {live ? today : 'Mar 7, 2025'}</p>
-          <p><span className={TXT.label}>Invoice No:</span> {live ? <Pending /> : '843987'}</p>
-          {!settings.hideGstNumber && <p><span className={TXT.label}>GSTIN No:</span> {live ? <Pending text="From your KYC" /> : '22XXXXX0000SHI'}</p>}
+  return (
+    <div className="bg-white border-2 border-black text-black leading-snug font-sans">
+      {/* 1. Ship to + logo top-right */}
+      <div className="flex gap-3 px-3 py-2.5 border-b border-black">
+        <div className="flex-1 min-w-0 text-[10px]">
+          <Tag outline={modern}>{modern ? 'DELIVER TO' : 'SHIP TO'}</Tag>
+          <p className="text-[13px] font-bold mt-0.5 break-words">{v(to?.name, 'Priya Raghavan', 'w-28')}</p>
+          <p className="break-words">{v(to?.address, 'Flat 402, Sunshine Residency, 3rd Cross, Indiranagar 2nd Stage', 'w-48')}</p>
+          <p className="font-bold text-[10.5px]">{v(to?.cityLine, 'Bengaluru, Karnataka - 560038', 'w-36')}</p>
+          {!settings.hideCustomerMobile && <p>Mobile: {v(to?.mobile, '9876543210', 'w-20')}</p>}
         </div>
-        {!settings.hideCustomerBarcode && (
-          <div className={`text-center shrink-0 ${live ? 'opacity-25' : ''}`}>
-            <Barcode value="1234ABCD" />
-            <p className="text-[10px] mt-1 tracking-wider">{live ? 'ORDER ID' : '1234ABCD'}</p>
+        {(logo || modern) && (
+          <div className="w-[34%] shrink-0 flex flex-col items-end gap-1">
+            {logo && <img src={logo} alt="Logo" className="h-16 max-w-full object-contain object-right" />}
+            {modern && (<><Tag outline>SOLD BY</Tag><p className="text-[10px] font-bold text-right">{live ? 'Your brand name' : 'Kiara Fashions'}</p></>)}
           </div>
         )}
       </div>
 
-      <div className="h-px bg-[#CBD5E1] my-3" />
-
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-0.5">
-          <p><span className={TXT.label}>MODE:</span> {live ? <Pending /> : 'PREPAID'}</p>
-          <p><span className={TXT.label}>WEIGHT:</span> {live ? <Pending /> : '0.4'}</p>
-          <p><span className={TXT.label}>Dimensions (cm):</span> {live ? <Pending /> : '10*10*10'}</p>
+      {/* 2. Order details + order barcode */}
+      <div className="flex items-center gap-3 px-3 py-2 border-b border-black text-[9.5px]">
+        <div className="flex-1 min-w-0">
+          <Tag outline={modern}>ORDER DETAILS</Tag>
+          <p className="mt-0.5"><b>Order Date:</b> {live ? today : '23 Dec 2026'}</p>
+          <p><b>Order No.:</b> {ph('548213')}</p>
+          <p><b>Customer Order ID:</b> {ph('KIARA-#10452')}</p>
+          {!settings.hideGstNumber && <p><b>GSTIN:</b> {ph('09AABCK1234Q1Z5', 'From your KYC')}</p>}
         </div>
-        <div className={`text-center shrink-0 ${live ? 'opacity-25' : ''}`}>
-          <p className={`${TXT.label} mb-1`}>{/* the downloaded label prints the order's courier service here */}{live ? 'COURIER' : 'DELHIVERY SURFACE'}</p>
-          <Barcode value="35973710008735" />
-          <p className="text-[10px] mt-1 tracking-wider">{live ? 'AWB NUMBER' : '35973710008735'}</p>
+        {!settings.hideCustomerBarcode && (
+          <div className="w-[38%] shrink-0 text-center">
+            <Bars value="548213ORD" h={24} faded={live} />
+            <p className="text-[8.5px] font-bold mt-0.5">ORDER #{live ? '…' : '548213'}</p>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Shipment details: payment, weight, dims | courier + AWB */}
+      <div className="grid grid-cols-[38%_1fr] divide-x divide-black border-b-2 border-black">
+        <div className="px-3 py-2 text-[9px]">
+          <Tag outline={modern}>SHIPMENT DETAILS</Tag>
+          <div className={`border-2 border-black text-center py-1 my-1 ${modern ? 'rounded-md' : ''}`}>
+            <p className="text-[13px] font-bold leading-tight">{live ? 'COD / PREPAID' : 'COD'}</p>
+            {showAmount && <p className="text-[9px] font-bold">Collect Rs. {live ? 'amount' : '1,299.00'}</p>}
+          </div>
+          <p><b>Weight:</b> {ph('0.5 kg')}</p>
+          <p><b>Dimensions (cm):</b> {ph('20 x 15 x 8')}</p>
+        </div>
+        <div className="px-3 py-2 text-center">
+          <p className="text-[8.5px] font-bold">{live ? 'COURIER' : 'DELHIVERY SURFACE'}</p>
+          <Bars value="52710410701046" h={26} faded={live} />
+          <p className="text-[9px] font-bold mt-0.5 tracking-wide">AWB&nbsp;&nbsp;{ph('52710410701046', 'Given on booking')}</p>
         </div>
       </div>
 
-      {productCols > 0 && (
-        <table className="w-full border-collapse mt-3 text-[11px]">
-          <thead>
-            <tr className="bg-[#E6F9F2]">
-              {!settings.hideSku        && <th className="border border-[#CBD5E1] px-2 py-1 text-left">SKU</th>}
-              {!settings.hideProduct    && <th className="border border-[#CBD5E1] px-2 py-1 text-left">Item Name</th>}
-              {!settings.hideHsn        && <th className="border border-[#CBD5E1] px-2 py-1 text-left">HSN</th>}
-              {!settings.hideQty        && <th className="border border-[#CBD5E1] px-2 py-1 text-left">Qty.</th>}
-              {!settings.hideOrderAmount && <th className="border border-[#CBD5E1] px-2 py-1 text-left">Unit Price</th>}
-              {!settings.hideTotalAmount && <th className="border border-[#CBD5E1] px-2 py-1 text-left">Total Amount</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {live ? (
-              <tr><td colSpan={productCols} className="border border-[#CBD5E1] px-2 py-1.5 text-center text-[#94A3B8] italic">Products are added when you create the order</td></tr>
-            ) : (
-              <tr>
-                {!settings.hideSku        && <td className="border border-[#CBD5E1] px-2 py-1">SKU001</td>}
-                {!settings.hideProduct    && <td className="border border-[#CBD5E1] px-2 py-1">Sample Product</td>}
-                {!settings.hideHsn        && <td className="border border-[#CBD5E1] px-2 py-1">6204</td>}
-                {!settings.hideQty        && <td className="border border-[#CBD5E1] px-2 py-1">1</td>}
-                {!settings.hideOrderAmount && <td className="border border-[#CBD5E1] px-2 py-1">₹499</td>}
-                {!settings.hideTotalAmount && <td className="border border-[#CBD5E1] px-2 py-1">₹499</td>}
-              </tr>
-            )}
-          </tbody>
-        </table>
+      {/* 4. Products */}
+      {cols.length > 0 && (
+        <div className="border-b border-black text-[9px]">
+          <div className={`grid font-bold ${modern ? 'border-b-2 border-black' : 'border-b-2 border-black'}`} style={gridCols}>
+            {cols.map((c) => <span key={c.k} className={`px-1.5 py-0.5 ${c.right ? 'text-right' : ''}`}>{c.k}</span>)}
+          </div>
+          {live ? (
+            <p className="px-2 py-1.5 text-center text-[#94A3B8] italic">Products are added when you create the order</p>
+          ) : (
+            <div className={`grid ${modern ? '' : 'divide-x divide-black'}`} style={gridCols}>
+              {cols.map((c) => <span key={c.k} className={`px-1.5 py-0.5 ${c.bold ? 'font-bold' : ''} ${c.right ? 'text-right' : ''}`}>{c.v}</span>)}
+            </div>
+          )}
+          {!settings.hideTotalAmount && (
+            <div className={`flex justify-between px-1.5 py-0.5 font-bold border-black ${modern ? 'border-t-2' : 'border-t'}`}>
+              <span>{live ? 'Items' : `1 item${settings.hideQty ? '' : ', qty 1'}`}</span><span>Total Rs. {live ? '…' : '1,299.00'}</span>
+            </div>
+          )}
+        </div>
       )}
 
-      {!settings.hidePickupAddress && addressBlock('Pickup Address:', settings.hidePickupName, settings.hidePickupMobile)}
-      {!settings.hideRtoAddress && addressBlock('Return Address:', settings.hideRtoName, settings.hideRtoMobile)}
+      {/* 5. Addresses */}
+      {addrs.length > 0 && (
+        <div className={`grid ${addrs.length > 1 ? 'grid-cols-2 divide-x divide-black' : ''} px-3 py-2 border-b border-black text-[9px] leading-snug [&>*:nth-child(2)]:pl-3 [&>*:first-child]:pr-3`}>{addrs}</div>
+      )}
 
-      <div className="h-px bg-[#CBD5E1] my-3" />
-      <p>This is a computer-generated document, hence does not require a signature.</p>
-      <p><span className={TXT.label}>Note:</span> All disputes are subject to Delhi jurisdiction. Goods once sold will only be taken back or exchanged as per the store's exchange/return policy.</p>
+      <p className="text-[7.5px] text-center px-3 py-1.5">Computer-generated label, no signature required. All disputes are subject to Delhi jurisdiction. Returns and exchanges as per the store's policy.</p>
     </div>
   );
 }

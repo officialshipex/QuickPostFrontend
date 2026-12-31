@@ -52,7 +52,6 @@ import {
   LifeBuoy,
   Boxes,
   UserCheck,
-  LineChart,
 } from 'lucide-react';
 
 const LOGO_URL = '/logo-white.png';
@@ -232,7 +231,6 @@ const MENU_GROUPS: MenuGroup[] = [
       { name: 'System Logs', path: '/admin/system-logs', icon: ScrollText, noEmployee: true },
       { name: 'Audit Logs', path: '/admin/audit', icon: History, noEmployee: true },
       { name: 'Employee Monitoring', path: '/admin/employee-monitoring', icon: UserCheck, noEmployee: true, isNew: true },
-      { name: 'Advanced Reports', path: '/admin/employee-monitoring?view=advanced', icon: LineChart, noEmployee: true, isNew: true },
     ]
   },
   {
@@ -267,6 +265,9 @@ interface AdminSidebarProps {
 export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSidebarProps) {
   const location = useLocation();
   const [mobileExpandedGroup, setMobileExpandedGroup] = useState<string | null>(null);
+  // Desktop flyouts open upward only when their icon sits in the lower half of the screen. Counting groups instead
+  // opened a short menu (e.g. Internal CRM + System) upward, and its top items (Support Tickets) went under the header.
+  const [flyUp, setFlyUp] = useState<Record<number, boolean>>({});
   const { isAdmin, adminTab, isEmployee, employeeAccessRights, isSalesEmployee, salesHasAdminAccess } = useAdminTab();
   const { logout } = useAuth();
   const isDark = useTheme().theme === 'dark';
@@ -406,7 +407,14 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
             const { Icon, label: groupLabel } = groupDisplay(group, singleItem);
 
             return (
-              <div key={index} className="relative group w-full">
+              <div
+                key={index}
+                className="relative group w-full"
+                onMouseEnter={e => {
+                  const up = e.currentTarget.getBoundingClientRect().top > window.innerHeight / 2;
+                  setFlyUp(p => (p[index] === up ? p : { ...p, [index]: up }));
+                }}
+              >
                 {/* Main Icon Button */}
                 {resolvedGroupPath ? (
                   linkLocked ? (
@@ -444,7 +452,7 @@ export function AdminSidebar({ isMobileOpen = false, onMobileClose }: AdminSideb
 
                 {/* Flyout Menu Container — only shown when 2+ items are visible */}
                 {filteredGroupItems.length > 1 && (
-                  <div className={`absolute left-full ml-2 invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-all duration-200 z-[100] ${index > visibleGroups.length / 2 ? 'bottom-0' : 'top-0'}`}>
+                  <div className={`absolute left-full ml-2 invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-all duration-200 z-[100] ${flyUp[index] ? 'bottom-0' : 'top-0'}`}>
                     <div className="bg-white rounded-xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.15)] border border-[#E2E8F0] min-w-[200px] overflow-hidden py-2">
                       <div className="px-4 py-2 border-b border-[#E2E8F0] mb-2 flex justify-between items-center">
                         <p className="text-[12px] font-bold text-[#64748B] uppercase tracking-wider">{group.label}</p>

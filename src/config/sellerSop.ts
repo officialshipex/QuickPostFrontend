@@ -7,7 +7,7 @@
    - weight dispute window → utils/weightDispute.ts DISPUTE_WINDOW_HOURS (backend WeightDispreancy/disputeWindow.js)
    - claim window → CLAIM_WINDOW_HOURS below (backend services/ticketRules.js claimWindowHours, QuickPost = 24)
    - manifest cut-off 10:00 → backend utils/pickupDate.js DEFAULT_CUTOFF (a courier may have its own cut-off)
-   - COD D+7 on Mon / Wed / Fri → backend COD/cod.controller.js remittance job (default plan D+7)
+   - COD D+7 on Tue / Fri → backend COD/cod.controller.js remittance job (default plan D+7)
    QuickPost only: other companies on the platform never see this page. */
 
 import { DISPUTE_WINDOW_HOURS } from '../utils/weightDispute';
@@ -77,7 +77,7 @@ export const SOP_SECTIONS: SopSection[] = [
   {
     id: 'cod', no: 6, title: 'COD Remittance & Wallet Hold Policy',
     points: [
-      { label: 'Remittance Schedule', text: 'COD remittance is processed in accordance with your active Early COD plan. In the absence of an Early COD plan, standard remittance is processed at D+7, three times per week (Monday, Wednesday, and Friday).' },
+      { label: 'Remittance Schedule', text: 'COD remittance is processed in accordance with your active Early COD plan. In the absence of an Early COD plan, standard remittance is processed at D+7, twice a week (Tuesday and Friday).' },
       { label: 'Deductions & Bank Holidays', text: 'Bank holidays and NEFT/IMPS clearing schedules may affect payout dates. Applicable COD handling fees, pending freight charges, weight adjustments, or approved dues may be netted prior to remittance disbursement.' },
       { label: 'Negative & Hold Balance Policy', text: 'COD remittances will not be processed if your Quickpost wallet reflects a negative balance or carries an active hold balance (including holds triggered by pending KYC, fraud/chargeback flags, or open high-value disputes). All outstanding negative or held balances must be fully cleared before COD payouts can be released.' },
     ],
@@ -236,7 +236,7 @@ export const TICKET_SOP: Record<string, TicketSop> = {
   'Delay in COD Remittance': {
     sections: ['cod'],
     deadline: 'Can be raised once your COD is past its remittance day, or a remittance is still unpaid 2 days after it was generated. Not while the wallet is negative.',
-    notes: ['Without an Early COD plan, COD is remitted at D+7 on Monday, Wednesday and Friday; bank holidays move it to the next remittance day.', 'COD is not paid while the wallet is negative or has a hold.'],
+    notes: ['Without an Early COD plan, COD is remitted at D+7 on Tuesday and Friday; bank holidays move it to the next remittance day.', 'COD is not paid while the wallet is negative or has a hold.'],
   },
   'Request to Hold COD Remittance': { sections: ['cod'], deadline: 'Only when COD is waiting to be remitted.' },
   'Transfer Wallet Amount into My Bank Account': { sections: ['billing'], deadline: 'Only when your wallet has a balance.' },

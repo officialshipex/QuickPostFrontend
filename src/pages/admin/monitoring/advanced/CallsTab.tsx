@@ -5,10 +5,9 @@ import {
   Store, User, X, HelpCircle, CheckCircle2, MinusCircle, Layers, Loader2,
 } from 'lucide-react';
 import type { CallGroupRow, CallRow, CallStatus, CallsQuery, ReportQuery } from './types';
-import { reportsApi } from './api';
+import { errMessage, reportsApi } from './api';
 import { useReport } from './hooks';
 import { fmtCallLen, fmtDateTime, fmtHm, fmtNum, prettyPhone } from './format';
-import { downloadTable } from './exportFile';
 import { Avatar, Card, EmptyState, ErrorState, Pager, Segmented, Skeleton, SortTh, Toggle, type SortDir } from './ui';
 import { focusRing, theadCls, thRow } from './theme';
 
@@ -30,8 +29,8 @@ function LeadCell({ r }: { r: Pick<CallRow, 'leadId' | 'leadName' | 'sellerId' |
 
 const showPhone = (p: string, reveal: boolean) => (reveal ? prettyPhone(p) : p);
 
-export function CallsTab({ query, sp, patch, isOwner, onSample, sample }: {
-  query: ReportQuery; sp: URLSearchParams; patch: Patch; isOwner: boolean; onSample: (s: boolean) => void; sample: boolean;
+export function CallsTab({ query, sp, patch, isOwner, onSample }: {
+  query: ReportQuery; sp: URLSearchParams; patch: Patch; isOwner: boolean; onSample: (s: boolean) => void;
 }) {
   const status = (['connected', 'not_connected', 'unknown'].includes(sp.get('c_status') || '') ? sp.get('c_status') : '') as CallStatus | '';
   const minDuration = Number(sp.get('c_min')) || 0;
@@ -71,27 +70,10 @@ export function CallsTab({ query, sp, patch, isOwner, onSample, sample }: {
   const doExport = async (format: 'csv' | 'xlsx') => {
     setExporting(true); setExportErr('');
     try {
-      const params = { ...cq, page: undefined, limit: undefined };
-      const done = await reportsApi.export('calls', format, params);
-      if (!done) {
-        const all = await reportsApi.calls({ ...cq, page: 1, limit: 100000 });
-        if (group) {
-          const rows = all.data.rows as CallGroupRow[];
-          downloadTable(`calls-by-number-${query.from}-to-${query.to}`, format, [
-            ['Number', 'Lead', 'Attempts', 'Connected', 'Talk time', 'Last attempt', 'Employees'],
-            ...rows.map(r => [showPhone(r.phone, !!cq.reveal), r.leadName || '', r.attempts, r.connected, fmtHm(r.talkSec), fmtDateTime(r.lastAt), r.employeeNames.join(', ')]),
-          ]);
-        } else {
-          const rows = all.data.rows as CallRow[];
-          downloadTable(`calls-${query.from}-to-${query.to}`, format, [
-            ['Date & time', 'Employee', 'Number', 'Lead / Seller', 'Source', 'Duration (s)', 'Status', 'Outcome recorded'],
-            ...rows.map(r => [fmtDateTime(r.at), r.employeeName, showPhone(r.phone, !!cq.reveal), r.leadName || r.sellerName || '', SOURCE_LABEL[r.source], r.durationSec,
-              r.status === 'connected' ? 'Connected' : r.status === 'not_connected' ? 'Not connected' : 'Unknown', r.outcomeRecorded ? 'Yes' : 'No']),
-          ]);
-        }
-      }
+      // the server builds the file from the same filters (up to 20,000 rows; full numbers only when revealed)
+      await reportsApi.export('calls', format, { ...cq, page: undefined, limit: undefined });
     } catch (e) {
-      setExportErr((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Export failed. Please try again.');
+      setExportErr(errMessage(e, 'Export failed. Please try again.'));
     } finally { setExporting(false); }
   };
 
@@ -153,7 +135,7 @@ export function CallsTab({ query, sp, patch, isOwner, onSample, sample }: {
         </div>
         {reveal && isOwner && (
           <p className="px-4 py-2 text-[12px] text-[#9A3412] bg-[#FFF7ED] border-b border-[#FED7AA]">
-            Full numbers are visible{sample ? '' : ' and this view has been recorded in the audit log'}. Turn it off when you are done.
+            Full numbers are visible and this view has been recorded in the audit log. Turn it off when you are done.
           </p>
         )}
         {exportErr && <p role="alert" className="px-4 py-2 text-[12px] text-[#9A3412] bg-[#FFF7ED]">{exportErr}</p>}
@@ -182,12 +164,12 @@ export function CallsTab({ query, sp, patch, isOwner, onSample, sample }: {
                   </thead>
                   <tbody>
                     {(res.data.rows as CallGroupRow[]).map(g => {
-                      const isOpen = open.has(g.phone);
+                      const isOpen = open.has(g.ref);
                       return (
-                        <Fragment key={g.phone}>
+                        <Fragment key={g.ref}>
                           <tr className="border-b border-[#F1F5F9] hover:bg-[#F8FAFC] text-[13px]">
                             <td className="pl-3">
-                              <button onClick={() => toggleRow(g.phone)} aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} attempts for ${g.phone}`}
+                              <button onClick={() => toggleRow(g.ref)} aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} attempts for ${g.phone}`}
                                 className={`w-7 h-7 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#E6F9F2] hover:text-[#00875A] ${focusRing}`}>
                                 <ChevronRight className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
                               </button>

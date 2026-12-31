@@ -388,7 +388,7 @@ function BankDetailsPanel() {
 const POSTPAID_BENEFITS = [
   'Dynamic Shipping limit based on your risk profile at QuickPost',
   'Your shipping limit will change everyday at midnight to provide you with uninterrupted shipping',
-  'Faster COD remittance every Monday, Wednesday, Friday (Will not be processed on bank holidays)',
+  'Faster COD remittance every Tuesday and Friday (Will not be processed on bank holidays)',
 ];
 
 function PostpaidPlanPanel() {
@@ -523,7 +523,7 @@ function PostpaidPlanPanel() {
                     <ul className="space-y-2">
                       {[
                         { icon: TrendingUp, label: 'Dynamic shipping limits based on your risk profile' },
-                        { icon: Zap, label: 'Faster COD remittance on Mon / Wed / Fri' },
+                        { icon: Zap, label: 'Faster COD remittance on Tue / Fri' },
                         { icon: RefreshCcw, label: 'Automated midnight limit updates' },
                       ].map((row) => (
                         <li key={row.label} className="flex items-center gap-2.5">

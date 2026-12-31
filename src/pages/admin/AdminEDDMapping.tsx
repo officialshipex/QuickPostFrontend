@@ -435,8 +435,8 @@ export function AdminEDDMapping() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="absolute inset-0 bg-black/40 backdrop-blur-xs" onClick={() => setIsAddOpen(false)} />
             <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-lg z-10 flex flex-col overflow-hidden">
-              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex justify-between items-center">
+              className="bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-lg z-10 flex flex-col">
+              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] rounded-t-2xl flex justify-between items-center">
                 <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
                   <Plus className="w-4.5 h-4.5 text-[#00A86B]" /> Add EDD Mapping
                 </h3>
@@ -454,7 +454,7 @@ export function AdminEDDMapping() {
                       value={addForm.couriers.length === 0 ? 'Select Couriers' : addForm.couriers.length === couriers.length ? 'All Couriers' : addForm.couriers.length > 2 ? `${addForm.couriers.length} Selected` : addForm.couriers.join(', ')}
                     />
                     {isAddCourierOpen && (
-                      <div className="absolute z-50 mt-1 w-full max-h-48 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
+                      <div className="absolute z-50 mt-1 w-full max-h-72 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
                         <div onClick={toggleAllAddCouriers} className="px-3 py-2 text-xs font-bold text-[#0F172A] border-b border-[#E2E8F0] cursor-pointer hover:bg-[#F8FAFC] flex items-center gap-2">
                           <input type="checkbox" readOnly checked={addForm.couriers.length === couriers.length && couriers.length > 0} className="accent-[#00A86B]" /> Select All
                         </div>
@@ -476,7 +476,7 @@ export function AdminEDDMapping() {
                       value={addForm.serviceNames.length === 0 ? 'Select Services' : addForm.serviceNames.length === addUniqueServiceNames.length ? 'All Services' : addForm.serviceNames.length > 2 ? `${addForm.serviceNames.length} Selected` : addForm.serviceNames.join(', ')}
                     />
                     {isAddServiceOpen && (
-                      <div className="absolute z-50 mt-1 w-full max-h-48 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
+                      <div className="absolute z-50 mt-1 w-full max-h-72 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
                         <div onClick={toggleAllAddServices} className="px-3 py-2 text-xs font-bold text-[#0F172A] border-b border-[#E2E8F0] cursor-pointer hover:bg-[#F8FAFC] flex items-center gap-2">
                           <input type="checkbox" readOnly checked={addForm.serviceNames.length === addUniqueServiceNames.length && addUniqueServiceNames.length > 0} className="accent-[#00A86B]" /> Select All
                         </div>
@@ -528,8 +528,8 @@ export function AdminEDDMapping() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="absolute inset-0 bg-black/40 backdrop-blur-xs" onClick={() => setEditMapping(null)} />
             <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-lg z-10 flex flex-col overflow-hidden">
-              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex justify-between items-center">
+              className="bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-lg z-10 flex flex-col">
+              <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] rounded-t-2xl flex justify-between items-center">
                 <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
                   <Edit2 className="w-4.5 h-4.5 text-indigo-600" /> Edit EDD Mapping
                 </h3>
@@ -548,7 +548,7 @@ export function AdminEDDMapping() {
                       <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
                     </button>
                     {isEditCourierOpen && (
-                      <ul className="absolute z-50 mt-1 w-full max-h-48 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
+                      <ul className="absolute z-50 mt-1 w-full max-h-72 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
                         {couriers.map((c: any) => (
                           <li key={c._id} onClick={() => { setEditForm(prev => ({ ...prev, courier: c.courierProvider, serviceName: '' })); setIsEditCourierOpen(false); }}
                             className="px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F0FFF8] cursor-pointer">
@@ -568,7 +568,7 @@ export function AdminEDDMapping() {
                       <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
                     </button>
                     {isEditServiceOpen && (
-                      <ul className="absolute z-50 mt-1 w-full max-h-48 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
+                      <ul className="absolute z-50 mt-1 w-full max-h-72 overflow-auto border border-[#E2E8F0] rounded-lg bg-white shadow-lg">
                         {editFilteredServices.length === 0 ? (
                           <li className="p-3 text-xs text-[#94A3B8] text-center">No services available</li>
                         ) : (

@@ -1,23 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { BarChart3, CalendarDays, FlaskConical, ListChecks, Phone, ShieldOff, Users } from 'lucide-react';
+import { BarChart3, CalendarDays, ListChecks, Phone, RefreshCw, ShieldOff, Users } from 'lucide-react';
 import type { ReportView, StaffOption } from './types';
-import { useReportState } from './hooks';
+import { LiveTickContext, useLiveTick, useReportState } from './hooks';
 import { FilterBar } from './FilterBar';
 import { OverviewTab, type Drill } from './OverviewTab';
 import { CallsTab } from './CallsTab';
 import { GapsTab } from './GapsTab';
 import { EmployeesTab } from './EmployeesTab';
 import { AttendanceTab } from './AttendanceTab';
-import { mockStaff } from './mock';
+import { reportsApi } from './api';
 import { focusRing } from './theme';
 import { useAdminTab } from '../../../../context/AdminUserContext';
-import { hasAnyView } from '../../../../utils/permissions';
-import { monitorApi, istDay } from '../../../../services/employeeMonitor';
 import type { ToastType } from '../../../../hooks/useToast';
 
-/* Employee Monitoring → Advanced reports. Owner and Sales Management only.
-   Everything (range, people, team, source, compare, tab, calls filters) is in the URL. */
+/* Employee Monitoring → Advanced reports. The owner only (like the rest of Employee Monitoring; the backend
+   refuses employees). Live data from backend monitoring/employee/employeeReports.*: refreshes every minute
+   while the range includes today. Everything (range, people, team, source, compare, tab, calls filters) is in the URL. */
 
 const VIEWS: { id: ReportView; label: string; icon: typeof Phone }[] = [
   { id: 'overview', label: 'Overview', icon: BarChart3 },
@@ -28,22 +27,20 @@ const VIEWS: { id: ReportView; label: string; icon: typeof Phone }[] = [
 ];
 
 export function AdvancedReports({ showToast }: { showToast: (type: ToastType, text: string) => void }) {
-  const { isEmployee, employeeAccessRights, employeeRightsLoaded } = useAdminTab();
+  const { isEmployee, employeeRightsLoaded } = useAdminTab();
   const isOwner = !isEmployee;
-  const allowed = isOwner || hasAnyView(employeeAccessRights, 'salesTeam');
+  const allowed = isOwner;
 
   const { filters, query, view, sp, patch, reset, dirty, today } = useReportState();
-  const [sample, setSample] = useState(false);
-  const onSample = useCallback((s: boolean) => setSample(s), []);
-  const [realStaff, setRealStaff] = useState<StaffOption[]>([]);
+  const onSample = useCallback(() => {}, []);
+  const [staff, setStaff] = useState<StaffOption[]>([]);
+  const live = filters.to === today;
+  const tick = useLiveTick(allowed && live);
 
   useEffect(() => {
     if (!allowed) return;
-    monitorApi.overview(istDay())
-      .then(r => setRealStaff(r.employees.map(e => ({ id: e.employeeId, name: e.name, team: e.team })).sort((a, b) => a.name.localeCompare(b.name))))
-      .catch(() => setRealStaff([]));
+    reportsApi.staff().then(setStaff).catch(() => setStaff([]));
   }, [allowed]);
-  const staff = sample ? mockStaff() : realStaff;
 
   const drill: Drill = useCallback((v, extra = {}) => {
     patch({ r_tab: v, c_status: null, c_min: null, c_max: null, c_q: null, c_grp: null, c_sort: null, c_page: null, ...extra });
@@ -57,7 +54,7 @@ export function AdvancedReports({ showToast }: { showToast: (type: ToastType, te
         <span className="w-14 h-14 rounded-2xl bg-[#F1F5F9] text-[#475569] flex items-center justify-center"><ShieldOff className="w-7 h-7" /></span>
         <p className="text-[12px] font-bold tracking-wide text-[#94A3B8]">403</p>
         <h2 className="text-[16px] font-extrabold text-[#0F172A]">You don't have access to Advanced reports</h2>
-        <p className="text-[13px] text-[#64748B] max-w-[420px]">Only the owner and Sales Management can see these reports. Ask the owner if you need access.</p>
+        <p className="text-[13px] text-[#64748B] max-w-[420px]">Only the owner can see these reports.</p>
       </div>
     );
   }
@@ -66,6 +63,7 @@ export function AdvancedReports({ showToast }: { showToast: (type: ToastType, te
   const notify = (msg: string, ok = true) => showToast(ok ? 'success' : 'error', msg);
 
   return (
+    <LiveTickContext.Provider value={tick}>
     <div className="flex-1 min-h-0 overflow-y-auto bg-[#F8FAFC]">
       <span id="adv-reports-top" />
       <FilterBar f={filters} patch={patch} reset={reset} dirty={dirty} staff={staff} today={today} />
@@ -81,19 +79,20 @@ export function AdvancedReports({ showToast }: { showToast: (type: ToastType, te
               </button>
             ))}
           </nav>
-          {sample && (
-            <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[#FFF7ED] border border-[#FED7AA] text-[12px] font-semibold text-[#9A3412]" title="The report endpoints are not live yet. This only happens in development.">
-              <FlaskConical className="w-3.5 h-3.5" />Sample data · report APIs not live yet
+          {live && (
+            <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[#F0FDF4] border border-[#BBF7D0] text-[12px] font-semibold text-[#15803D]" title="This range includes today: the numbers refresh every minute.">
+              <RefreshCw className="w-3.5 h-3.5" />Live · updates every minute
             </span>
           )}
         </div>
 
         {view === 'overview' && <OverviewTab query={query} compare={filters.compare} singleDay={singleDay} drill={drill} onSample={onSample} />}
-        {view === 'calls' && <CallsTab query={query} sp={sp} patch={patch} isOwner={isOwner} onSample={onSample} sample={sample} />}
-        {view === 'gaps' && <GapsTab query={query} staff={staff} onSample={onSample} sample={sample} notify={notify} />}
+        {view === 'calls' && <CallsTab query={query} sp={sp} patch={patch} isOwner={isOwner} onSample={onSample} />}
+        {view === 'gaps' && <GapsTab query={query} staff={staff} onSample={onSample} notify={notify} />}
         {view === 'employees' && <EmployeesTab query={query} drill={drill} onSample={onSample} singleDay={singleDay} />}
         {view === 'attendance' && <AttendanceTab query={query} onSample={onSample} />}
       </div>
     </div>
+    </LiveTickContext.Provider>
   );
 }

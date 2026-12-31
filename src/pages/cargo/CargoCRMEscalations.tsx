@@ -1,6 +1,6 @@
 /* QuickPost Cargo (admin) — CRM · Escalations. Same UI as the B2C page (pages/admin/CRMEscalations.tsx), kept as a
    separate file so Cargo can diverge. This page currently shows sample data (as the B2C one does);
-   wire it to cargoApiClient when the Cargo backend is ready. */
+   to show real numbers, call the backend with apiClient (its x-shipping-mode header keeps Cargo separate). */
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';

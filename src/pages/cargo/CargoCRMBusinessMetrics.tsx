@@ -1,6 +1,6 @@
 /* QuickPost Cargo (admin) — CRM · Business Metrics. Same UI as the B2C page (pages/admin/CRMBusinessMetrics.tsx), kept as a
    separate file so Cargo can diverge. This page currently shows sample data (as the B2C one does);
-   wire it to cargoApiClient when the Cargo backend is ready. */
+   to show real numbers, call the backend with apiClient (its x-shipping-mode header keeps Cargo separate). */
 import React, { useState } from 'react';
 import { AdminLayout } from '../../components/admin/layout/AdminLayout';
 import { TrendingUp, TrendingDown, Package, IndianRupee, Truck, Users, Target, BarChart2, AlertTriangle, CheckCircle2 } from 'lucide-react';

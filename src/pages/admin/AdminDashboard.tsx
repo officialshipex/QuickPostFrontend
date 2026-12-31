@@ -297,8 +297,10 @@ function DashboardTabs({ value, onChange, right }: { value: DashTab; onChange: (
 const ACTION_TILE: Record<string, { bg: string; fg: string }> = {
   critical: { bg: 'bg-red-50', fg: 'text-red-500' },
 };
-function ActionCard({ title, short, fullTitle, value, icon: Icon, tone = 'warning', iconColor, iconBg, accent, to: toProp, className = '' }: any) {
-  const to = useCardLinks() ? toProp : undefined;
+function ActionCard({ title, short, fullTitle, value, icon: Icon, tone = 'warning', iconColor, iconBg, accent, to, className = '' }: any) {
+  // "Action Needed" cards link through for sellers too (the other cards stay read-only on the seller side): each opens
+  // the seller's own list of exactly those shipments (e.g. Pickup Delays → Orders › All ?delay=pickup). The cards
+  // only admins see (KYC, negative wallet) are rendered for the admin view only.
   const bg = iconBg || ACTION_TILE[tone]?.bg || 'bg-[#F0FDF4]';
   const fg = iconColor || ACTION_TILE[tone]?.fg || 'text-[#00A86B]';
   const mobile = (
@@ -900,12 +902,12 @@ export function AdminDashboard() {
           <ActionCard accent="#F59E0B" className="md:order-1" title="Pickup Delays"
             value={fmtN(overview?.delayStats?.pickupDelays || 0)}
             icon={Clock} iconColor="text-amber-500" iconBg="bg-amber-50"
-            to={`${navBase}/orders/ready-to-ship${rangeQ}`}
+            to={`${navBase}/orders/all${rangeQ}&delay=pickup`}
           />
           <ActionCard accent="#F97316" className="md:order-2" title="Late Deliveries" short="Delayed Deliveries" fullTitle="Delayed Deliveries"
             value={fmtN(overview?.delayStats?.delayedDeliveries || 0)}
             icon={AlertTriangle} iconColor="text-rose-500" iconBg="bg-rose-50"
-            to={`${navBase}/orders/in-transit${rangeQ}`}
+            to={`${navBase}/orders/all${rangeQ}&delay=delivery`}
           />
           <ActionCard accent="#0EA5A4" className="md:order-6" title="Weight Disputes"
             value={fmtN(weightData?.counts?.New || 0)}

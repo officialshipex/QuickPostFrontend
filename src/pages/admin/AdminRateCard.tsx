@@ -16,6 +16,50 @@ import { DesktopPagination, usePagination } from '../../hooks/usePagination';
 import { MobilePaginationBar } from '../../hooks/useMobilePaginationBar';
 import { refreshNotifications } from '../../context/NotificationListContext';
 
+// Red banner for a refused rate-card upload. Lists every row error right here: the admin panel has no
+// notification bell, so "see notifications" pointed nowhere. Errors with the same reason are grouped
+// ("Provider Shadowfax is either invalid or disabled — 16 rows: 16, 17, ...").
+function UploadErrorBanner({ message, errors, onClose }: { message: string; errors: string[]; onClose: () => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const groups: { reason: string; rows: string[] }[] = [];
+  for (const e of errors) {
+    const m = /^Row (\d+):\s*(.*)$/.exec(e);
+    const reason = m ? m[2] : e;
+    const g = groups.find((x) => x.reason === reason);
+    if (g) { if (m) g.rows.push(m[1]); } else groups.push({ reason, rows: m ? [m[1]] : [] });
+  }
+  return (
+    <div className="mx-4 md:mx-6 mt-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 font-medium">
+      <div className="flex items-start justify-between gap-2">
+        <span>{message}</span>
+        <button onClick={onClose} aria-label="Close"><X className="w-4 h-4" /></button>
+      </div>
+      {groups.length > 0 && (
+        <ul className="mt-2 space-y-1 list-disc pl-5 font-normal">
+          {groups.map((g) => (
+            <li key={g.reason}>
+              {g.reason}
+              {g.rows.length > 0 && (
+                <span className="text-red-500"> — {g.rows.length === 1 ? `row ${g.rows[0]}` : `${g.rows.length} rows: ${g.rows.join(', ')}`}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {errors.length > 1 && groups.length < errors.length && (
+        <button onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs underline font-semibold">
+          {showAll ? 'Hide row-by-row list' : `Show all ${errors.length} errors row by row`}
+        </button>
+      )}
+      {showAll && (
+        <ul className="mt-2 max-h-48 overflow-y-auto space-y-0.5 text-xs font-normal">
+          {errors.map((e, i) => <li key={i}>{e}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const STATUS_OPTIONS = [
   { label: 'Active', value: 'Active' },
   { label: 'Inactive', value: 'Inactive' },
@@ -136,6 +180,8 @@ export function AdminRateCard() {
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
+  // every row error of the last upload, listed under the red banner (the admin panel has no notification bell)
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string[]>([]);
@@ -197,6 +243,7 @@ export function AdminRateCard() {
   const [expandedCostingProviderId, setExpandedCostingProviderId] = useState<string | null>(null);
   const [editingCostingProviderId, setEditingCostingProviderId] = useState<string | null>(null);
   const [costingSaveError, setCostingSaveError] = useState('');
+  const [costingUploadErrors, setCostingUploadErrors] = useState<string[]>([]);
   const [costingSavingId, setCostingSavingId] = useState<string | null>(null);
   const [costingUploading, setCostingUploading] = useState(false);
   const [costingUploadSuccess, setCostingUploadSuccess] = useState('');
@@ -274,6 +321,7 @@ export function AdminRateCard() {
   const handleCostingUpload = async (file: File, confirmed = false) => {
     setCostingUploading(true);
     setCostingSaveError('');
+    setCostingUploadErrors([]);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -286,7 +334,8 @@ export function AdminRateCard() {
         // nothing was saved: ask, then send the same file again
         setCostingConfirm({ changedServices, rateCards, plans, run: () => handleCostingUpload(file, true) });
       } else if (errors?.length) {
-        setCostingSaveError(`${message || 'Upload failed'} — ${errors[0]}${errors.length > 1 ? ` (+${errors.length - 1} more, see notifications)` : ''}`);
+        setCostingSaveError(message || 'Upload failed');
+        setCostingUploadErrors(errors);
       } else {
         const fresh = await apiClient.get('/costingRate/getAll');
         setCostingRatesMap(buildCostingRatesMap(fresh.data.costingRateCards || [], services));
@@ -578,6 +627,7 @@ export function AdminRateCard() {
     setUploading(true);
     setUploadSuccess('');
     setSaveError('');
+    setUploadErrors([]);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -586,7 +636,8 @@ export function AdminRateCard() {
       });
       const { message, errors } = res.data || {};
       if (errors?.length) {
-        setSaveError(`${message || 'Upload failed'} — ${errors[0]}${errors.length > 1 ? ` (+${errors.length - 1} more, see notifications)` : ''}`);
+        setSaveError(message || 'Upload failed');
+        setUploadErrors(errors);
       } else {
         const fresh = await apiClient.get('/saveRate/getRateCard');
         const freshCards: any[] = fresh.data.rateCards || [];
@@ -743,10 +794,7 @@ export function AdminRateCard() {
           </div>
         )}
         {saveError && (
-          <div className="mx-4 md:mx-6 mt-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 font-medium flex items-center justify-between gap-2">
-            <span>{saveError}</span>
-            <button onClick={() => setSaveError('')}><X className="w-4 h-4" /></button>
-          </div>
+          <UploadErrorBanner message={saveError} errors={uploadErrors} onClose={() => { setSaveError(''); setUploadErrors([]); }} />
         )}
 
         {/* Filters & Actions — desktop */}
@@ -1424,10 +1472,7 @@ export function AdminRateCard() {
           </div>
         )}
         {costingSaveError && (
-          <div className="mx-4 md:mx-6 mt-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 font-medium flex items-center justify-between gap-2">
-            <span>{costingSaveError}</span>
-            <button onClick={() => setCostingSaveError('')}><X className="w-4 h-4" /></button>
-          </div>
+          <UploadErrorBanner message={costingSaveError} errors={costingUploadErrors} onClose={() => { setCostingSaveError(''); setCostingUploadErrors([]); }} />
         )}
 
         {/* Filters & Actions — desktop */}

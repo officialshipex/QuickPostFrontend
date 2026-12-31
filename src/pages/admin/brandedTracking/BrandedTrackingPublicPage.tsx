@@ -11,8 +11,17 @@ import { Track } from '../../Track';
  * Customer-facing branded tracking page: /track/:storeSlug
  * Falls back to the standard QuickPost /track page when the seller has no
  * published branded page. Supports deep links: ?awb=XXXX or ?order=XXXX.
+ *
+ * Keyed on the slug: /track/<AWB> and /track/<store> are the same route, so moving from one to the other kept the
+ * old state — `notFound` from the AWB stayed true on the store's page, which sent it straight back to /track/<AWB>,
+ * whose lookup sent it to the store again, forever ("Searching…" never ended for branded-page sellers' links).
  */
 export function BrandedTrackingPublicPage() {
+  const { storeSlug = '' } = useParams();
+  return <BrandedTrackingPublicPageInner key={storeSlug.toLowerCase()} />;
+}
+
+function BrandedTrackingPublicPageInner() {
   const { storeSlug = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const [config, setConfig] = useState<TrackingPageConfig | null>(null);

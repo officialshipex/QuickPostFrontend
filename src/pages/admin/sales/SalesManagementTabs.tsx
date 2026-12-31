@@ -223,7 +223,7 @@ export function KycReviewDialog({ employeeId, onClose, onDone }: { employeeId: s
               ))}
             </div>
           )}
-          {k!.method === 'ekyc' && <p className="text-[12px] text-[#64748B]">e-KYC: PAN, Aadhaar (OTP) and bank account were verified online.</p>}
+          {k!.method === 'ekyc' && <p className="text-[12px] text-[#64748B]">e-KYC: PAN, Aadhaar and bank account were verified online.</p>}
           {rejecting && (
             <div><label className={labelCls}>Reason (sent to the sales person)</label>
               <textarea value={reason} onChange={e => setReason(e.target.value)} rows={3} placeholder="e.g. Aadhaar back side is not readable" className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-[13px] focus:outline-none focus:border-[#00A86B] resize-none" /></div>

@@ -2,8 +2,8 @@
    Cargo reuses the B2C pages/UI as-is; only the paths listed here are reachable
    (sidebar items, flyouts and direct URLs). Anything else redirects to Home.
    Add/remove '/user/...' paths here as Cargo scope is finalised.
-   Dashboard / Orders / NDR / Weight Discrepancy render separate Cargo pages (pages/cargo/*)
-   that read from cargoApiClient, never the B2C backend. */
+   Cargo pages call the same backend with apiClient; its x-shipping-mode header (from the /cargo URL)
+   makes every list return Cargo (B2B) records only. */
 
 export const CARGO_ALLOWED_PATHS: string[] = [
   '/user/home',

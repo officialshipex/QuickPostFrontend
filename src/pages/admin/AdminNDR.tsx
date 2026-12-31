@@ -43,12 +43,18 @@ const BACKEND_BASE = (import.meta.env.VITE_API_URL as string) || 'http://localho
 // ─── Tabs ──────────────────────────────────────────────────────────────────────
 const TABS = ['Undelivered', 'Action Required', 'Action Requested', 'Delivered', 'RTO Initiated'];
 
+// Staff only: returns asked for on couriers that take no RTO request from us (Delhivery), to be requested in the
+// courier's own panel. An order leaves the list by itself once tracking shows the return.
+const MANUAL_RTO_TAB = 'Manual RTO';
+const STAFF_TABS = [...TABS, MANUAL_RTO_TAB];
+
 const TAB_SLUG_MAP: Record<string, string> = {
   'Undelivered':      'undelivered',
   'Action Required':  'action-required',
   'Action Requested': 'action-requested',
   'Delivered':        'delivered',
   'RTO Initiated':    'rto-initiated',
+  [MANUAL_RTO_TAB]:   'manual-rto',
 };
 const SLUG_TO_TAB: Record<string, string> = Object.fromEntries(
   Object.entries(TAB_SLUG_MAP).map(([tab, slug]) => [slug, tab])
@@ -60,6 +66,7 @@ const TAB_PARAMS: Record<string, Record<string, string>> = {
   'Action Requested': { tab: 'Action_Requested' },
   'Delivered':        { status: 'Delivered', ndrStatus: 'Delivered' },
   'RTO Initiated':    { ndrStatus: 'RTO', status: 'RTO' },
+  [MANUAL_RTO_TAB]:   { tab: 'Manual_RTO' },
 };
 
 // ─── Badge styles ───────────────────────────────────────────────────────────────
@@ -69,6 +76,7 @@ const STATUS_BADGE_STYLES: Record<string, string> = {
   'Action Requested': 'bg-indigo-50 text-indigo-700 border-indigo-200',
   'Delivered':        'bg-emerald-50 text-emerald-700 border-emerald-200',
   'RTO Initiated':    'bg-orange-50 text-orange-700 border-orange-200',
+  [MANUAL_RTO_TAB]:   'bg-red-50 text-red-700 border-red-200',
 };
 const getStatusBadgeClass = (s: string) =>
   `${STATUS_BADGE_STYLES[s] || 'bg-blue-50 text-blue-700 border-blue-200'} px-2.5 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap shadow-sm`;
@@ -79,6 +87,7 @@ const STATUS_RIBBON_COLOR: Record<string, string> = {
   'Action Requested': '#6366F1',
   'Delivered':        '#00A86B',
   'RTO Initiated':    '#F97316',
+  [MANUAL_RTO_TAB]:   '#DC2626',
 };
 const getRibbonColor = (s: string) => STATUS_RIBBON_COLOR[s] || '#00A86B';
 
@@ -224,6 +233,12 @@ export function AdminNDR() {
     const tabFromUrl = (tabSlug && SLUG_TO_TAB[tabSlug]) || 'Undelivered';
     setActiveTab(prev => (prev === tabFromUrl ? prev : tabFromUrl));
   }, [tabSlug]);
+
+  // The Manual RTO tab is for staff: a seller opening its link goes to the first tab
+  const visibleTabs = isAdminView ? STAFF_TABS : TABS;
+  useEffect(() => {
+    if (!loadingAdminTab && !isAdminView && activeTab === MANUAL_RTO_TAB) navigate(`${ndrBase}/undelivered`, { replace: true });
+  }, [loadingAdminTab, isAdminView, activeTab, navigate, ndrBase]);
 
   // ── Data ──
   const [orders, setOrders]         = useState<any[]>([]);
@@ -431,8 +446,9 @@ export function AdminNDR() {
     if (loadingAdminTab) return;
     setSelectedOrders([]);
     fetchOrders(page);
+    // not on date changes: a picked date range waits for Apply Filters like every other filter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, page, refreshTrigger, loadingAdminTab, dateStart, dateEnd]);
+  }, [activeTab, page, refreshTrigger, loadingAdminTab]);
 
   useEffect(() => {
     if (loadingAdminTab) return;
@@ -445,7 +461,7 @@ export function AdminNDR() {
     setPage(1);
     setSelectedOrders([]);
     setOrderId(''); setAwbNumber(''); setSelectedPaymentTypes([]); setSelectedPickups([]);
-    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); }
+    setSelectedCouriers([]); { const [s, e] = getSharedOrDefaultRange(); setDateStart(s); setDateEnd(e); if (s !== dateStart || e !== dateEnd) setRefreshTrigger(t => t + 1); }
     if (isAdminView) { clearUserFilter(); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
@@ -561,7 +577,7 @@ export function AdminNDR() {
             <div className="flex items-center flex-1 min-w-0">
               <div className={`flex gap-1 items-center min-w-0 bg-[#F7FEFC] rounded-full p-1.5 ${TAB_TRACK_MD}`}>
                 <div className="flex gap-1 items-center overflow-x-auto no-scrollbar min-w-0">
-                  {TABS.map(tab => (
+                  {visibleTabs.map(tab => (
                     <button key={tab} onClick={() => handleTabChange(tab)}
                       ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
                       className={tabPillCls(activeTab === tab)}>
@@ -661,7 +677,7 @@ export function AdminNDR() {
           <div className="md:hidden px-3 py-2 border-b border-[#E2E8F0] bg-white">
             <div className="flex gap-1 items-center min-w-0 bg-[#F7FEFC] rounded-full p-1.5">
               <div className="flex gap-1 items-center overflow-x-auto no-scrollbar min-w-0 flex-1">
-                {TABS.map(tab => (
+                {visibleTabs.map(tab => (
                   <button key={tab} onClick={() => handleTabChange(tab)}
                     ref={(el) => { if (el && activeTab === tab) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
                     className={`relative px-4 py-2 text-[14px] font-semibold transition-colors whitespace-nowrap rounded-full cursor-pointer ${activeTab === tab ? 'text-[#00A86B] underline underline-offset-4 decoration-2' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
@@ -766,6 +782,12 @@ export function AdminNDR() {
               </div>
             </div>
           </div>
+
+          {activeTab === MANUAL_RTO_TAB && (
+            <div className="px-4 md:px-6 py-2 bg-amber-50 border-b border-amber-200 text-[12px] font-medium text-amber-800">
+              Request these returns in the courier's own panel (Delhivery One). Each order leaves this list once tracking shows the return.
+            </div>
+          )}
 
           {/* ── Selection toolbar (desktop) ── */}
           {selectedOrders.length > 0 && (
@@ -1252,7 +1274,7 @@ export function AdminNDR() {
                   className="w-full [&_.glass-dropdown-trigger]:!w-full [&_.glass-dropdown-trigger]:!h-11 [&_.glass-dropdown-trigger]:!min-w-0 [&_.glass-dropdown-trigger]:!rounded-full"
                   startDate={dateStart}
                   endDate={dateEnd}
-                  onDateChange={(s, e) => { onDateChange(s, e); setPage(1); }}
+                  onDateChange={onDateChange}
                 />
 
                 {/* Search user — admin only */}
